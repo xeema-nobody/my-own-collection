@@ -172,6 +172,13 @@ export type DeckMsg = { code: string; text: string; [k: string]: unknown };
 export type DeckReport = { counts: Record<string, number>; errors: DeckMsg[]; warnings: DeckMsg[]; info: DeckMsg[]; weak: { name: string; why: string }[];
   suggestions: { card_id: string; name: string; free: number; why: string }[]; suggested_level: DeckLevel; suggested_power: DeckPower;
   ready: boolean; verdict: string; estimate: DeckEstimate; playtest?: PlaytestStats | null };
+export type ProposalCard = { stack_id: string; card_id: string; name: string; supertype: string | null; quantity: number; value: number | null;
+  image: string | null; set: string | null; number: string | null };
+export type DeckProposal = { name: string; level: DeckLevel; power: DeckPower; theme: string | null; energy: Record<string, number>; total: number; ready: boolean;
+  verdict: string; errors: DeckMsg[]; warnings: DeckMsg[]; weak: { name: string; why: string }[]; playtest: PlaytestStats | null;
+  suggested_level: DeckLevel; suggested_power: DeckPower; estimate: DeckEstimate; cards: ProposalCard[] };
+export type ProposalClash = { stack_id: string; name: string; free: number; wanted: Record<string, number> };
+export type ProposalsOut = { candidates: DeckProposal[]; clashes: ProposalClash[]; notes: string[] };
 export type PlaytestStats = { n: number; seed: number; p_basic_opening: number; mean_mulligans: number; p_energy_turn2: number; p_basic_and_energy_opening: number };
 export type PlaytestCard = { slot: number; name: string; kind: "basic" | "pokemon" | "trainer" | "energy"; image: string | null };
 export type PlaytestState = { seed: number | null; turn: number; mulligans: number; log: string[]; deck_out?: boolean;
@@ -327,6 +334,9 @@ export const api = {
   deckDissolve: (id: string) => req<{ deleted: boolean }>(`/api/decks/${id}`, { method: "DELETE" }),
   deckSetCards: (id: string, cards: { stack_id: string; quantity: number }[]) =>
     req<DeckFull>(`/api/decks/${id}/cards`, { method: "PUT", body: JSON.stringify({ cards }) }),
+  deckPropose: (b: { theme?: string; level: DeckLevel; power: DeckPower; count: number }) => req<ProposalsOut>("/api/decks/proposals", post(b)),
+  deckProposalAccept: (p: DeckProposal) => req<DeckFull>("/api/decks/proposals/accept", post({ name: p.name, level: p.level, power: p.power, theme: p.theme, energy: p.energy,
+    cards: p.cards.map((c) => ({ stack_id: c.stack_id, quantity: c.quantity })) })),
   deckReport: (id: string) => req<DeckReport>(`/api/decks/${id}/report`),
   playtestStart: (id: string, seed?: number) => req<{ state: PlaytestState; cards: PlaytestCard[] }>(`/api/decks/${id}/playtest/start`, post(seed == null ? {} : { seed })),
   playtestAct: (id: string, state: PlaytestState, action: PlaytestAction, slot?: number) =>

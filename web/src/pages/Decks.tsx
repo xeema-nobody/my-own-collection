@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, money } from "../lib/api";
 import { QueryError } from "../components/QueryState";
 import DeckEditor from "../components/deck/DeckEditor";
+import ProposeDecks from "../components/deck/ProposeDecks";
 import { Badge, Button, EmptyState, Input, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
 
 /** Decks built from the Deck cards inventory (cards are reserved to a deck, never moved). Rules: docs/pokemon-deck-rules.md. */
@@ -12,6 +13,7 @@ export default function Decks() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [name, setName] = useState("");
+  const [propose, setPropose] = useState(false);
   const list = useQuery({ queryKey: ["decks", "list"], queryFn: api.decks });
   const create = useMutation({ mutationFn: () => api.deckCreate({ name: name.trim() }),
     onSuccess: (d) => { setName(""); qc.invalidateQueries({ queryKey: ["decks"] }); nav(`/decks/${d.id}`); } });
@@ -28,7 +30,9 @@ export default function Decks() {
       <form className="flex max-w-md items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
         <div className="flex-1"><Input aria-label="New deck name" placeholder="New deck name" value={name} onChange={(e) => setName(e.target.value)} /></div>
         <Button type="submit" disabled={!name.trim() || create.isPending}>Create deck</Button>
+        <Button type="button" variant="secondary" onClick={() => setPropose((v) => !v)}>{propose ? "Close proposals" : "Propose decks"}</Button>
       </form>
+      {propose && <ProposeDecks onAccepted={(id) => nav(`/decks/${id}`)} />}
       {create.error && <p role="alert" className="text-sm text-danger">{(create.error as Error).message}</p>}
       <QueryError q={list} label="Decks" />
       {list.isLoading && <Skeleton className="h-40 w-full" />}

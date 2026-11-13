@@ -453,6 +453,11 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Level / power:** user-set, app suggests (stage / abilities for level; rule-box count and value for power), one-click apply.
 - **Deck price:** sum of stored card prices (None when none); "Calculate prices" on the deck prices only its own cards (`refresh_prices("deck", only_missing=True, card_ids=...)`).
 
+## Deck builder 8d (2026-11-14)
+- **Stateless and read only.** Proposals are computed on request from the free cards and never stored; the client sends the chosen candidate back to `accept`, which re-validates the free copies before inserting (no half-created deck).
+- **Independent candidates, clashes shown** (not a partition of the pool): each candidate may use any free copy; the clash list tells the user which single copies collide. Deterministic (no seed): same pool and inputs give the same candidates.
+- **Offline heuristics only:** theme from type / name / keyword, level and power caps from the rules doc, energy count 10/12/14 chosen with the 8c odds. Special Energy cards in the inventory are not used (basic energy is virtual).
+
 ## Deck builder 8c (2026-11-13, decided with the user)
 - **Stateless playtest.** The engine (`services/playtest.py`, pure) deals and validates; the client holds the game state (zones as lists of slot numbers) and sends it back with each action. No game collection, nothing to clean up; the state is checked to be an exact partition of the deck's slots, so a stale or tampered state is a 422. Only a ready deck can be playtested (409 otherwise).
 - **Rules followed:** 7-card hand, official mulligan counted (loop until a Basic), 6 Prizes, turn 1 no draw. Zones only (hand, deck, discard, prizes), no board or bench.
