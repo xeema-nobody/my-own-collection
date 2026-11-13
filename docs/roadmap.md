@@ -15,7 +15,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
-| 1 | Pokémon deck builder: **8a-2 "Add from set" first**, then 8b rules + editor (8a inventory + scanning is built, the user is scanning bulk), then 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
+| 1 | Pokémon deck builder: 8b rules + editor (8a-2 "Add from set" is built) (8a inventory + scanning is built, the user is scanning bulk), then 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
 | 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first; start only after #1 is done) | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
@@ -298,7 +298,7 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 - Energy cards are **not inventoried**: the user adds basic energy per deck when needed (e.g. 12 Fire, 14 Water), see 8b.
 - List with filters (set, type, rarity, supertype, owned copies, reserved / free) and the same price columns as the collection.
 
-### 8a-2. Add deck cards from a set `[ ]` (requested by the user 2026-11-13, do this BEFORE 8b)
+### 8a-2. Add deck cards from a set `[x]` built 2026-11-13 (requested by the user, before 8b)
 - Deck cards page, next to "Add by scanning": **Add from set** opens a modal / drawer. Pick a set (e.g. Vivid Voltage), see its cards in number order (paged or loaded as you scroll), tick the ones you want and set the copies per card (e.g. first 4 cards, 3 copies each), then add them all at once to Deck cards (same stack merge as scanning, upsert on card + variant + language). Nothing is added before the final confirm. Laptop only (no phone route).
 
 ### 8b. Rules + deck editor `[ ]`
@@ -394,3 +394,4 @@ _Big. The schema is generic (cards have `tcg`), but catalog source, scanning, pr
 | 2026-11-12 | 7 | Slice 1 built, then reworked on the user's feedback: sealed product = catalog entry (`cards.kind=sealed`, set from our sets) + normal stack; Cards / Sealed switch on Collection, Add sealed drawer, PriceCharting sealed matching from a real page, Cardmarket via pasted product url, sealed listing text + Vinted defaults, sealed kept out of card totals (`valuate(kind=)`), migration of the first version. Tests: `tests/test_sealed.py` (14), `AddSealed.test.tsx`, Collection kind tests. |
 | 2026-11-13 | 8, 9 | Re-planned with the user: first real Vinted create through the extension proven live (Kleavor V). Queue now: Pokémon deck builder (step 8 rewritten: 8a deck-cards inventory + scanning, 8b rules + editor, 8c try the deck, 8d propose, 8e sell on Vinted), then MTG (new step 9). Sealed alerts, scan accuracy and Cardmarket items parked. No code yet. |
 | 2026-11-13 | 8a | Deck cards inventory built (prices on demand): `deck_cards` + `deck_moves`, `services/deck_cards.py`, `/api/deck-cards`, `POST /api/collection/{id}/move-to-deck`, phone scan mode `deck` (`POST /api/scan/add-deck`, phone gate + Caddyfile +1 route, copies stepper), nav `Deck cards` page with pool value, Collection drawer `Move to Deck cards`. Deck cards are priced on demand only ("Calculate prices", `refresh_prices("deck")`), not tracked. Tests: test_deck_cards.py (10), vitest +7 (252). Not done: reserved / free filter (8b). |
+| 2026-11-13 | 8a-2 | "Add from set" built on the Deck cards page: drawer with set search, cards in number order loaded 20 at a time, per-card copies + "copies for all ticked", variant select, "in deck cards: N" badge, one `POST /api/deck-cards/bulk-add` (validated as a whole), `GET /api/deck-cards/set-counts`. Laptop only. Tests: test_deck_cards.py +4, vitest +1. |

@@ -358,6 +358,11 @@ class DeckCardIn(BaseModel):
     notes: str | None = Field(default=None, max_length=300)
 
 
+class DeckCardBulkIn(BaseModel):
+    """'Add from set': many prints at once, validated as a whole before anything is written."""
+    items: list[DeckCardIn] = Field(min_length=1, max_length=200)
+
+
 class DeckCardPatch(BaseModel):
     quantity: int | None = Field(default=None, ge=1, le=999)
     notes: str | None = Field(default=None, max_length=300)

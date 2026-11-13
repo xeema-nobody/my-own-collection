@@ -158,6 +158,7 @@ export type FacetValue = { value: string; count: number; label?: string };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
 export type DeckPool = { stacks: number; cards: number; value: number; unpriced: number };
+export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number };
 export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
 export type DeckCardsFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[]; supertypes: string[] };
 export type PresetScope = "collection" | "wishlist";
@@ -298,6 +299,8 @@ export const api = {
   deckCards: (p: Record<string, unknown>) => req<DeckCardsPage>("/api/deck-cards" + qs(p)),
   deckCardsFacets: () => req<DeckCardsFacets>("/api/deck-cards/facets"),
   deckCardsCalculatePrices: (onlyMissing = true) => req<{ started: boolean }>("/api/deck-cards/prices" + qs({ only_missing: onlyMissing }), { method: "POST" }),
+  deckCardsBulkAdd: (items: DeckBulkItem[]) => req<{ added_cards: number; added_copies: number; stacks: number }>("/api/deck-cards/bulk-add", post({ items })),
+  deckCardsSetCounts: (set: string) => req<Record<string, number>>("/api/deck-cards/set-counts" + qs({ set })),
   deckCardsSummary: () => req<DeckPool>("/api/deck-cards/summary"),
   deckCardPatch: (id: string, b: { quantity?: number; notes?: string }) => req<any>(`/api/deck-cards/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   deckCardRemove: (id: string, quantity?: number) => req<{ deleted: boolean; quantity: number; removed: number }>(`/api/deck-cards/${id}` + qs({ quantity }), { method: "DELETE" }),

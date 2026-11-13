@@ -6,6 +6,7 @@ import { CONDITIONS } from "../lib/scan";
 import { QueryError } from "../components/QueryState";
 import ScanSession from "../components/scan/ScanSession";
 import PhoneLink from "../components/scan/PhoneLink";
+import AddFromSet from "../components/deck/AddFromSet";
 import { Badge, Button, Card, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
 
 type Sort = "added" | "value" | "qty" | "name" | "set";
@@ -23,6 +24,8 @@ export default function DeckCards() {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(50);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [setOpen, setSetOpen] = useState(false);
+  const [added, setAdded] = useState("");
   const [sel, setSel] = useState<any>(null);
   const params = { q: q.trim() || undefined, set: set || undefined, rarity: rarity || undefined, supertype: supertype || undefined,
     copies_min: copies ? Number(copies) : undefined, sort, order, page, page_size: size };
@@ -44,8 +47,10 @@ export default function DeckCards() {
           <p className="text-sm text-muted">Cards kept for building decks. Not part of the collection: no collection value, no P/L, no selling as singles.</p></div>
         <div className="flex gap-2">
           <Button variant="secondary" disabled={calc.isPending} onClick={() => calc.mutate()}>Calculate prices</Button>
+          <Button variant="secondary" onClick={() => setSetOpen(true)}>Add from set</Button>
           <Button onClick={() => setPhoneOpen(true)}>Add by scanning</Button></div>
       </div>
+      {added && <p role="status" className="text-sm text-muted">{added}</p>}
       {calc.isSuccess && <p role="status" className="text-sm text-muted">Fetching catalog prices for the cards without one. The list refreshes as they arrive.</p>}
       {calc.error && <p role="alert" className="text-sm text-danger">{(calc.error as Error).message}</p>}
       {pool && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -78,6 +83,7 @@ export default function DeckCards() {
           </Tr>))}</tbody>
       </Table>}
       {list.data && list.data.total > 0 && <Pagination page={page} pageSize={size} total={list.data.total} onPage={setPage} onPageSize={(n) => { setSize(n); setPage(1); }} />}
+      <AddFromSet open={setOpen} onClose={() => setSetOpen(false)} onAdded={(copies, cards) => setAdded(`Added ${copies} cop${copies === 1 ? "y" : "ies"} of ${cards} card${cards === 1 ? "" : "s"} to Deck cards.`)} />
       <Drawer open={phoneOpen} onClose={() => setPhoneOpen(false)} title="Add deck cards by scanning"><div className="space-y-5"><ScanSession /><PhoneLink /></div></Drawer>
       <Drawer open={!!sel} onClose={() => setSel(null)} title={sel?.card?.name ?? "Deck card"}>{sel && <Details i={sel} onDone={done} />}</Drawer>
     </div>);

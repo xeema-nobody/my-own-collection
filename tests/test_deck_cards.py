@@ -152,3 +152,41 @@ async def test_deck_cards_are_not_tracked_and_priced_only_on_demand(db, client):
     s = (await client.get("/api/deck-cards/summary")).json()
     assert s["unpriced"] == 0 and s["value"] > 0
     assert (await refresh_prices("deck", provider=prov, only_missing=True))["cards"] == 0   # already priced: kept
+
+
+async def test_bulk_add_merges_into_existing_stack_and_dups(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    await db.cards.insert_one(make_card("a", "2", priced=False))
+    await client.post("/api/scan/add-deck", json={"card_id": "pokemon:a-2", "quantity": 1})
+    r = await client.post("/api/deck-cards/bulk-add", json={"items": [
+        {"card_id": CID, "variant": "holofoil", "quantity": 2}, {"card_id": CID, "variant": "holofoil", "quantity": 1},
+        {"card_id": "pokemon:a-2", "quantity": 3}]})
+    assert r.status_code == 201 and r.json() == {"added_cards": 2, "added_copies": 6, "stacks": 2}
+    q = {i["card_id"]: i["quantity"] for i in (await client.get("/api/deck-cards")).json()["items"]}
+    assert q == {CID: 3, "pokemon:a-2": 4}
+    assert await db.collection_items.count_documents({}) == 0
+
+
+async def test_bulk_add_validates_whole_batch_first(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    ok = {"card_id": CID, "variant": "holofoil", "quantity": 2}
+    r = await client.post("/api/deck-cards/bulk-add", json={"items": [ok, {"card_id": "nope"}]})
+    assert r.status_code == 404
+    r = await client.post("/api/deck-cards/bulk-add", json={"items": [ok, {"card_id": CID, "variant": "reverse"}]})
+    assert r.status_code == 422
+    assert await db.deck_cards.count_documents({}) == 0
+    assert (await client.post("/api/deck-cards/bulk-add", json={"items": []})).status_code == 422
+
+
+async def test_set_counts_per_card_of_the_set(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    await db.cards.insert_one(make_card("b", "1"))
+    await client.post("/api/scan/add-deck", json={"card_id": CID, "variant": "holofoil", "quantity": 2})
+    await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 1})
+    await client.post("/api/scan/add-deck", json={"card_id": "pokemon:b-1", "quantity": 5})
+    assert (await client.get("/api/deck-cards/set-counts", params={"set": "a"})).json() == {CID: 3}
+
+
+def test_bulk_add_is_not_phone_reachable():
+    from app.security import PHONE_ALLOWED
+    assert not any("deck-cards" in path for _, path in PHONE_ALLOWED)

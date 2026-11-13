@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import ensure_idle, get_db, spawn
-from app.db.models import DeckCardPatch, DeckMoveIn
+from app.db.models import DeckCardBulkIn, DeckCardPatch, DeckMoveIn
 from app.security import require_laptop
 from app.services import collection_query as cq
 from app.services import deck_cards as svc
@@ -33,6 +33,18 @@ async def facets():
 async def summary():
     """Deck-pool value on its own (never added to the collection value)."""
     return await svc.summary(get_db())
+
+
+@router.post("/bulk-add", status_code=201)
+async def bulk_add(body: DeckCardBulkIn):
+    """'Add from set': all items validated first, then merged into the inventory in one request."""
+    return await svc.bulk_add(get_db(), body.items)
+
+
+@router.get("/set-counts")
+async def set_counts(set: str = Query(..., min_length=1)):
+    """Copies already in Deck cards for each card of a set (shown while picking)."""
+    return await svc.counts_for_set(get_db(), set)
 
 
 @router.post("/prices", status_code=202)

@@ -41,6 +41,32 @@ async def add(db, i: DeckCardIn) -> dict:
     return out(await db.deck_cards.find_one({"stack_key": key}))
 
 
+async def bulk_add(db, items: list[DeckCardIn]) -> dict:
+    """Add many prints at once ('Add from set'). Same merge as `add` (upsert on card + variant + language, copies
+    added). All items are validated first; on any bad item nothing is written. Duplicate items are merged."""
+    merged: dict[str, DeckCardIn] = {}
+    for i in items:
+        k = make_key(i.card_id, i.variant, i.language)
+        merged[k] = i.model_copy(update={"quantity": min(merged[k].quantity + i.quantity, 999)}) if k in merged else i
+    ids = list({i.card_id for i in merged.values()})
+    cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": ids}}, {"variants": 1})}
+    for i in merged.values():
+        if i.card_id not in cards:
+            raise HTTPException(404, f"card not found: {i.card_id}")
+        if i.variant is not None and i.variant not in (cards[i.card_id].get("variants") or []):
+            raise HTTPException(422, f"unknown variant '{i.variant}' for {i.card_id}")
+    for i in merged.values():
+        await add(db, i)
+    return {"added_cards": len(merged), "added_copies": sum(i.quantity for i in merged.values()), "stacks": len(merged)}
+
+
+async def counts_for_set(db, set_id: str) -> dict[str, int]:
+    """Copies already in Deck cards per card of one set ({card_id: copies})."""
+    ids = await db.cards.distinct("_id", {"set.id": set_id})
+    return {r["_id"]: r["n"] async for r in db.deck_cards.aggregate([
+        {"$match": {"card_id": {"$in": ids}}}, {"$group": {"_id": "$card_id", "n": {"$sum": "$quantity"}}}])}
+
+
 def out(d: dict) -> dict:
     d = dict(d)
     d["id"] = str(d.pop("_id"))
