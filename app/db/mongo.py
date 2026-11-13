@@ -53,6 +53,7 @@ async def init_indexes() -> None:
     await db.deck_cards.create_index([("stack_key", ASCENDING)], unique=True)
     await db.deck_cards.create_index([("card_id", ASCENDING)])
     await db.deck_moves.create_index([("at", DESCENDING)])
+    await db.decks.create_index([("cards.stack_id", ASCENDING)])   # reservation lookups (Step 8b)
     await db.publish_queue.create_index([("state", ASCENDING), ("created_at", ASCENDING)])
     await db.cards.create_index([("kind", ASCENDING)], sparse=True)
     await db.photos.create_index([("stack_id", ASCENDING), ("order", ASCENDING)])

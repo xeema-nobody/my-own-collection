@@ -16,12 +16,13 @@ async def list_items(q: str | None = None, set: str | None = None, rarity: str |
                      language: str | None = None, supertype: str | None = None, copies_min: int | None = Query(None, ge=1),
                      price_min: int | None = Query(None, ge=0), price_max: int | None = Query(None, ge=0),
                      needs_price: bool | None = None,
+                     reservation: str | None = Query(None, pattern="^(free|reserved)$"),
                      sort: str = Query("added", pattern="^(added|value|qty|name|set|updated)$"),
                      order: str | None = Query(None, pattern="^(asc|desc)$"),
                      page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
     query = cq.Query(q=q, set=set, rarity=rarity, type=type, language=language, price_min=price_min,
                      price_max=price_max, needs_price=needs_price, sort=sort, order=order, page=page, page_size=page_size)
-    return await svc.list_items(get_db(), query, supertype, copies_min)
+    return await svc.list_items(get_db(), query, supertype, copies_min, reservation)
 
 
 @router.get("/facets")

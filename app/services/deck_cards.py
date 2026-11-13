@@ -60,6 +60,19 @@ async def bulk_add(db, items: list[DeckCardIn]) -> dict:
     return {"added_cards": len(merged), "added_copies": sum(i.quantity for i in merged.values()), "stacks": len(merged)}
 
 
+async def reserved_map(db, exclude_deck: str | None = None) -> dict[str, int]:
+    """Copies of each stack locked by decks ({stack_id: copies}); `exclude_deck` leaves one deck out (its own edit)."""
+    match = {"_id": {"$ne": ObjectId(exclude_deck)}} if exclude_deck else {}
+    return {r["_id"]: r["n"] async for r in db.decks.aggregate([
+        {"$match": match}, {"$unwind": "$cards"}, {"$group": {"_id": "$cards.stack_id", "n": {"$sum": "$cards.quantity"}}}])}
+
+
+async def _guard_reserved(db, id_: str, left: int) -> None:
+    held = (await reserved_map(db)).get(id_, 0)
+    if left < held:
+        raise HTTPException(409, f"{held} cop{'y is' if held == 1 else 'ies are'} reserved by decks: take them out of the deck first")
+
+
 async def counts_for_set(db, set_id: str) -> dict[str, int]:
     """Copies already in Deck cards per card of one set ({card_id: copies})."""
     ids = await db.cards.distinct("_id", {"set.id": set_id})
@@ -85,13 +98,28 @@ def pool_value(rows: list[dict]) -> dict:
             "unpriced": sum(1 for r in rows if r["value"] is None)}
 
 
-async def list_items(db, q: cq.Query, supertype: str | None = None, copies_min: int | None = None) -> dict:
+async def list_items(db, q: cq.Query, supertype: str | None = None, copies_min: int | None = None,
+                     reservation: str | None = None) -> dict:
     rows = await valuate(db)
+    held = await reserved_map(db)
+    decks = {}
+    if held:
+        async for d in db.decks.find({}, {"name": 1, "cards": 1}):
+            for c in d.get("cards") or []:
+                decks.setdefault(c["stack_id"], []).append({"id": str(d["_id"]), "name": d["name"], "quantity": c["quantity"]})
+    if reservation == "free":
+        rows = [r for r in rows if r["item"]["quantity"] - held.get(str(r["item"]["_id"]), 0) > 0]
+    elif reservation == "reserved":
+        rows = [r for r in rows if held.get(str(r["item"]["_id"]), 0) > 0]
     if supertype:
         rows = [r for r in rows if (r["card"] or {}).get("supertype") == supertype]
     if copies_min:
         rows = [r for r in rows if r["item"]["quantity"] >= copies_min]
-    return {**cq.query(rows, q), "pool": pool_value(rows)}
+    page = cq.query(rows, q)
+    for i in page["items"]:
+        n = held.get(i["id"], 0)
+        i["reserved"], i["free"], i["decks"] = n, max(i["quantity"] - n, 0), decks.get(i["id"], [])
+    return {**page, "pool": pool_value(rows)}
 
 
 async def facets(db) -> dict:
@@ -109,6 +137,8 @@ async def patch(db, id_: str, quantity: int | None, notes: str | None) -> dict:
     upd = {k: v for k, v in (("quantity", quantity), ("notes", notes)) if v is not None}
     if not upd:
         raise HTTPException(422, "nothing to change")
+    if quantity is not None:
+        await _guard_reserved(db, id_, quantity)
     upd["updated_at"] = datetime.now(timezone.utc)
     r = await db.deck_cards.find_one_and_update({"_id": oid(id_)}, {"$set": upd}, return_document=True)
     if not r:
@@ -123,6 +153,7 @@ async def remove(db, id_: str, quantity: int | None = None) -> dict:
         raise HTTPException(404, "deck card not found")
     qty = min(quantity or it["quantity"], it["quantity"])
     left = it["quantity"] - qty
+    await _guard_reserved(db, id_, max(left, 0))
     if left <= 0:
         await db.deck_cards.delete_one({"_id": it["_id"]})
     else:
@@ -173,6 +204,7 @@ async def move_to_collection(db, id_: str, quantity: int, condition: str) -> dic
     if not it:
         raise HTTPException(404, "deck card not found")
     qty = min(quantity, it["quantity"])
+    await _guard_reserved(db, id_, it["quantity"] - qty)
     await _log_move(db, "to_collection", it, qty, {"condition": condition, "from_stack_id": str(it["_id"])})
     stack = await collection_svc.add(db, CollectionIn(card_id=it["card_id"], variant=it.get("variant"),
                                                       language=it.get("language") or "en", condition=condition, quantity=qty))

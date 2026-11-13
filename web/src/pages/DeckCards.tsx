@@ -19,6 +19,7 @@ export default function DeckCards() {
   const [rarity, setRarity] = useState("");
   const [supertype, setSupertype] = useState("");
   const [copies, setCopies] = useState("");
+  const [resv, setResv] = useState("");
   const [sort, setSort] = useState<Sort>("added");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -28,14 +29,14 @@ export default function DeckCards() {
   const [added, setAdded] = useState("");
   const [sel, setSel] = useState<any>(null);
   const params = { q: q.trim() || undefined, set: set || undefined, rarity: rarity || undefined, supertype: supertype || undefined,
-    copies_min: copies ? Number(copies) : undefined, sort, order, page, page_size: size };
+    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, sort, order, page, page_size: size };
   const facets = useQuery({ queryKey: ["deck-cards", "facets"], queryFn: api.deckCardsFacets, staleTime: 30_000 });
   const list = useQuery({ queryKey: ["deck-cards", "list", params], queryFn: () => api.deckCards(params), placeholderData: keepPreviousData });
   const calc = useMutation({ mutationFn: () => api.deckCardsCalculatePrices(true),
     onSuccess: () => { for (const ms of [4000, 12000, 30000, 60000]) setTimeout(() => qc.invalidateQueries({ queryKey: ["deck-cards"] }), ms); } });
   const pool = list.data?.pool;
   const items = list.data?.items ?? [];
-  const dirty = !!(q || set || rarity || supertype || copies);
+  const dirty = !!(q || set || rarity || supertype || copies || resv);
   const sortBy = (k: Sort) => { if (k === sort) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(k); setOrder(k === "name" || k === "set" ? "asc" : "desc"); } setPage(1); };
   const th = (label: string, k: Sort, num?: boolean) => <SortTh label={label} num={num} active={sort === k} dir={order} onSort={() => sortBy(k)} />;
   const f = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); };
@@ -64,7 +65,8 @@ export default function DeckCards() {
         <div className="w-40"><Select aria-label="Rarity" value={rarity} onChange={f(setRarity)} allLabel="Any rarity" options={(facets.data?.rarities ?? []).map((s) => ({ value: s.value, label: s.value }))} /></div>
         <div className="w-40"><Select aria-label="Supertype" value={supertype} onChange={f(setSupertype)} allLabel="Any supertype" options={(facets.data?.supertypes ?? []).map((s) => ({ value: s, label: s }))} /></div>
         <div className="w-36"><Select aria-label="Owned copies" value={copies} onChange={f(setCopies)} allLabel="Any copies" options={[2, 3, 4].map((n) => ({ value: String(n), label: `${n}+ copies` }))} /></div>
-        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setPage(1); }}>Clear filters</Button>}
+        <div className="w-36"><Select aria-label="Reservation" value={resv} onChange={f(setResv)} allLabel="Free + reserved" options={[{ value: "free", label: "Free only" }, { value: "reserved", label: "Reserved only" }]} /></div>
+        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPage(1); }}>Clear filters</Button>}
       </div>
       <QueryError q={list} label="Deck cards" />
       {list.isLoading && <Skeleton className="h-64 w-full" />}
@@ -79,7 +81,8 @@ export default function DeckCards() {
             <Td num>{i.quantity}</Td>
             <Td num>{i.value == null ? <span className="text-muted">no price</span> : money(Math.round(i.value / i.quantity))}</Td>
             <Td num>{i.value == null ? "—" : money(i.value)}</Td>
-            <Td><Badge>free</Badge></Td>
+            <Td>{(i.reserved ?? 0) === 0 ? <Badge>free</Badge> : <div className="text-xs"><Badge>{`free ${i.free ?? 0} / reserved ${i.reserved}`}</Badge>
+              <div className="mt-0.5 text-muted">{(i.decks ?? []).map((d: any, n: number) => <span key={d.id}>{n > 0 && ", "}<Link className="text-accent" to={`/decks/${d.id}`} onClick={(e) => e.stopPropagation()}>{d.name}</Link> ({d.quantity})</span>)}</div></div>}</Td>
           </Tr>))}</tbody>
       </Table>}
       {list.data && list.data.total > 0 && <Pagination page={page} pageSize={size} total={list.data.total} onPage={setPage} onPageSize={(n) => { setSize(n); setPage(1); }} />}

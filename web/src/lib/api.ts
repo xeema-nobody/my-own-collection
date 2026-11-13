@@ -160,6 +160,19 @@ export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; typ
 export type DeckPool = { stacks: number; cards: number; value: number; unpriced: number };
 export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number };
 export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
+export type DeckLevel = "beginner" | "intermediate" | "advanced";
+export type DeckPower = "casual" | "mid" | "strong";
+export type DeckEstimate = { value: number | null; unpriced: number };
+export type DeckHead = { id: string; name: string; level: DeckLevel; power: DeckPower; theme: string | null; notes: string | null;
+  energy: Record<string, number>; allow_missing: boolean; total: number; ready: boolean; verdict: string; estimate: DeckEstimate; updated_at: string };
+export type DeckEntryOut = { stack_id: string; card_id: string; variant: string | null; quantity: number; max: number; stack_quantity: number; name: string;
+  supertype: string | null; subtypes: string[]; value: number | null; unit: number | null; image: string | null; set: string | null; number: string | null };
+export type DeckFull = DeckHead & { cards: DeckEntryOut[] };
+export type DeckMsg = { code: string; text: string; [k: string]: unknown };
+export type DeckReport = { counts: Record<string, number>; errors: DeckMsg[]; warnings: DeckMsg[]; info: DeckMsg[]; weak: { name: string; why: string }[];
+  suggestions: { card_id: string; name: string; free: number; why: string }[]; suggested_level: DeckLevel; suggested_power: DeckPower;
+  ready: boolean; verdict: string; estimate: DeckEstimate };
+export const ENERGY_TYPES = ["Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting", "Darkness", "Metal", "Fairy", "Dragon"] as const;
 export type DeckCardsFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[]; supertypes: string[] };
 export type PresetScope = "collection" | "wishlist";
 export type Preset = { id: string; name: string; scope: PresetScope; query: Record<string, string> };
@@ -301,6 +314,16 @@ export const api = {
   deckCardsCalculatePrices: (onlyMissing = true) => req<{ started: boolean }>("/api/deck-cards/prices" + qs({ only_missing: onlyMissing }), { method: "POST" }),
   deckCardsBulkAdd: (items: DeckBulkItem[]) => req<{ added_cards: number; added_copies: number; stacks: number }>("/api/deck-cards/bulk-add", post({ items })),
   deckCardsSetCounts: (set: string) => req<Record<string, number>>("/api/deck-cards/set-counts" + qs({ set })),
+  decks: () => req<DeckHead[]>("/api/decks"),
+  deck: (id: string) => req<DeckFull>(`/api/decks/${id}`),
+  deckCreate: (b: { name: string; level?: DeckLevel; power?: DeckPower; theme?: string }) => req<DeckFull>("/api/decks", post(b)),
+  deckPatch: (id: string, b: Partial<Pick<DeckHead, "name" | "level" | "power" | "theme" | "notes" | "allow_missing" | "energy">>) =>
+    req<DeckFull>(`/api/decks/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+  deckDissolve: (id: string) => req<{ deleted: boolean }>(`/api/decks/${id}`, { method: "DELETE" }),
+  deckSetCards: (id: string, cards: { stack_id: string; quantity: number }[]) =>
+    req<DeckFull>(`/api/decks/${id}/cards`, { method: "PUT", body: JSON.stringify({ cards }) }),
+  deckReport: (id: string) => req<DeckReport>(`/api/decks/${id}/report`),
+  deckPrices: (id: string) => req<{ started: boolean; cards: number }>(`/api/decks/${id}/prices`, { method: "POST" }),
   deckCardsSummary: () => req<DeckPool>("/api/deck-cards/summary"),
   deckCardPatch: (id: string, b: { quantity?: number; notes?: string }) => req<any>(`/api/deck-cards/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   deckCardRemove: (id: string, quantity?: number) => req<{ deleted: boolean; quantity: number; removed: number }>(`/api/deck-cards/${id}` + qs({ quantity }), { method: "DELETE" }),

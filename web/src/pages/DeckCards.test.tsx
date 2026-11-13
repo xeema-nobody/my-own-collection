@@ -55,4 +55,15 @@ describe("Deck cards page", () => {
     const call = fn.mock.calls.find(([u]) => String(u).includes("/move-to-collection"))!;
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ quantity: 2, condition: "NM" });
   });
+
+  it("shows which deck holds reserved copies and filters by reservation", async () => {
+    const fn = setup({ "/api/deck-cards": { total: 1, items: [row("1", { reserved: 2, free: 1, decks: [{ id: "d1", name: "Fire starter", quantity: 2 }] })], pool } });
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    expect(await screen.findByText("free 1 / reserved 2")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fire starter" })).toHaveAttribute("href", "/decks/d1");
+    await user.click(screen.getByRole("combobox", { name: "Reservation" }));
+    await user.click(await screen.findByRole("option", { name: "Reserved only" }));
+    await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("reservation=reserved"))).toBe(true));
+  });
 });

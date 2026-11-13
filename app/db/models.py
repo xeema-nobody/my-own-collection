@@ -374,6 +374,39 @@ class DeckMoveIn(BaseModel):
     condition: Condition = "NM"
 
 
+DeckLevel = Literal["beginner", "intermediate", "advanced"]
+DeckPower = Literal["casual", "mid", "strong"]
+ENERGY_TYPES = ("Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting", "Darkness", "Metal", "Fairy", "Dragon")
+
+
+class DeckIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    level: DeckLevel = "beginner"
+    power: DeckPower = "casual"
+    theme: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class DeckPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    level: DeckLevel | None = None
+    power: DeckPower | None = None
+    theme: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=1000)
+    allow_missing: bool | None = None
+    energy: dict[str, int] | None = None
+
+
+class DeckEntry(BaseModel):
+    stack_id: str
+    quantity: int = Field(ge=1, le=999)
+
+
+class DeckCardsSet(BaseModel):
+    """Replaces the deck's card list; every quantity is checked against the free copies of its stack."""
+    cards: list[DeckEntry] = Field(max_length=200)
+
+
 SealedType = Literal["booster_box", "booster_bundle", "etb", "booster_pack", "tin", "collection_box", "blister", "other"]
 
 

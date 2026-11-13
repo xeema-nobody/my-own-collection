@@ -1,0 +1,55 @@
+from fastapi import APIRouter, Depends
+
+from app.api.deps import ensure_idle, get_db, spawn
+from app.db.models import DeckCardsSet, DeckIn, DeckPatch
+from app.security import require_laptop
+from app.services import decks as svc
+
+# Laptop only: nothing here is in the phone allowlist.
+router = APIRouter(prefix="/api/decks", tags=["decks"], dependencies=[Depends(require_laptop)])
+
+
+@router.get("")
+async def list_decks():
+    return await svc.list_decks(get_db())
+
+
+@router.post("", status_code=201)
+async def create(body: DeckIn):
+    return await svc.create(get_db(), body)
+
+
+@router.get("/{deck_id}")
+async def get_deck(deck_id: str):
+    return await svc.get(get_db(), deck_id)
+
+
+@router.patch("/{deck_id}")
+async def patch(deck_id: str, body: DeckPatch):
+    return await svc.patch(get_db(), deck_id, body)
+
+
+@router.delete("/{deck_id}")
+async def dissolve(deck_id: str):
+    return await svc.delete(get_db(), deck_id)
+
+
+@router.put("/{deck_id}/cards")
+async def set_cards(deck_id: str, body: DeckCardsSet):
+    return await svc.set_cards(get_db(), deck_id, body.cards)
+
+
+@router.get("/{deck_id}/report")
+async def report(deck_id: str):
+    return await svc.report(get_db(), deck_id)
+
+
+@router.post("/{deck_id}/prices", status_code=202)
+async def prices(deck_id: str):
+    """Price the deck's own cards that have no price (catalog fetch, on demand)."""
+    await ensure_idle("price_refresh")
+    r = await svc.price(get_db(), deck_id)
+    run = r.pop("run", None)
+    if run:
+        spawn(run)
+    return r

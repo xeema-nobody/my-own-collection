@@ -13,7 +13,7 @@ DECK_SCOPE = "deck"   # on demand, Deck cards only (not tracked): `POST /api/dec
 
 
 async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, provider=None, trigger: str = "manual",
-                         only_missing: bool = False) -> dict:
+                         only_missing: bool = False, card_ids: list[str] | None = None) -> dict:
     """Re-fetch TRACKED cards (collection + wishlist) from the catalog API (prices ride along). Per-set batches.
 
     scope: tracked (both), collection, wishlist. `sets` narrows the run to the tracked cards of those sets.
@@ -33,6 +33,8 @@ async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, 
             want |= set(await db.wishlist.distinct("card_id"))
         if scope == DECK_SCOPE:
             want |= set(await db.deck_cards.distinct("card_id"))
+            if card_ids is not None:   # a deck prices only its own cards
+                want &= set(card_ids)
             if only_missing:   # cards already priced keep their stored price
                 have = {c["_id"] async for c in db.cards.find({"_id": {"$in": sorted(want)}, "latest_price": {"$exists": True, "$ne": {}}}, {"_id": 1})}
                 want -= have
