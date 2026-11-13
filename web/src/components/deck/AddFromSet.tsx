@@ -5,6 +5,17 @@ import { QueryError } from "../QueryState";
 import { Badge, Button, Drawer, Input, Select, Skeleton, Stepper } from "../ui";
 
 const CHUNK = 20;
+const PREFERRED = ["normal", "holofoil", "reverseHolofoil"];
+/** Default print: normal, else holofoil, else reverseHolofoil, else the first listed ("" = card without variants). */
+export const defaultVariant = (variants: string[] = []) => PREFERRED.find((v) => variants.includes(v)) ?? variants[0] ?? "";
+
+/** Thumbnail with fallbacks (the catalog CDN misses some small images, e.g. Arcanine sv10-28): small, large, pokemontcg.io, then a blank box. */
+function CardImg({ card }: { card: any }) {
+  const urls: string[] = [card.images?.small, card.images?.large,
+    card.set?.id && card.number ? `https://images.pokemontcg.io/${card.set.id}/${card.number}.png` : null].filter(Boolean);
+  const [n, setN] = useState(0);
+  return n < urls.length ? <img src={urls[n]} alt="" className="h-12 rounded" onError={() => setN(n + 1)} /> : <div aria-hidden className="h-12 w-9 rounded border border-line bg-surface-2" />;
+}
 type Pick = { copies: number; variant: string };
 
 /** Add from set: pick a set, tick cards (number order, loaded 20 at a time), set copies, add all in one request.
@@ -41,7 +52,7 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
   const chosen = Object.entries(picks);
   const nCards = chosen.length;
   const nCopies = chosen.reduce((n, [, p]) => n + p.copies, 0);
-  const defVariant = (c: any) => (c.variants ?? [])[0] ?? "";
+  const defVariant = (c: any) => defaultVariant(c.variants);
   const toggle = (c: any) => setPicks((p) => { const n = { ...p }; if (n[c.id]) delete n[c.id]; else n[c.id] = { copies: all, variant: defVariant(c) }; return n; });
   const patch = (id: string, v: Partial<Pick>) => setPicks((p) => (p[id] ? { ...p, [id]: { ...p[id], ...v } } : p));
   const pickSet = (id: string) => { setSetId(id); setPicks({}); };
@@ -76,7 +87,7 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
             const p = picks[c.id]; const inDeck = counts.data?.[c.id] ?? 0;
             return (<li key={c.id} className="flex items-center gap-3 px-3 py-2">
               <input type="checkbox" aria-label={`Tick ${c.name} ${c.number}`} checked={!!p} onChange={() => toggle(c)} />
-              {c.images?.small && <img src={c.images.small} alt="" className="h-12 rounded" />}
+              <CardImg card={c} />
               <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div>
                 <div className="text-xs text-muted">#{c.number} · {c.rarity}</div></div>
               {inDeck > 0 && <Badge>in deck cards: {inDeck}</Badge>}

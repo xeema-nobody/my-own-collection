@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../test/utils";
 import DeckCards from "./DeckCards";
+import { defaultVariant } from "../components/deck/AddFromSet";
 
 const card = (n: number, over: object = {}) => ({ id: `pokemon:vv-${n}`, name: `Card ${n}`, number: String(n), rarity: "Common", language: "en", variants: [], images: {}, ...over });
 const setup = () => mockApi({
@@ -40,5 +41,29 @@ describe("Add from set", () => {
       { card_id: "pokemon:vv-1", variant: null, language: "en", quantity: 3 },
       { card_id: "pokemon:vv-3", variant: "normal", language: "en", quantity: 3 }]);
     expect(await screen.findByText(/Added 6 copies of 2 cards/)).toBeInTheDocument();
+  });
+
+  it("default variant: normal, else holofoil, else reverseHolofoil", () => {
+    expect(defaultVariant(["reverseHolofoil", "normal"])).toBe("normal");
+    expect(defaultVariant(["reverseHolofoil", "holofoil"])).toBe("holofoil");
+    expect(defaultVariant(["reverseHolofoil"])).toBe("reverseHolofoil");
+    expect(defaultVariant(["1stEditionHolofoil", "unlimitedHolofoil"])).toBe("1stEditionHolofoil");
+    expect(defaultVariant([])).toBe("");
+  });
+
+  it("a missing small image falls back to the large one", async () => {
+    mockApi({ "/api/deck-cards/facets": { sets: [], rarities: [], types: [], languages: [], supertypes: [] }, "/api/scan/status": { enabled: false },
+      "/api/deck-cards/set-counts": {}, "/api/deck-cards": { total: 0, items: [], pool: { stacks: 0, cards: 0, value: 0, unpriced: 0 } },
+      "/api/sets": [{ external_id: "swsh4", name: "Vivid Voltage", release_date: "2020-11-13" }],
+      "/api/cards": { total: 1, page: 1, page_size: 20, items: [card(1, { images: { small: "https://x/s.webp", large: "https://x/l.webp" }, set: { id: "swsh4" } })] } });
+    const user = userEvent.setup();
+    const { container } = renderPage(<DeckCards />, "/deck-cards");
+    await user.click(await screen.findByRole("button", { name: "Add from set" }));
+    await user.click(await screen.findByText("Vivid Voltage"));
+    await screen.findByText("Card 1");
+    const img = () => container.ownerDocument.querySelector("img[src^='https://x/']") as HTMLImageElement;
+    expect(img().src).toBe("https://x/s.webp");
+    fireEvent.error(img());
+    await waitFor(() => expect(img().src).toBe("https://x/l.webp"));
   });
 });
