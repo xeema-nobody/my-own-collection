@@ -297,6 +297,7 @@ export const api = {
     req<ScanAdded>("/api/scan/add-deck" + qs({ session_id: sessionId }), post(b)),
   deckCards: (p: Record<string, unknown>) => req<DeckCardsPage>("/api/deck-cards" + qs(p)),
   deckCardsFacets: () => req<DeckCardsFacets>("/api/deck-cards/facets"),
+  deckCardsCalculatePrices: (onlyMissing = true) => req<{ started: boolean }>("/api/deck-cards/prices" + qs({ only_missing: onlyMissing }), { method: "POST" }),
   deckCardsSummary: () => req<DeckPool>("/api/deck-cards/summary"),
   deckCardPatch: (id: string, b: { quantity?: number; notes?: string }) => req<any>(`/api/deck-cards/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   deckCardRemove: (id: string, quantity?: number) => req<{ deleted: boolean; quantity: number; removed: number }>(`/api/deck-cards/${id}` + qs({ quantity }), { method: "DELETE" }),

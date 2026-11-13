@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_db
+from app.api.deps import ensure_idle, get_db, spawn
 from app.db.models import DeckCardPatch, DeckMoveIn
 from app.security import require_laptop
 from app.services import collection_query as cq
 from app.services import deck_cards as svc
+from app.services.refresh import refresh_prices
 
 # Laptop only: the phone may add through /api/scan/add-deck and nothing here.
 router = APIRouter(prefix="/api/deck-cards", tags=["deck-cards"], dependencies=[Depends(require_laptop)])
@@ -32,6 +33,14 @@ async def facets():
 async def summary():
     """Deck-pool value on its own (never added to the collection value)."""
     return await svc.summary(get_db())
+
+
+@router.post("/prices", status_code=202)
+async def calculate_prices(only_missing: bool = Query(True)):
+    """Manual 'calculate price': one catalog fetch per set for the deck cards (not tracked, never automatic)."""
+    await ensure_idle("price_refresh")
+    spawn(refresh_prices("deck", only_missing=only_missing))
+    return {"started": True}
 
 
 @router.get("/moves")

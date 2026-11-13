@@ -136,11 +136,19 @@ async def test_phone_may_only_add_deck(db, monkeypatch):
         assert (await c.post("/api/collection/abc/move-to-deck", json={}, headers=h)).status_code == 403
 
 
-async def test_deck_cards_are_catalog_tracked_but_not_scrape_targets(db, client):
+async def test_deck_cards_are_not_tracked_and_priced_only_on_demand(db, client):
+    from conftest import FakeCatalog
     from app.services import price_fetch
     from app.services.pricing import tracked_card_ids
-    await db.cards.insert_one(make_card("a", "1"))
+    from app.services.refresh import refresh_prices
+    await db.cards.insert_one(make_card("a", "1", priced=False))
     await client.post("/api/scan/add-deck", json={"card_id": CID})
-    assert CID in await tracked_card_ids(db)
-    assert CID not in await price_fetch.resolve_targets(db, sets=["a"])
-    assert CID not in await price_fetch.resolve_targets(db, owned=True)
+    assert CID not in await tracked_card_ids(db) and CID not in await price_fetch.resolve_targets(db, sets=["a"])
+    assert (await db.cards.find_one({"_id": CID})).get("latest_price") in (None, {})   # scanning fetched nothing
+    prov = FakeCatalog({"a": [make_card("a", "1")]})
+    assert (await refresh_prices("tracked", provider=prov))["cards"] == 0 and prov.calls == []   # daily refresh skips deck cards
+    stats = await refresh_prices("deck", provider=prov, only_missing=True)
+    assert stats["cards"] == 1 and prov.calls == ["a"]
+    s = (await client.get("/api/deck-cards/summary")).json()
+    assert s["unpriced"] == 0 and s["value"] > 0
+    assert (await refresh_prices("deck", provider=prov, only_missing=True))["cards"] == 0   # already priced: kept

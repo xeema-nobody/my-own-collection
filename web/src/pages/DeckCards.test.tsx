@@ -24,6 +24,16 @@ describe("Deck cards page", () => {
     expect(screen.getByText("no price")).toBeInTheDocument();
   });
 
+  it("Calculate prices starts the on-demand fetch (nothing is priced automatically)", async () => {
+    const fn = setup({ "POST /api/deck-cards/prices": { started: true } });
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    await screen.findByText("Card 1");
+    await user.click(screen.getByRole("button", { name: "Calculate prices" }));
+    expect(await screen.findByText(/Fetching catalog prices/)).toBeInTheDocument();
+    expect(fn.mock.calls.some(([u]) => String(u).includes("/api/deck-cards/prices"))).toBe(true);
+  });
+
   it("sends filters to the API", async () => {
     const fn = setup();
     const user = userEvent.setup();

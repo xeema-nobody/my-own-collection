@@ -28,6 +28,8 @@ export default function DeckCards() {
     copies_min: copies ? Number(copies) : undefined, sort, order, page, page_size: size };
   const facets = useQuery({ queryKey: ["deck-cards", "facets"], queryFn: api.deckCardsFacets, staleTime: 30_000 });
   const list = useQuery({ queryKey: ["deck-cards", "list", params], queryFn: () => api.deckCards(params), placeholderData: keepPreviousData });
+  const calc = useMutation({ mutationFn: () => api.deckCardsCalculatePrices(true),
+    onSuccess: () => { for (const ms of [4000, 12000, 30000, 60000]) setTimeout(() => qc.invalidateQueries({ queryKey: ["deck-cards"] }), ms); } });
   const pool = list.data?.pool;
   const items = list.data?.items ?? [];
   const dirty = !!(q || set || rarity || supertype || copies);
@@ -40,10 +42,14 @@ export default function DeckCards() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-semibold">Deck cards</h1>
           <p className="text-sm text-muted">Cards kept for building decks. Not part of the collection: no collection value, no P/L, no selling as singles.</p></div>
-        <Button onClick={() => setPhoneOpen(true)}>Add by scanning</Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" disabled={calc.isPending} onClick={() => calc.mutate()}>Calculate prices</Button>
+          <Button onClick={() => setPhoneOpen(true)}>Add by scanning</Button></div>
       </div>
+      {calc.isSuccess && <p role="status" className="text-sm text-muted">Fetching catalog prices for the cards without one. The list refreshes as they arrive.</p>}
+      {calc.error && <p role="alert" className="text-sm text-danger">{(calc.error as Error).message}</p>}
       {pool && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Deck-pool value" value={money(pool.value)} hint={pool.unpriced > 0 ? `${pool.unpriced} stack${pool.unpriced === 1 ? "" : "s"} without a price` : undefined} />
+        <Kpi label="Deck-pool value" value={money(pool.value)} hint={pool.unpriced > 0 ? `${pool.unpriced} stack${pool.unpriced === 1 ? "" : "s"} without a price: press Calculate prices` : undefined} />
         <Kpi label="Cards" value={pool.cards} />
         <Kpi label="Distinct prints" value={pool.stacks} />
       </div>}

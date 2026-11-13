@@ -88,9 +88,7 @@ async def add(body: CollectionIn, session_id: str | None = Query(None, max_lengt
 async def add_deck(body: DeckCardIn, session_id: str | None = Query(None, max_length=40)):
     """Deck cards scan mode: copies go to the Deck cards inventory, never the collection."""
     try:
-        out = await svc.add_deck_scanned(get_db(), body, session_id)
-        spawn(price_new_tracked(body.card_id))   # deck cards are catalog-priced like tracked cards
-        return out
+        return await svc.add_deck_scanned(get_db(), body, session_id)   # no price fetch: deck cards are priced on demand
     except svc.ScanError as e:
         raise HTTPException(e.status, str(e))
 

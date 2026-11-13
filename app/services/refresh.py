@@ -9,14 +9,16 @@ from app.services.snapshots import take_snapshot
 
 log = logging.getLogger(__name__)
 SCOPES = ("tracked", "collection", "wishlist")   # all of them write only tracked cards
+DECK_SCOPE = "deck"   # on demand, Deck cards only (not tracked): `POST /api/deck-cards/prices`
 
 
-async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, provider=None, trigger: str = "manual") -> dict:
+async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, provider=None, trigger: str = "manual",
+                         only_missing: bool = False) -> dict:
     """Re-fetch TRACKED cards (collection + wishlist) from the catalog API (prices ride along). Per-set batches.
 
     scope: tracked (both), collection, wishlist. `sets` narrows the run to the tracked cards of those sets.
     Untracked cards are never written (price scope, docs/pricing.md)."""
-    if scope not in SCOPES:
+    if scope not in SCOPES + (DECK_SCOPE,):
         raise ValueError(f"scope must be one of {SCOPES}")
     db = get_db()
     provider = provider or await get_catalog()
@@ -29,8 +31,11 @@ async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, 
             want |= set(await db.collection_items.distinct("card_id"))
         if scope in ("tracked", "wishlist"):
             want |= set(await db.wishlist.distinct("card_id"))
-        if scope == "tracked":
+        if scope == DECK_SCOPE:
             want |= set(await db.deck_cards.distinct("card_id"))
+            if only_missing:   # cards already priced keep their stored price
+                have = {c["_id"] async for c in db.cards.find({"_id": {"$in": sorted(want)}, "latest_price": {"$exists": True, "$ne": {}}}, {"_id": 1})}
+                want -= have
         by_set: dict[tuple[str, str], set[str]] = {}   # (language, set id): ja set codes may repeat English ones
         async for c in db.cards.find({"_id": {"$in": sorted(want)}, "kind": {"$ne": "sealed"}}, {"set.id": 1, "language": 1}):
             by_set.setdefault((c.get("language") or "en", c["set"]["id"]), set()).add(c["_id"])
@@ -50,7 +55,8 @@ async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, 
             except Exception as e:  # noqa: BLE001 - one set failing must not abort the rest
                 log.warning("refresh set %s failed: %s", sid, e)
                 stats["errors"] += 1
-        await take_snapshot(db)
+        if scope != DECK_SCOPE:
+            await take_snapshot(db)
         await jobs.finish(db, job, "ok" if not stats["errors"] else "partial", stats)
     except Exception as e:  # noqa: BLE001
         await jobs.finish(db, job, "error", stats, str(e))
