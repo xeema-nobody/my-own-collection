@@ -11,6 +11,7 @@ RULE_BOX = {"EX", "GX", "V", "VMAX", "VSTAR", "MEGA", "BREAK", "Radiant", "V-UNI
 ONE_COPY = {"ACE SPEC": "ACE SPEC cards", "Radiant": "Radiant Pokémon"}   # max 1 in the whole deck
 RANGES = {"pokemon": (12, 20), "trainer": (20, 30), "energy": (8, 16)}
 MIN_ENERGY_PER_TYPE = 4
+BASIC_WARN, BASIC_INFO, ENERGY_T2_WARN = 0.80, 0.90, 0.70   # Monte-Carlo opening thresholds (8c)
 
 
 def is_pokemon(e: dict) -> bool:
@@ -78,8 +79,9 @@ def _suggest_power(entries: list[dict]) -> str:
     return "casual"
 
 
-def analyse(deck: dict, entries: list[dict], pool: list[dict] | None = None) -> dict:
-    """Validate + report one deck. `pool` = free inventory copies not in this deck (swap suggestions only)."""
+def analyse(deck: dict, entries: list[dict], pool: list[dict] | None = None, stats: dict | None = None) -> dict:
+    """Validate + report one deck. `pool` = free inventory copies not in this deck (swap suggestions only).
+    `stats` = Monte-Carlo opening odds from `playtest.stats` (8c, optional): adds warnings and a verdict clause."""
     energy = {k: v for k, v in (deck.get("energy") or {}).items() if v > 0}
     c = _counts(entries, energy)
     errors: list[dict] = []
@@ -162,12 +164,23 @@ def analyse(deck: dict, entries: list[dict], pool: list[dict] | None = None) -> 
             suggestions.append({"card_id": p["card_id"], "name": p["name"], "free": p["quantity"],
                                 "why": f"completes the line of {', '.join(sorted({w['name'] for w in warnings + info if (w.get('needs') or '').lower() == p['name'].lower()}))}"})
 
+    odds = ""
+    if stats:
+        pb, pe = stats["p_basic_opening"], stats["p_energy_turn2"]
+        odds = f"Basic in opening hand {pb:.0%}, energy by turn 2 {pe:.0%}"
+        if pb < BASIC_WARN:
+            warnings.append(_msg("odds_basic", f"Only {pb:.0%} of openings have a Basic Pokémon (mulligans likely)", p=pb))
+        elif pb < BASIC_INFO:
+            info.append(_msg("odds_basic", f"{pb:.0%} of openings have a Basic Pokémon: a few more Basics would help", p=pb))
+        if pe < ENERGY_T2_WARN:
+            warnings.append(_msg("odds_energy", f"Only {pe:.0%} of games see an energy by turn 2", p=pe))
+
     level, power = _suggest_level(entries), _suggest_power(entries)
     ready = not errors
     if errors:
         verdict = "Not ready: " + errors[0]["text"] + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else "")
     else:
         verdict = f"Playable, {level}-friendly" + (f", {len(weak)} weak slot{'s' if len(weak) != 1 else ''}" if weak else "") \
-            + (f", {warnings[0]['text']}" if warnings and not weak else "")
+            + (f", {warnings[0]['text']}" if warnings and not weak else "") + (f" ({odds})" if odds else "")
     return {"counts": c, "errors": errors, "warnings": warnings, "info": info, "weak": weak, "suggestions": suggestions,
-            "suggested_level": level, "suggested_power": power, "ready": ready, "verdict": verdict}
+            "suggested_level": level, "suggested_power": power, "ready": ready, "verdict": verdict, "playtest": stats}

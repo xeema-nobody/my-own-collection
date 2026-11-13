@@ -452,3 +452,9 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Catalog:** `map_card` stores `evolves_from`, `attacks[].cost`, `abilities`, `regulation_mark`; the user re-imports sets (real-data write, their OK) to fill them; until then those checks are skipped and the report says which cards lack data.
 - **Level / power:** user-set, app suggests (stage / abilities for level; rule-box count and value for power), one-click apply.
 - **Deck price:** sum of stored card prices (None when none); "Calculate prices" on the deck prices only its own cards (`refresh_prices("deck", only_missing=True, card_ids=...)`).
+
+## Deck builder 8c (2026-11-13, decided with the user)
+- **Stateless playtest.** The engine (`services/playtest.py`, pure) deals and validates; the client holds the game state (zones as lists of slot numbers) and sends it back with each action. No game collection, nothing to clean up; the state is checked to be an exact partition of the deck's slots, so a stale or tampered state is a 422. Only a ready deck can be playtested (409 otherwise).
+- **Rules followed:** 7-card hand, official mulligan counted (loop until a Basic), 6 Prizes, turn 1 no draw. Zones only (hand, deck, discard, prizes), no board or bench.
+- **Odds feed the verdict.** `playtest.stats` (seeded Monte-Carlo, `random.Random`) gives P(Basic in the first 7), P(energy by turn 2), P(Basic + energy in the first 7), mean mulligans. The report runs 500 sims with a seed derived from the deck's card names (stable between calls) for 60-card decks with a Basic; thresholds in `deck_rules` (Basic < 80% warn, < 90% info, energy t2 < 70% warn). The playtest panel runs 5000 on demand, random seed.
+

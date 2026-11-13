@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckFull, type DeckMsg, type DeckReport as Report } from "../../lib/api";
 import { Badge, Button, Skeleton } from "../ui";
 
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+
 function List({ title, items, tone }: { title: string; items: DeckMsg[]; tone: string }) {
   if (!items.length) return null;
   return <div><div className={`text-xs font-medium ${tone}`}>{title} ({items.length})</div>
@@ -21,6 +23,7 @@ export default function DeckReport({ deck, report, loading }: { deck: DeckFull; 
     <div className="space-y-3 text-sm" aria-label="Deck report">
       <div className="flex flex-wrap items-center gap-2"><Badge>{report.ready ? "Ready" : "Not ready"}</Badge><span>{report.verdict}</span></div>
       <div className="num text-muted">{c.total} / 60 · Pokémon {c.pokemon} · Trainer {c.trainer} · Energy {c.energy} ({c.basic_energy} basic, virtual)</div>
+      {report.playtest && <div className="num text-muted" aria-label="Opening odds">Odds ({report.playtest.n} sims): Basic in opening hand {pct(report.playtest.p_basic_opening)} · energy by turn 2 {pct(report.playtest.p_energy_turn2)}</div>}
       <div className="flex flex-wrap items-center gap-3">
         <span>Value {report.estimate.value == null ? <span className="text-muted">no price</span> : <b>{money(report.estimate.value)}</b>}
           {report.estimate.unpriced > 0 && <span className="text-muted"> · {report.estimate.unpriced} card{report.estimate.unpriced === 1 ? "" : "s"} unpriced</span>}</span>

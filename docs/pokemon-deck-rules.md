@@ -41,8 +41,9 @@ Three severities: **error** (deck is not "ready"), **warning** (playable, but we
 
 - Opening hand: **7 cards**; **6 Prize cards** set aside after the hand.
 - **Mulligan (official):** a hand with no Basic is shown, shuffled back, and a new 7 are drawn until there is a Basic. In a solo test the app only counts the mulligans (the opponent's extra draw is noted, not simulated).
-- First turn: the player who goes first does not draw (8c may follow this).
-- Prize take, hand and bench limits are not enforced in 8b.
+- First turn: the player who goes first does not draw (8c follows this: turn 1 has no draw, **Next turn** draws from turn 2).
+- Prize take, hand and bench limits are not enforced (the playtest lets you take a Prize or discard freely; no board, only the zones hand / deck / discard / prizes).
+- **Opening odds (8c):** a Monte-Carlo run of simulated openings feeds the report. "Basic in opening hand" is measured on the first 7 cards, before any mulligan; "energy by turn 2" counts the final hand plus the one card drawn on turn 2 (Prizes set aside first); basic energy (virtual) and Energy cards both count. Thresholds: Basic < 80% warning, < 90% info; energy by turn 2 < 70% warning.
 
 ## 6. Cohesion report (8b)
 

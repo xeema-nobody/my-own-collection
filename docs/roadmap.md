@@ -15,7 +15,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
-| 1 | Pokémon deck builder: 8b rules + editor is built (rules in `pokemon-deck-rules.md`); next 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
+| 1 | Pokémon deck builder: 8b rules + editor and 8c playtest are built (rules in `pokemon-deck-rules.md`); next 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
 | 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first; start only after #1 is done) | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
@@ -308,7 +308,7 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 - Live **cohesion report** (offline heuristics, no external API): rule violations, Pokémon / Trainer / Energy balance, evolution lines complete (missing Stage 1), energy types vs attack costs, dead cards, a plain verdict ("Playable, beginner-friendly, 3 weak slots, missing a Stage 1"). Shows what is missing and the cheapest way to fill it (wishlist link).
 - Manual edit: add / swap cards, see the report update.
 
-### 8c. Try the deck `[ ]`
+### 8c. Try the deck `[x]` built 2026-11-13 (awaiting the user's check)
 - Virtual playtest: shuffle, draw an opening hand of 7, mulligan rule, set Prizes, draw turn by turn, see the board zones (hand, deck, discard, prizes); restart in one click.
 - Simple statistics over many simulated openings (chance of a Basic in the opening hand, of drawing an energy by turn 2 ...) feeding the cohesion verdict.
 
@@ -396,3 +396,4 @@ _Big. The schema is generic (cards have `tcg`), but catalog source, scanning, pr
 | 2026-11-13 | 8a | Deck cards inventory built (prices on demand): `deck_cards` + `deck_moves`, `services/deck_cards.py`, `/api/deck-cards`, `POST /api/collection/{id}/move-to-deck`, phone scan mode `deck` (`POST /api/scan/add-deck`, phone gate + Caddyfile +1 route, copies stepper), nav `Deck cards` page with pool value, Collection drawer `Move to Deck cards`. Deck cards are priced on demand only ("Calculate prices", `refresh_prices("deck")`), not tracked. Tests: test_deck_cards.py (10), vitest +7 (252). Not done: reserved / free filter (8b). |
 | 2026-11-13 | 8a-2 | "Add from set" built on the Deck cards page: drawer with set search, cards in number order loaded 20 at a time, per-card copies + "copies for all ticked", variant select, "in deck cards: N" badge, one `POST /api/deck-cards/bulk-add` (validated as a whole), `GET /api/deck-cards/set-counts`. Laptop only. Tests: test_deck_cards.py +4, vitest +1. |
 | 2026-11-13 | 8b | Rules + deck editor built: `docs/pokemon-deck-rules.md` (written with the user), `decks` collection (`cards: [{stack_id, quantity}]` + virtual `energy`), reservation computed (`deck_cards.reserved_map`, copies split across decks, inventory cannot drop below reserved), `services/deck_rules.py` (pure report: 60 / 4-by-name / Basic / ACE SPEC / Radiant / Prism Star, cross-set evolution lines by `evolves_from`, type balance, energy vs attack costs, swap suggestions from free cards only, level + power suggestions), `services/decks.py`, `/api/decks` (laptop only), page `Decks` (editor + live report + price estimate), Deck cards page shows free / reserved + filter. Catalog `map_card` now stores `evolves_from`, `attacks` (costs), `abilities`, `regulation_mark`: existing cards need a re-import (user OK) before those checks run; the report says so until then. Tests: test_deck_rules (9), test_decks (9), vitest +4. |
+| 2026-11-13 | 8c | Playtest built: `services/playtest.py` (pure, seeded: expand, start with official mulligans + 6 Prizes, act next_turn / draw / discard / take_prize, Monte-Carlo stats), stateless `POST /api/decks/{id}/playtest/start|act` + `GET .../stats` (409 unless ready), odds feed `deck_rules.analyse` (warnings + verdict clause, 500 seeded sims), `components/deck/Playtest.tsx` in the editor. Tests: test_playtest.py (12), vitest +3. |

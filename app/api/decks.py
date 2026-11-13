@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import ensure_idle, get_db, spawn
-from app.db.models import DeckCardsSet, DeckIn, DeckPatch
+from app.db.models import DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart
 from app.security import require_laptop
 from app.services import decks as svc
 
@@ -53,3 +53,19 @@ async def prices(deck_id: str):
     if run:
         spawn(run)
     return r
+
+
+@router.post("/{deck_id}/playtest/start")
+async def playtest_start(deck_id: str, body: PlaytestStart):
+    """Shuffle, opening hand with official mulligans, 6 Prizes. Returns the card list (slot -> card) and the state."""
+    return await svc.playtest_start(get_db(), deck_id, body.seed)
+
+
+@router.post("/{deck_id}/playtest/act")
+async def playtest_act(deck_id: str, body: PlaytestAct):
+    return await svc.playtest_act(get_db(), deck_id, body.state, body.action, body.slot)
+
+
+@router.get("/{deck_id}/playtest/stats")
+async def playtest_stats(deck_id: str, n: int = Query(1000, ge=10, le=20000), seed: int | None = Query(None, ge=0, le=2**31 - 1)):
+    return await svc.playtest_stats(get_db(), deck_id, n, seed)

@@ -3,6 +3,8 @@
 A deck lists `{stack_id, quantity}` entries (cards are RESERVED, never moved) plus virtual basic energy counts.
 Reservation is computed from `decks.cards` (`deck_cards.reserved_map`): one source of truth, a stack's copies can
 split across decks. Rules and the cohesion report live in `deck_rules` (pure)."""
+import random
+import zlib
 from datetime import datetime, timezone
 
 from bson import ObjectId
@@ -10,7 +12,7 @@ from fastapi import HTTPException
 
 from app.db.models import ENERGY_TYPES, DeckIn, DeckPatch, DeckEntry
 from app.services import deck_cards as inv
-from app.services import deck_rules
+from app.services import deck_rules, playtest
 from app.services.refresh import refresh_prices
 
 
@@ -49,6 +51,23 @@ def estimate(entries: list[dict]) -> dict:
     return {"value": sum(priced) if priced else None, "unpriced": sum(1 for e in entries if e["value"] is None)}
 
 
+VERDICT_SIMS = 500
+
+
+def _odds(deck: dict, entries: list[dict]) -> dict | None:
+    """Small fixed-seed simulation feeding the verdict: only for a full 60-card deck with a Basic, stable between calls."""
+    energy = {k: v for k, v in (deck.get("energy") or {}).items() if v > 0}
+    cards = playtest.expand(entries, energy)
+    if len(cards) != deck_rules.DECK_SIZE or not any(c["kind"] == "basic" for c in cards):
+        return None
+    seed = zlib.crc32("|".join(sorted(c["name"] for c in cards)).encode())
+    return playtest.stats(cards, VERDICT_SIMS, seed)
+
+
+def _analyse(deck: dict, entries: list[dict], pool: list[dict] | None = None) -> dict:
+    return deck_rules.analyse(deck, entries, pool, _odds(deck, entries))
+
+
 async def _rows_by_stack(db) -> dict[str, dict]:
     return {str(r["item"]["_id"]): r for r in await inv.valuate(db)}
 
@@ -65,7 +84,7 @@ async def list_decks(db) -> list[dict]:
     out = []
     async for d in db.decks.find().sort("updated_at", -1):
         ents = _deck_entries(d, rows)
-        out.append(_head(d, ents, deck_rules.analyse(d, ents)))
+        out.append(_head(d, ents, _analyse(d, ents)))
     return out
 
 
@@ -85,7 +104,7 @@ async def get(db, id_: str) -> dict:
         stack = rows[e["stack_id"]]["item"]
         e["stack_quantity"] = stack["quantity"]
         e["max"] = stack["quantity"] - held.get(e["stack_id"], 0) + e["quantity"]
-    return {**_head(d, ents, deck_rules.analyse(d, ents)), "cards": ents}
+    return {**_head(d, ents, _analyse(d, ents)), "cards": ents}
 
 
 async def patch(db, id_: str, p: DeckPatch) -> dict:
@@ -139,7 +158,7 @@ async def report(db, id_: str) -> dict:
     mine = {c["stack_id"] for c in d.get("cards") or []}
     pool = [{**_entry(r, 0), "quantity": r["item"]["quantity"] - held.get(sid, 0)} for sid, r in rows.items() if sid not in mine]
     pool = [p for p in pool if p["quantity"] > 0]
-    rep = deck_rules.analyse(d, ents, pool)
+    rep = _analyse(d, ents, pool)
     rep["estimate"] = estimate(ents)
     return rep
 
@@ -152,3 +171,42 @@ async def price(db, id_: str) -> dict:
     if not ids:
         return {"started": False, "cards": 0}
     return {"started": True, "cards": len(ids), "run": refresh_prices("deck", only_missing=True, card_ids=ids)}
+
+
+async def _playable(db, id_: str) -> tuple[dict, list[dict]]:
+    d = await _get(db, id_)
+    ents = _deck_entries(d, await _rows_by_stack(db))
+    rep = deck_rules.analyse(d, ents)
+    if not rep["ready"]:
+        raise HTTPException(409, "playtest needs a ready deck: " + rep["verdict"])
+    return d, playtest.expand(ents, {k: v for k, v in (d.get("energy") or {}).items() if v > 0})
+
+
+def _view(cards: list[dict], state: dict) -> dict:
+    return {"state": state, "cards": cards}
+
+
+async def playtest_start(db, id_: str, seed: int | None) -> dict:
+    _, cards = await _playable(db, id_)
+    seed = random.SystemRandom().randrange(2**31) if seed is None else seed
+    try:
+        return _view(cards, playtest.start(cards, seed))
+    except playtest.PlaytestError as e:
+        raise HTTPException(422, str(e))
+
+
+async def playtest_act(db, id_: str, state: dict, action: str, slot: int | None) -> dict:
+    _, cards = await _playable(db, id_)
+    try:
+        return {"state": playtest.act(cards, state, action, slot)}
+    except playtest.PlaytestError as e:
+        raise HTTPException(422, str(e))
+
+
+async def playtest_stats(db, id_: str, n: int, seed: int | None) -> dict:
+    _, cards = await _playable(db, id_)
+    seed = random.SystemRandom().randrange(2**31) if seed is None else seed
+    try:
+        return playtest.stats(cards, n, seed)
+    except playtest.PlaytestError as e:
+        raise HTTPException(422, str(e))

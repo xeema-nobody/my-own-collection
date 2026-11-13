@@ -4,6 +4,7 @@ import { api, ENERGY_TYPES, money, type DeckFull, type DeckLevel, type DeckPower
 import { Button, Checkbox, Field, Input, Select, Skeleton, Stepper } from "../ui";
 import DeckReport from "./DeckReport";
 import FreeCardPicker from "./FreeCardPicker";
+import Playtest from "./Playtest";
 
 const LEVELS: DeckLevel[] = ["beginner", "intermediate", "advanced"];
 const POWERS: DeckPower[] = ["casual", "mid", "strong"];
@@ -59,6 +60,7 @@ export default function DeckEditor({ id, onDissolved }: { id: string; onDissolve
       </div>
       <div className="space-y-5">
         <DeckReport deck={d} report={report.data} loading={report.isLoading} />
+        {report.data?.ready ? <Playtest deckId={d.id} /> : <p className="text-xs text-muted">Playtest unlocks at 60 cards with a Basic Pokémon.</p>}
         <FreeCardPicker taken={taken} busy={setCards.isPending} onAdd={add} />
       </div>
     </div>);

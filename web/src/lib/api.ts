@@ -171,7 +171,12 @@ export type DeckFull = DeckHead & { cards: DeckEntryOut[] };
 export type DeckMsg = { code: string; text: string; [k: string]: unknown };
 export type DeckReport = { counts: Record<string, number>; errors: DeckMsg[]; warnings: DeckMsg[]; info: DeckMsg[]; weak: { name: string; why: string }[];
   suggestions: { card_id: string; name: string; free: number; why: string }[]; suggested_level: DeckLevel; suggested_power: DeckPower;
-  ready: boolean; verdict: string; estimate: DeckEstimate };
+  ready: boolean; verdict: string; estimate: DeckEstimate; playtest?: PlaytestStats | null };
+export type PlaytestStats = { n: number; seed: number; p_basic_opening: number; mean_mulligans: number; p_energy_turn2: number; p_basic_and_energy_opening: number };
+export type PlaytestCard = { slot: number; name: string; kind: "basic" | "pokemon" | "trainer" | "energy"; image: string | null };
+export type PlaytestState = { seed: number | null; turn: number; mulligans: number; log: string[]; deck_out?: boolean;
+  zones: { hand: number[]; deck: number[]; discard: number[]; prizes: number[] } };
+export type PlaytestAction = "next_turn" | "draw" | "discard" | "take_prize";
 export const ENERGY_TYPES = ["Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting", "Darkness", "Metal", "Fairy", "Dragon"] as const;
 export type DeckCardsFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[]; supertypes: string[] };
 export type PresetScope = "collection" | "wishlist";
@@ -323,6 +328,10 @@ export const api = {
   deckSetCards: (id: string, cards: { stack_id: string; quantity: number }[]) =>
     req<DeckFull>(`/api/decks/${id}/cards`, { method: "PUT", body: JSON.stringify({ cards }) }),
   deckReport: (id: string) => req<DeckReport>(`/api/decks/${id}/report`),
+  playtestStart: (id: string, seed?: number) => req<{ state: PlaytestState; cards: PlaytestCard[] }>(`/api/decks/${id}/playtest/start`, post(seed == null ? {} : { seed })),
+  playtestAct: (id: string, state: PlaytestState, action: PlaytestAction, slot?: number) =>
+    req<{ state: PlaytestState }>(`/api/decks/${id}/playtest/act`, post({ state, action, slot })),
+  playtestStats: (id: string, n: number) => req<PlaytestStats>(`/api/decks/${id}/playtest/stats` + qs({ n })),
   deckPrices: (id: string) => req<{ started: boolean; cards: number }>(`/api/decks/${id}/prices`, { method: "POST" }),
   deckCardsSummary: () => req<DeckPool>("/api/deck-cards/summary"),
   deckCardPatch: (id: string, b: { quantity?: number; notes?: string }) => req<any>(`/api/deck-cards/${id}`, { method: "PATCH", body: JSON.stringify(b) }),

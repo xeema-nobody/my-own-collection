@@ -35,6 +35,8 @@ describe("Decks", () => {
     expect(await screen.findByText("Charmander")).toBeInTheDocument();
     expect(await screen.findByText(/Charizard evolves from Charmeleon/)).toBeInTheDocument();
     expect(screen.getByText(/Charmeleon \(2 free\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Playtest unlocks at 60 cards/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
     expect(fn.mock.calls.some(([u, i]) => String(u).endsWith("/api/decks") && (i as RequestInit)?.method === "POST")).toBe(true);
   });
 

@@ -407,6 +407,17 @@ class DeckCardsSet(BaseModel):
     cards: list[DeckEntry] = Field(max_length=200)
 
 
+class PlaytestStart(BaseModel):
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1, description="omit for a random shuffle; the same seed repeats the game")
+
+
+class PlaytestAct(BaseModel):
+    """One playtest action on the client-held state (the server keeps no game)."""
+    state: dict
+    action: Literal["next_turn", "draw", "discard", "take_prize"]
+    slot: int | None = Field(default=None, ge=0)
+
+
 SealedType = Literal["booster_box", "booster_bundle", "etb", "booster_pack", "tin", "collection_box", "blister", "other"]
 
 
