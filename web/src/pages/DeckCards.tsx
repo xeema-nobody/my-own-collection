@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { api, money } from "../lib/api";
+import { CONDITIONS } from "../lib/scan";
+import { QueryError } from "../components/QueryState";
+import ScanSession from "../components/scan/ScanSession";
+import PhoneLink from "../components/scan/PhoneLink";
+import { Badge, Button, Card, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
+
+type Sort = "added" | "value" | "qty" | "name" | "set";
+
+/** Deck cards: bulk / promo cards kept for decks. Separate from the collection: no collection value, no P/L, no selling. */
+export default function DeckCards() {
+  const qc = useQueryClient();
+  const [q, setQ] = useState("");
+  const [set, setSet] = useState("");
+  const [rarity, setRarity] = useState("");
+  const [supertype, setSupertype] = useState("");
+  const [copies, setCopies] = useState("");
+  const [sort, setSort] = useState<Sort>("added");
+  const [order, setOrder] = useState<"asc" | "desc">("desc");
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(50);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [sel, setSel] = useState<any>(null);
+  const params = { q: q.trim() || undefined, set: set || undefined, rarity: rarity || undefined, supertype: supertype || undefined,
+    copies_min: copies ? Number(copies) : undefined, sort, order, page, page_size: size };
+  const facets = useQuery({ queryKey: ["deck-cards", "facets"], queryFn: api.deckCardsFacets, staleTime: 30_000 });
+  const list = useQuery({ queryKey: ["deck-cards", "list", params], queryFn: () => api.deckCards(params), placeholderData: keepPreviousData });
+  const pool = list.data?.pool;
+  const items = list.data?.items ?? [];
+  const dirty = !!(q || set || rarity || supertype || copies);
+  const sortBy = (k: Sort) => { if (k === sort) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(k); setOrder(k === "name" || k === "set" ? "asc" : "desc"); } setPage(1); };
+  const th = (label: string, k: Sort, num?: boolean) => <SortTh label={label} num={num} active={sort === k} dir={order} onSort={() => sortBy(k)} />;
+  const f = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); };
+  const done = () => { qc.invalidateQueries({ queryKey: ["deck-cards"] }); qc.invalidateQueries({ queryKey: ["collection"] }); setSel(null); };
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-xl font-semibold">Deck cards</h1>
+          <p className="text-sm text-muted">Cards kept for building decks. Not part of the collection: no collection value, no P/L, no selling as singles.</p></div>
+        <Button onClick={() => setPhoneOpen(true)}>Add by scanning</Button>
+      </div>
+      {pool && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Kpi label="Deck-pool value" value={money(pool.value)} hint={pool.unpriced > 0 ? `${pool.unpriced} stack${pool.unpriced === 1 ? "" : "s"} without a price` : undefined} />
+        <Kpi label="Cards" value={pool.cards} />
+        <Kpi label="Distinct prints" value={pool.stacks} />
+      </div>}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-56"><Input aria-label="Search deck cards" placeholder="Search name or set" value={q} onChange={(e) => f(setQ)(e.target.value)} /></div>
+        <div className="w-48"><Select aria-label="Set" value={set} onChange={f(setSet)} allLabel="All sets" options={(facets.data?.sets ?? []).map((s) => ({ value: s.value, label: `${s.label ?? s.value} (${s.count})` }))} /></div>
+        <div className="w-40"><Select aria-label="Rarity" value={rarity} onChange={f(setRarity)} allLabel="Any rarity" options={(facets.data?.rarities ?? []).map((s) => ({ value: s.value, label: s.value }))} /></div>
+        <div className="w-40"><Select aria-label="Supertype" value={supertype} onChange={f(setSupertype)} allLabel="Any supertype" options={(facets.data?.supertypes ?? []).map((s) => ({ value: s, label: s }))} /></div>
+        <div className="w-36"><Select aria-label="Owned copies" value={copies} onChange={f(setCopies)} allLabel="Any copies" options={[2, 3, 4].map((n) => ({ value: String(n), label: `${n}+ copies` }))} /></div>
+        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setPage(1); }}>Clear filters</Button>}
+      </div>
+      <QueryError q={list} label="Deck cards" />
+      {list.isLoading && <Skeleton className="h-64 w-full" />}
+      {list.data && items.length === 0 && <EmptyState title="No deck cards">{dirty ? "No cards match these filters." : "Scan bulk with Add by scanning (Deck cards mode), or move a stack from the Collection."}</EmptyState>}
+      {items.length > 0 && <Table>
+        <THead><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
+        <tbody>{items.map((i) => (
+          <Tr key={i.id} className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
+            <Td><div className="flex items-center gap-2">{i.card?.images?.small && <img src={i.card.images.small} alt="" className="h-10 rounded" />}
+              <div><div className="font-medium">{i.card?.name ?? i.card_id}</div><div className="text-xs text-muted">{i.card?.rarity}{i.variant ? ` · ${i.variant}` : ""} · {String(i.language).toUpperCase()}</div></div></div></Td>
+            <Td className="text-muted">{i.card?.set?.name} · #{i.card?.number}</Td>
+            <Td num>{i.quantity}</Td>
+            <Td num>{i.value == null ? <span className="text-muted">no price</span> : money(Math.round(i.value / i.quantity))}</Td>
+            <Td num>{i.value == null ? "—" : money(i.value)}</Td>
+            <Td><Badge>free</Badge></Td>
+          </Tr>))}</tbody>
+      </Table>}
+      {list.data && list.data.total > 0 && <Pagination page={page} pageSize={size} total={list.data.total} onPage={setPage} onPageSize={(n) => { setSize(n); setPage(1); }} />}
+      <Drawer open={phoneOpen} onClose={() => setPhoneOpen(false)} title="Add deck cards by scanning"><div className="space-y-5"><ScanSession /><PhoneLink /></div></Drawer>
+      <Drawer open={!!sel} onClose={() => setSel(null)} title={sel?.card?.name ?? "Deck card"}>{sel && <Details i={sel} onDone={done} />}</Drawer>
+    </div>);
+}
+
+function Details({ i, onDone }: { i: any; onDone: () => void }) {
+  const [qty, setQty] = useState(i.quantity);
+  const [move, setMove] = useState(1);
+  const [cond, setCond] = useState("NM");
+  const save = useMutation({ mutationFn: () => api.deckCardPatch(i.id, { quantity: qty }), onSuccess: onDone });
+  const del = useMutation({ mutationFn: () => api.deckCardRemove(i.id), onSuccess: onDone });
+  const back = useMutation({ mutationFn: () => api.deckCardToCollection(i.id, move, cond), onSuccess: onDone });
+  const err = (save.error ?? del.error ?? back.error) as Error | null;
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="flex gap-3">{i.card?.images?.small && <img src={i.card.images.small} alt="" className="w-28 rounded" />}
+        <div className="space-y-1"><div className="text-muted">{i.card?.set?.name} · #{i.card?.number}</div>
+          <div className="num">{i.value == null ? "No price" : <>Value <b>{money(i.value)}</b> for {i.quantity}</>}</div>
+          <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">Open card</Button></Link></div></div>
+      <div className="flex items-center gap-3"><span className="text-muted">Copies</span><Stepper label="deck copies" value={qty} min={1} max={999} onChange={setQty} />
+        <Button size="sm" disabled={qty === i.quantity || save.isPending} onClick={() => save.mutate()}>Save</Button></div>
+      <form className="space-y-2 rounded border border-line p-3" aria-label="Move to collection" onSubmit={(e) => { e.preventDefault(); back.mutate(); }}>
+        <div className="font-medium">Move to Collection</div>
+        <p className="text-xs text-muted">The copies become a raw stack in the collection (no cost) and count toward its value.</p>
+        <div className="flex flex-wrap items-center gap-3"><Stepper label="copies to move" value={move} min={1} max={i.quantity} onChange={setMove} />
+          <div className="w-24"><Select aria-label="Condition" value={cond} onChange={setCond} options={CONDITIONS.map((c) => ({ value: c, label: c }))} /></div>
+          <Button type="submit" size="sm" variant="secondary" disabled={back.isPending}>Move</Button></div>
+      </form>
+      <Button size="sm" variant="secondary" disabled={del.isPending} onClick={() => { if (window.confirm(`Remove ${i.quantity} deck card(s)?`)) del.mutate(); }}>Remove from Deck cards</Button>
+      {err && <p role="alert" className="text-danger">{err.message}</p>}
+    </div>);
+}

@@ -12,12 +12,13 @@ from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 
 from app.api.deps import clean
-from app.db.models import CollectionIn
+from app.db.models import CollectionIn, DeckCardIn
 from app.providers.catalog.common import norm
 from app.providers.ocr import CardFields, ImageError, OcrLine, OcrUnavailable
 from app.providers.ocr.slabfields import cert_sure
 from app.services import artmatch
 from app.services import collection as collection_svc
+from app.services import deck_cards as deck_svc
 from app.services import slab as slab_svc
 from app.services import valuation_cache
 from app.services.search import build_query, exclude_sealed, find_page
@@ -487,6 +488,25 @@ async def add_scanned(db, body: CollectionIn, session_id: str | None = None) -> 
     return {"stack": stack, "event": _event_out({**ev, "_id": res.inserted_id}), "label": label}
 
 
+async def add_deck_scanned(db, body: DeckCardIn, session_id: str | None = None) -> dict:
+    """Add copies to the Deck cards inventory (never the collection), logged like a normal scanned add."""
+    stack = await deck_svc.add(db, body)
+    card = await db.cards.find_one({"_id": body.card_id}, {"name": 1, "set.name": 1})
+    label = f"{card['name']}, {(card.get('set') or {}).get('name', '?')} (deck cards)"
+    now = datetime.now(timezone.utc)
+    ev = {"at": now, "kind": "add", "inventory": "deck", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
+          "quantity_added": body.quantity, "quantity_after": stack["quantity"], "type_conflict": False,
+          "condition": None, "grading": None, "language": body.language, "session_id": session_id, "existed": False,
+          "prev_acquired": None}
+    res = await db.scan_events.insert_one(ev)
+    if session_id:
+        try:
+            await db.scan_sessions.update_one({"_id": ObjectId(session_id), "status": "open"}, {"$set": {"last_activity": now}})
+        except Exception:
+            pass
+    return {"stack": stack, "event": _event_out({**ev, "_id": res.inserted_id}), "label": label}
+
+
 async def undo(db, event_id: str) -> dict:
     """Take back the most recent scanned add (only that one, only within UNDO_WINDOW_MIN). Quantity goes down by
     what the add put in; the stack is deleted when that empties it (a mistaken add, so no exit row)."""
@@ -506,19 +526,21 @@ async def undo(db, event_id: str) -> dict:
         raise ScanError(409, "too late to undo, fix it on the laptop")
     if await db.scan_events.find_one({"_id": {"$gt": oid}, "kind": {"$in": ["add", None]}, "undone": {"$ne": True}}):
         raise ScanError(409, "only the last card can be undone")
-    stack = await db.collection_items.find_one({"_id": ObjectId(ev["stack_id"])})
+    deck = ev.get("inventory") == "deck"
+    coll = db.deck_cards if deck else db.collection_items
+    stack = await coll.find_one({"_id": ObjectId(ev["stack_id"])})
     if not stack or stack["quantity"] < ev["quantity_added"]:
         raise ScanError(409, "that stack changed on the laptop, fix it there")
     left = stack["quantity"] - ev["quantity_added"]
     try:
         if left <= 0:
-            await db.collection_items.delete_one({"_id": stack["_id"]})
+            await coll.delete_one({"_id": stack["_id"]})
             await db.photos.delete_many({"stack_id": str(stack["_id"])})
         else:
             fields = {"quantity": left, "updated_at": datetime.now(timezone.utc)}
-            if ev.get("existed"):
+            if ev.get("existed") and not deck:
                 fields["acquired"] = ev.get("prev_acquired")  # undo the weighted-average cost merge too
-            await db.collection_items.update_one({"_id": stack["_id"]}, {"$set": fields})
+            await coll.update_one({"_id": stack["_id"]}, {"$set": fields})
     finally:
         valuation_cache.bump()
     await db.scan_events.update_one({"_id": oid}, {"$set": {"undone": True}})

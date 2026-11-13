@@ -12,7 +12,7 @@ from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.price import SCRAPED, get_provider
 from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
-from app.services.pricing import store_scraped_points, tracked_card_ids
+from app.services.pricing import store_scraped_points
 from app.services.sales import store_chart_seed, store_sales
 from app.services.snapshots import take_snapshot
 
@@ -36,7 +36,8 @@ async def resolve_targets(db, cards: list[str] | None = None, sets: list[str] | 
         ids += [c["_id"] async for c in db.cards.find({"_id": {"$in": cards}}, {"_id": 1})]
         ids.sort(key=cards.index)
     if sets:  # price scope: only tracked cards of those sets (explicit `cards` ids are a user action, kept)
-        tracked = await tracked_card_ids(db)
+        # scraped fetch = collection + wishlist only; deck cards are catalog-priced (see pricing.tracked_card_ids)
+        tracked = set(await db.collection_items.distinct("card_id")) | set(await db.wishlist.distinct("card_id"))
         ids += [c["_id"] async for c in db.cards.find({"set.id": {"$in": sets}, "_id": {"$in": sorted(tracked)}}, {"_id": 1}).sort("_id", 1)]
     if owned:
         ids += sorted(await db.collection_items.distinct("card_id"))

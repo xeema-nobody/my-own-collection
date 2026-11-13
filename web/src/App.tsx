@@ -5,6 +5,7 @@ import Collection from "./pages/Collection";
 import Dashboard from "./pages/Dashboard";
 import Settings from "./pages/Settings";
 import Wishlist from "./pages/Wishlist";
+import DeckCards from "./pages/DeckCards";
 import Alerts from "./pages/Alerts";
 import NotFound from "./pages/NotFound";
 import Scan from "./pages/Scan";
@@ -39,6 +40,7 @@ export default function App() {
           <NavLink to="/" end className={link}>Search</NavLink>
           <NavLink to="/collection" className={({ isActive }) => link({ isActive: isActive && !sealedView })}>Collection</NavLink>
           <NavLink to="/wishlist" className={link}>Wishlist</NavLink>
+          <NavLink to="/deck-cards" className={link}>Deck cards</NavLink>
           <NavLink to="/collection?kind=sealed" className={() => link({ isActive: sealedView })}>Sealed</NavLink>
           <NavLink to="/dashboard" className={link}>Dashboard</NavLink>
           <NavLink to="/reprice" className={link}>Reprice</NavLink>
@@ -53,6 +55,7 @@ export default function App() {
         <Route path="/cards/:id" element={<CardDetail />} />
         <Route path="/collection" element={<Collection />} />
         <Route path="/wishlist" element={<Wishlist />} />
+        <Route path="/deck-cards" element={<DeckCards />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/alerts" element={<Alerts />} />
         <Route path="/reprice" element={<Reprice />} />

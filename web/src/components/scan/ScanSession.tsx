@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Gem, Smartphone, Undo2 } from "lucide-react";
+import { Check, Gem, Layers, Smartphone, Undo2 } from "lucide-react";
 import { api, type ScanEvent, type ScanSession as Session } from "../../lib/api";
 import { Button } from "../ui";
 
@@ -20,7 +20,7 @@ export default function ScanSession() {
   const [events, setEvents] = useState<ScanEvent[]>([]);
   const cursor = useRef<string>(START);
   const start = useMutation({
-    mutationFn: (mode: "raw" | "slab") => api.scanStartSession(mode),
+    mutationFn: (mode: "raw" | "slab" | "deck") => api.scanStartSession(mode),
     onSuccess: (s) => { cursor.current = START; setEvents([]); setSession(s); },
   });
   const close = useMutation({
@@ -34,7 +34,7 @@ export default function ScanSession() {
       if (r.events.length) {
         cursor.current = r.latest ?? cursor.current;
         setEvents((o) => [...o, ...r.events]);
-        for (const k of ["collection", "cards", "card"]) qc.invalidateQueries({ queryKey: [k] });
+        for (const k of ["collection", "cards", "card", "deck-cards"]) qc.invalidateQueries({ queryKey: [k] });
       }
       return r;
     },
@@ -46,6 +46,7 @@ export default function ScanSession() {
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => start.mutate("raw")} disabled={start.isPending}><Smartphone size={14} />Scan raw cards</Button>
         <Button variant="secondary" onClick={() => start.mutate("slab")} disabled={start.isPending}><Gem size={14} />Scan slabs</Button>
+        <Button variant="secondary" onClick={() => start.mutate("deck")} disabled={start.isPending}><Layers size={14} />Scan deck cards</Button>
       </div>
       {start.error && <p role="alert" className="text-danger">{(start.error as Error).message}</p>}
     </div>);
@@ -53,14 +54,14 @@ export default function ScanSession() {
   return (
     <div className="space-y-3 text-sm" aria-label="Scan session">
       <p role="status" className="flex items-center gap-2 text-accent"><Smartphone size={14} />
-        {session.mode === "slab" ? "Slab session" : "Raw session"}: {adds.length ? `${adds.length} added this session` : "waiting for the phone… open the scan page on your phone."}</p>
+        {session.mode === "slab" ? "Slab session" : session.mode === "deck" ? "Deck cards session" : "Raw session"}: {adds.length ? `${adds.length} added this session` : "waiting for the phone… open the scan page on your phone."}</p>
       {events.length > 0 && <ul className="space-y-2">
         {events.map((e) => e.kind === "undo"
           ? <li key={e.id} className="flex items-center gap-2 text-muted"><Undo2 size={14} />Undone: {e.label}</li>
           : <li key={e.id} className="flex items-center gap-3 rounded border border-line p-2">
               <Thumb cardId={e.card_id} />
               <div className="min-w-0 flex-1"><div className="flex items-center gap-1 font-medium"><Check size={14} className="text-ok" />{e.label}</div>
-                <div className="text-xs text-muted">{e.condition ?? "graded"} · {e.language ?? "en"} · now {e.quantity_after}{e.type_conflict ? " · acquisition type differs from the stack" : ""}</div></div>
+                <div className="text-xs text-muted">{e.label.endsWith("(deck cards)") ? "deck" : e.condition ?? "graded"} · {e.language ?? "en"} · now {e.quantity_after}{e.type_conflict ? " · acquisition type differs from the stack" : ""}</div></div>
             </li>)}
       </ul>}
       <div className="flex gap-2">

@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { mockApi, renderPage } from "../test/utils";
+import DeckCards from "./DeckCards";
+
+const row = (id: string, over: object = {}) => ({ id, card_id: `pokemon:a-${id}`, quantity: 3, language: "en", variant: null, condition: null,
+  card: { _id: `pokemon:a-${id}`, name: `Card ${id}`, number: "1", rarity: "Common", set: { name: "Base" }, images: {} }, value: 300, ...over });
+const facets = { sets: [{ value: "base1", label: "Base", count: 2 }], rarities: [{ value: "Common", count: 2 }], types: [], languages: [], supertypes: ["Pokémon", "Trainer"] };
+const pool = { stacks: 2, cards: 6, value: 3700, unpriced: 1 };
+const setup = (extra: Record<string, unknown> = {}) => mockApi({
+  "/api/deck-cards/facets": facets, "/api/scan/status": { enabled: false },
+  "/api/deck-cards": { total: 2, items: [row("1"), row("2", { value: null })], pool }, ...extra });
+
+beforeEach(() => localStorage.clear());
+
+describe("Deck cards page", () => {
+  it("shows the deck-pool value on its own, and 'no price' instead of 0 for unpriced stacks", async () => {
+    setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    expect(await screen.findByText("Card 1")).toBeInTheDocument();
+    expect(screen.getByText("Deck-pool value")).toBeInTheDocument();
+    expect(screen.getByText(/1 stack without a price/)).toBeInTheDocument();
+    expect(screen.getByText("no price")).toBeInTheDocument();
+  });
+
+  it("sends filters to the API", async () => {
+    const fn = setup();
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    await screen.findByText("Card 1");
+    await user.type(screen.getByLabelText("Search deck cards"), "pika");
+    await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("q=pika"))).toBe(true));
+  });
+
+  it("moves copies back to the collection with a condition", async () => {
+    const fn = setup({ "POST /api/deck-cards/1/move-to-collection": { moved: 2, deck_left: 1 } });
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    await user.click(await screen.findByText("Card 1"));
+    const form = await screen.findByRole("form", { name: "Move to collection" });
+    await user.click(within(form).getByRole("button", { name: "Decrease copies to move" }).closest("div")!.querySelector("button[aria-label='Increase copies to move']")!);
+    await user.click(within(form).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("/move-to-collection"))).toBe(true));
+    const call = fn.mock.calls.find(([u]) => String(u).includes("/move-to-collection"))!;
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ quantity: 2, condition: "NM" });
+  });
+});

@@ -35,10 +35,18 @@ export function slabGuideRect(w: number, h: number, fill = 0.92): Rect {
   return { sx: Math.round((w - sw) / 2), sy: Math.round((h - sh) / 2), sw: Math.round(sw), sh: Math.round(sh) };
 }
 
-export type ScanMode = "raw" | "slab";
+export type ScanMode = "raw" | "slab" | "deck";
 const MODE_KEY = "scan.mode";
 export function loadMode(): ScanMode {
-  try { return localStorage.getItem(MODE_KEY) === "slab" ? "slab" : "raw"; } catch { return "raw"; }
+  try { const m = localStorage.getItem(MODE_KEY); return m === "slab" || m === "deck" ? m : "raw"; } catch { return "raw"; }
+}
+const COPIES_KEY = "scan.deckCopies";
+/** Copies for the next Deck cards add, remembered between cards (1 to 99). */
+export function loadDeckCopies(): number {
+  try { const n = parseInt(localStorage.getItem(COPIES_KEY) ?? "", 10); return n >= 1 && n <= 99 ? n : 1; } catch { return 1; }
+}
+export function saveDeckCopies(n: number) {
+  try { localStorage.setItem(COPIES_KEY, String(n)); } catch { /* ignore */ }
 }
 export function saveMode(m: ScanMode) {
   try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ }

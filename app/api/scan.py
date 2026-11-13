@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.deps import ensure_idle, get_db, spawn
 from app.config import settings
-from app.db.models import CollectionIn, ScanSessionIn
+from app.db.models import CollectionIn, DeckCardIn, ScanSessionIn
 from app.providers.ocr import ImageError, OcrUnavailable, get_ocr
 from app.security import require_laptop
 from app.services import scan as svc
@@ -79,6 +79,17 @@ async def add(body: CollectionIn, session_id: str | None = Query(None, max_lengt
     try:
         out = await svc.add_scanned(get_db(), body, session_id)
         spawn(price_new_tracked(body.card_id))
+        return out
+    except svc.ScanError as e:
+        raise HTTPException(e.status, str(e))
+
+
+@router.post("/add-deck", status_code=201)
+async def add_deck(body: DeckCardIn, session_id: str | None = Query(None, max_length=40)):
+    """Deck cards scan mode: copies go to the Deck cards inventory, never the collection."""
+    try:
+        out = await svc.add_deck_scanned(get_db(), body, session_id)
+        spawn(price_new_tracked(body.card_id))   # deck cards are catalog-priced like tracked cards
         return out
     except svc.ScanError as e:
         raise HTTPException(e.status, str(e))

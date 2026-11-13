@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from app.services import valuation_cache
 from app.api.deps import get_db, spawn
 from app.config import settings
-from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, ListingPackIn, OpenIn, PresetIn,
+from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, PresetIn,
                            RemoveIn, StackSaleIn)
 from app.services import acquisition
 from app.services import collection_query as cq
@@ -248,6 +248,13 @@ async def bulk_remove(body: BulkRemoveIn):
 @router.post("/{item_id}/remove")
 async def remove(item_id: str, body: RemoveIn):
     return await svc.remove(get_db(), item_id, **body.model_dump())
+
+
+@router.post("/{item_id}/move-to-deck")
+async def move_to_deck(item_id: str, body: DeckMoveIn):
+    """Move raw copies to the Deck cards inventory (out of collection value, P/L and sell flows)."""
+    from app.services import deck_cards
+    return await deck_cards.move_to_deck(get_db(), item_id, body.quantity)
 
 
 @router.post("/{item_id}/open", status_code=201)

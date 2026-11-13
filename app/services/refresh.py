@@ -29,6 +29,8 @@ async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, 
             want |= set(await db.collection_items.distinct("card_id"))
         if scope in ("tracked", "wishlist"):
             want |= set(await db.wishlist.distinct("card_id"))
+        if scope == "tracked":
+            want |= set(await db.deck_cards.distinct("card_id"))
         by_set: dict[tuple[str, str], set[str]] = {}   # (language, set id): ja set codes may repeat English ones
         async for c in db.cards.find({"_id": {"$in": sorted(want)}, "kind": {"$ne": "sealed"}}, {"set.id": 1, "language": 1}):
             by_set.setdefault((c.get("language") or "en", c["set"]["id"]), set()).add(c["_id"])

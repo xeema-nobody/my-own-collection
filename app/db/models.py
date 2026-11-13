@@ -346,7 +346,27 @@ class AlertPatch(BaseModel):
 
 
 class ScanSessionIn(BaseModel):
-    mode: Literal["raw", "slab"] = "raw"
+    mode: Literal["raw", "slab", "deck"] = "raw"
+
+
+class DeckCardIn(BaseModel):
+    """Copies of one print for the Deck cards inventory (no condition, grading or cost: deck-only cards)."""
+    card_id: str
+    variant: str | None = None
+    language: Language = "en"
+    quantity: int = Field(default=1, ge=1, le=999)
+    notes: str | None = Field(default=None, max_length=300)
+
+
+class DeckCardPatch(BaseModel):
+    quantity: int | None = Field(default=None, ge=1, le=999)
+    notes: str | None = Field(default=None, max_length=300)
+
+
+class DeckMoveIn(BaseModel):
+    """Move copies between Collection and Deck cards. `condition` is only used going back to the collection."""
+    quantity: int = Field(default=1, ge=1)
+    condition: Condition = "NM"
 
 
 SealedType = Literal["booster_box", "booster_bundle", "etb", "booster_pack", "tin", "collection_box", "blister", "other"]

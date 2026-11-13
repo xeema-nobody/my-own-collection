@@ -147,11 +147,13 @@ def price_for(card: dict, source: str, variant: str | None, rates: dict, grade_k
 
 
 async def tracked_card_ids(db) -> set[str]:
-    """THE price-scope rule: cards we store and fetch prices for = collection + wishlist.
+    """THE price-scope rule: cards we store and catalog-refresh prices for = collection + wishlist + deck cards.
+    (Deck cards are catalog-priced only: scraped fetch targets stay collection + wishlist, see `price_fetch`.)
 
     Used by refresh, fetch-job target resolution and the purge script. Catalog import stores no prices;
     snapshots, movers and alerts value collection items / wishlist entries, so they are tracked-only by construction."""
-    return set(await db.collection_items.distinct("card_id")) | set(await db.wishlist.distinct("card_id"))
+    return (set(await db.collection_items.distinct("card_id")) | set(await db.wishlist.distinct("card_id"))
+            | set(await db.deck_cards.distinct("card_id")))
 
 
 async def get_rates(db) -> dict:

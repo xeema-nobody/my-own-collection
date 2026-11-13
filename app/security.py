@@ -16,7 +16,7 @@ PHONE_ALLOWED = {("GET", "/api/scan/me"), ("POST", "/api/scan/identify"),
                  ("GET", "/api/scan/session"), ("POST", "/api/scan/undo"), ("GET", "/api/scan/lookup"),
                  ("GET", "/api/scan/cert"), ("GET", "/api/scan/ja/suggest"),
                  ("POST", "/api/scan/ja/import"), ("GET", "/api/scan/ja/import"),
-                 ("POST", "/api/scan/photo")}
+                 ("POST", "/api/scan/photo"), ("POST", "/api/scan/add-deck")}
 
 
 def gate_state(request: Request) -> str:

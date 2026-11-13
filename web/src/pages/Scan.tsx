@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Laptop, ScanLine, Undo2 } from "lucide-react";
 import { api, type PhotoKind, type ScanCard, type ScanIdentify } from "../lib/api";
-import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadSavePhoto, saveChoice, saveMode, saveSavePhoto, type ScanMode } from "../lib/scan";
+import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadSavePhoto, saveChoice, saveDeckCopies, saveMode, saveSavePhoto, type ScanMode } from "../lib/scan";
 import CameraCapture from "../components/scan/CameraCapture";
 import CandidatePicker from "../components/scan/CandidatePicker";
 import AddSheet from "../components/scan/AddSheet";
+import DeckAddSheet from "../components/scan/DeckAddSheet";
 import SlabResult from "../components/scan/SlabResult";
 import JaImportPrompt from "../components/scan/JaImportPrompt";
 import { Button, Input } from "../components/ui";
@@ -25,6 +26,7 @@ export default function Scan() {
   const [err, setErr] = useState<string | null>(null);
   const [mode, setModeState] = useState<ScanMode>(loadMode); // remembered; slab = taller guide, label always read, slab form
   const slabMode = mode === "slab";
+  const deckMode = mode === "deck"; // Deck cards inventory: pick the print, set copies, add (no condition, no photos)
   const setMode = (m: ScanMode) => { setModeState(m); saveMode(m); };
   const choice = useRef(loadChoice());
   const [batch, setBatchState] = useState(() => { try { return localStorage.getItem(BATCH_KEY) === "1"; } catch { return false; } });
@@ -90,6 +92,20 @@ export default function Scan() {
     onError: (e) => setErr(friendlyScanError(e)),
   });
 
+  const addDeck = useMutation({
+    mutationFn: (body: Parameters<typeof api.scanAddDeck>[0]) => api.scanAddDeck(body, sessionId),
+    onSuccess: (r, body) => {
+      saveDeckCopies(body.quantity);
+      setPhotoNote(null); setLastStack(null);
+      const row: Row = { eventId: r.event.id, label: r.label, condition: null, quantity: r.stack.quantity };
+      setDone(r.label + (r.stack.quantity > 1 ? ` (now ${r.stack.quantity})` : "")); setErr(null);
+      setLast(row); setRows((o) => [...o, row]);
+      setCard(null); setRes(EMPTY);
+      setStep(batch ? "camera" : "done");
+    },
+    onError: (e) => setErr(friendlyScanError(e)),
+  });
+
   const undo = useMutation({
     mutationFn: (row: Row) => api.scanUndo(row.eventId),
     onSuccess: (_r, row) => { setRows((o) => o.filter((x) => x.eventId !== row.eventId)); setLast(null); setErr(null); setStep("camera"); },
@@ -125,15 +141,15 @@ export default function Scan() {
   return (
     <main className="mx-auto max-w-lg space-y-4 px-4 py-4">
       <h1 className="flex items-center gap-2 text-lg font-semibold"><ScanLine size={20} className="text-accent" />Add a card</h1>
-      {sessionId && <p role="status" className="flex items-center gap-2 rounded bg-accent/15 px-3 py-2 text-sm text-accent"><Laptop size={16} />Linked to your computer ({sessionMode === "slab" ? "slabs" : "raw cards"}): the card you pick shows up there.</p>}
+      {sessionId && <p role="status" className="flex items-center gap-2 rounded bg-accent/15 px-3 py-2 text-sm text-accent"><Laptop size={16} />Linked to your computer ({sessionMode === "slab" ? "slabs" : sessionMode === "deck" ? "deck cards" : "raw cards"}): the card you pick shows up there.</p>}
       {err && step !== "details" && !(step === "pick" && showSlab) && <p role="alert" className="rounded bg-danger/15 px-3 py-2 text-sm text-danger">{err}</p>}
       {step === "camera" && (identify.isPending
         ? <p className="py-16 text-center text-muted" role="status">Reading the card…</p>
         : <div className="space-y-3">
           <div role="radiogroup" aria-label="Scan mode" className="mx-auto flex max-w-sm gap-1 rounded-lg bg-surface-2 p-1 text-sm">
-            {(["raw", "slab"] as const).map((m) => (
+            {(["raw", "slab", "deck"] as const).map((m) => (
               <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}
-                className={`flex-1 rounded-md px-3 py-2 font-medium ${mode === m ? "bg-accent text-accent-fg" : "text-muted"}`}>{m === "raw" ? "Scan raw" : "Scan slab"}</button>))}
+                className={`flex-1 rounded-md px-3 py-2 font-medium ${mode === m ? "bg-accent text-accent-fg" : "text-muted"}`}>{m === "raw" ? "Scan raw" : m === "slab" ? "Scan slab" : "Deck cards"}</button>))}
           </div>
           <CameraCapture mode={mode} onPhoto={(b) => identify.mutate(b)} />
         </div>)}
@@ -177,7 +193,9 @@ export default function Scan() {
         canMore={!!more && res.cards.length < res.total}
         onPick={(c) => { setCard(c); setErr(null); setStep("details"); }}
         onSearch={(q) => search.mutate({ q, page: 1 })} onMore={() => more && search.mutate({ q: more.q, page: more.page + 1 })} onRetake={again} />}
-      {step === "details" && card && <AddSheet card={card} initial={choice.current} reportUrl={res.cert?.report_url} busy={add.isPending} error={err} slab={slabForSheet}
+      {step === "details" && card && deckMode && <DeckAddSheet card={card} language={choice.current.language} busy={addDeck.isPending} error={err}
+        onBack={() => { setErr(null); setStep("pick"); }} onAdd={(body) => addDeck.mutate(body)} />}
+      {step === "details" && card && !deckMode && <AddSheet card={card} initial={choice.current} reportUrl={res.cert?.report_url} busy={add.isPending} error={err} slab={slabForSheet}
         onBack={() => { setErr(null); setStep("pick"); }} onAdd={(body, c) => add.mutate({ body, c })}
         {...(lastPhoto.current ? { savePhoto, onSavePhoto: setSavePhoto } : {})} />}
       {step === "extra" && extra && <div className="space-y-3">

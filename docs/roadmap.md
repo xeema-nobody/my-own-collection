@@ -15,7 +15,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
-| 1 | Pokémon deck builder: **8a deck-cards inventory + scanning first**, then 8b rules + editor, 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder" |
+| 1 | Pokémon deck builder: **8b rules + editor next** (8a inventory + scanning is built, awaiting the user's phone test), then 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
 | 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first; start only after #1 is done) | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
@@ -291,7 +291,7 @@ Original brief:
 
 _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, priced decks that can be tried virtually and sold on Vinted. Decks are casual, not tournament level; "as good as possible" is enough. Each sub-step ships alone, in this order._
 
-### 8a. Deck-cards inventory + scanning `[ ]` (start here)
+### 8a. Deck-cards inventory + scanning `[x]` built 2026-11-13, awaiting the user's phone test
 - A **separate "Deck cards" inventory** with its own menu entry. Cards here are not part of the collection: no collection value, no P/L, no single-card selling; only a deck-pool value (shown so "I keep €37 of bulk for decks" is visible).
 - **Scan mode "Deck cards"** (same phone scanner and identification as normal scanning, never auto-add) with a **copies field** and a fast bulk flow: scan, pick the print, set copies (remembered), next. Typed number + set lookup works too.
 - Quantity per card (same print twice = one row, quantity 2). Move a stack between Collection and Deck cards both ways (e.g. a promo that turns out valuable goes back; a cheap card goes to decks), logged.
@@ -390,3 +390,4 @@ _Big. The schema is generic (cards have `tcg`), but catalog source, scanning, pr
 | 2026-11-11 | 6    | Re-prioritised after the user's request: photos saved at scan + added later (6a, building), listing pack (6c), assisted Vinted publish (new 6e), daily reprice + sold-comps alerts (6d) all high priority, in that order. D3 amended. |
 | 2026-11-12 | 7 | Slice 1 built, then reworked on the user's feedback: sealed product = catalog entry (`cards.kind=sealed`, set from our sets) + normal stack; Cards / Sealed switch on Collection, Add sealed drawer, PriceCharting sealed matching from a real page, Cardmarket via pasted product url, sealed listing text + Vinted defaults, sealed kept out of card totals (`valuate(kind=)`), migration of the first version. Tests: `tests/test_sealed.py` (14), `AddSealed.test.tsx`, Collection kind tests. |
 | 2026-11-13 | 8, 9 | Re-planned with the user: first real Vinted create through the extension proven live (Kleavor V). Queue now: Pokémon deck builder (step 8 rewritten: 8a deck-cards inventory + scanning, 8b rules + editor, 8c try the deck, 8d propose, 8e sell on Vinted), then MTG (new step 9). Sealed alerts, scan accuracy and Cardmarket items parked. No code yet. |
+| 2026-11-13 | 8a | Deck cards inventory built: `deck_cards` + `deck_moves`, `services/deck_cards.py`, `/api/deck-cards`, `POST /api/collection/{id}/move-to-deck`, phone scan mode `deck` (`POST /api/scan/add-deck`, phone gate + Caddyfile +1 route, copies stepper), nav `Deck cards` page with pool value, Collection drawer `Move to Deck cards`. Deck cards are catalog-priced (`tracked_card_ids`). Tests: test_deck_cards.py (10), vitest +7 (252). Not done: reserved / free filter (8b). |

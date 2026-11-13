@@ -109,7 +109,7 @@ export const photoUrl = (id: string, size: "full" | "thumb" = "full") => `${BASE
 export type ScanAdded = { label: string; stack: { id: string; quantity: number; type_conflict?: boolean; duplicate?: boolean }; event: ScanEvent };
 export type ScanEvent = { id: string; at: string; kind?: "add" | "undo"; card_id: string; label: string; quantity_added: number; quantity_after: number; type_conflict: boolean;
   condition?: string | null; language?: string | null; grading?: unknown; session_id?: string | null; undoes?: string | null };
-export type ScanSession = { id: string; created_at: string; mode: "raw" | "slab" };
+export type ScanSession = { id: string; created_at: string; mode: "raw" | "slab" | "deck" };
 export type ScanUndone = { label: string; quantity: number; deleted: boolean; event_id: string };
 export type ScanStatus = { enabled: boolean; url: string | null; login: string | null };
 
@@ -157,6 +157,9 @@ export type CollectionPage = { total: number; items: any[]; totals?: CollectionT
 export type FacetValue = { value: string; count: number; label?: string };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
+export type DeckPool = { stacks: number; cards: number; value: number; unpriced: number };
+export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
+export type DeckCardsFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[]; supertypes: string[] };
 export type PresetScope = "collection" | "wishlist";
 export type Preset = { id: string; name: string; scope: PresetScope; query: Record<string, string> };
 
@@ -290,8 +293,17 @@ export const api = {
   deletePhoto: (id: string) => req<void>(`/api/photos/${id}`, { method: "DELETE" }),
   photoStats: () => req<{ count: number; bytes: number }>("/api/photos/stats"),
   scanUndo: (eventId: string) => req<ScanUndone>("/api/scan/undo", post({ event_id: eventId })),
+  scanAddDeck: (b: { card_id: string; variant: string | null; language: string; quantity: number }, sessionId?: string | null) =>
+    req<ScanAdded>("/api/scan/add-deck" + qs({ session_id: sessionId }), post(b)),
+  deckCards: (p: Record<string, unknown>) => req<DeckCardsPage>("/api/deck-cards" + qs(p)),
+  deckCardsFacets: () => req<DeckCardsFacets>("/api/deck-cards/facets"),
+  deckCardsSummary: () => req<DeckPool>("/api/deck-cards/summary"),
+  deckCardPatch: (id: string, b: { quantity?: number; notes?: string }) => req<any>(`/api/deck-cards/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+  deckCardRemove: (id: string, quantity?: number) => req<{ deleted: boolean; quantity: number; removed: number }>(`/api/deck-cards/${id}` + qs({ quantity }), { method: "DELETE" }),
+  deckCardToCollection: (id: string, quantity: number, condition: string) => req<{ moved: number; deck_left: number }>(`/api/deck-cards/${id}/move-to-collection`, post({ quantity, condition })),
+  collectionToDeck: (id: string, quantity: number) => req<{ moved: number; collection_left: number }>(`/api/collection/${id}/move-to-deck`, post({ quantity })),
   scanSession: () => req<{ session: ScanSession | null }>("/api/scan/session"),
-  scanStartSession: (mode: "raw" | "slab" = "raw") => req<ScanSession>("/api/scan/sessions", post({ mode })),
+  scanStartSession: (mode: "raw" | "slab" | "deck" = "raw") => req<ScanSession>("/api/scan/sessions", post({ mode })),
   scanCloseSession: (id: string) => req<void>(`/api/scan/sessions/${id}`, { method: "DELETE" }),
   scanStatus: () => req<ScanStatus>("/api/scan/status"),
   scanEvents: (after?: string | null, sessionId?: string | null) => req<{ events: ScanEvent[]; latest: string | null }>("/api/scan/events" + qs({ after, session_id: sessionId })),

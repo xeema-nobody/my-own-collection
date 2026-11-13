@@ -1,0 +1,146 @@
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+
+from app.config import settings
+from app.main import app
+from app.services.pricing import get_rates, store_card_prices
+from tests.conftest import make_card
+
+CID = "pokemon:a-1"
+
+
+@pytest.fixture
+async def client(db):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+        yield c
+
+
+async def raw_stack(db, qty=3, cost=500, **extra):
+    await db.cards.update_one({"_id": CID}, {"$setOnInsert": make_card("a", "1")}, upsert=True)
+    r = await db.collection_items.insert_one({
+        "stack_key": f"k{qty}{extra}", "card_id": CID, "variant": None, "language": "en", "condition": "LP", "grading": None,
+        "quantity": qty, "acquired": {"type": "purchased", "price": cost, "currency": "EUR"},
+        "created_at": datetime.now(timezone.utc), **extra})
+    return str(r.inserted_id)
+
+
+async def test_add_merges_same_print_into_one_row(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    for n in (2, 3):
+        r = await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": n})
+        assert r.status_code == 201
+    rows = (await client.get("/api/deck-cards")).json()
+    assert rows["total"] == 1 and rows["items"][0]["quantity"] == 5 and rows["items"][0]["condition"] is None
+    assert await db.collection_items.count_documents({}) == 0
+
+
+async def test_unknown_card_404(db, client):
+    assert (await client.post("/api/scan/add-deck", json={"card_id": "nope"})).status_code == 404
+
+
+async def test_pool_value_and_unpriced_is_none_not_zero(db, client):
+    doc = make_card("a", "1")
+    await db.cards.insert_one(doc)
+    await store_card_prices(db, doc, await get_rates(db))
+    await db.cards.insert_one(make_card("a", "2", priced=False))
+    await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 2})
+    await client.post("/api/scan/add-deck", json={"card_id": "pokemon:a-2", "quantity": 1})
+    s = (await client.get("/api/deck-cards/summary")).json()
+    assert s["cards"] == 3 and s["stacks"] == 2 and s["unpriced"] == 1 and s["value"] > 0
+    items = (await client.get("/api/deck-cards")).json()["items"]
+    assert [i["value"] for i in items if i["card"]["_id"] == "pokemon:a-2"] == [None]
+
+
+async def test_deck_cards_never_reach_collection(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 4})
+    assert (await client.get("/api/collection/summary")).status_code == 200
+    assert (await client.get("/api/collection")).json()["total"] == 0
+    from app.services import snapshots
+    snap = await snapshots.take_snapshot(db)
+    assert not snap.get("value") and not snap.get("cards")
+
+
+async def test_undo_deck_add_removes_copies_only_from_deck(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    ev = (await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 2})).json()["event"]
+    r = await client.post("/api/scan/undo", json={"event_id": ev["id"]})
+    assert r.status_code == 200 and r.json()["deleted"] is True
+    assert await db.deck_cards.count_documents({}) == 0
+
+
+async def test_move_to_deck_partial_then_all_and_logs(db, client):
+    sid = await raw_stack(db, qty=3)
+    r = await client.post(f"/api/collection/{sid}/move-to-deck", json={"quantity": 1})
+    assert r.status_code == 200 and r.json()["moved"] == 1 and r.json()["collection_left"] == 2
+    r = await client.post(f"/api/collection/{sid}/move-to-deck", json={"quantity": 99})
+    assert r.json()["moved"] == 2 and await db.collection_items.count_documents({}) == 0
+    assert (await client.get("/api/deck-cards")).json()["items"][0]["quantity"] == 3
+    moves = (await client.get("/api/deck-cards/moves")).json()
+    assert [m["direction"] for m in moves] == ["to_deck", "to_deck"] and moves[0]["acquired"]["price"] == 500
+
+
+async def test_move_to_deck_refuses_slab_sealed_and_listed(db, client):
+    slab = await raw_stack(db, grading={"company": "PSA", "grade": 9}, condition=None)
+    assert (await client.post(f"/api/collection/{slab}/move-to-deck", json={})).status_code == 409
+    listed = await raw_stack(db, qty=7, sale={"status": "listed", "listings": []})
+    assert (await client.post(f"/api/collection/{listed}/move-to-deck", json={})).status_code == 409
+    await db.cards.insert_one({**make_card("s", "9"), "kind": "sealed"})
+    sealed = await db.collection_items.insert_one({
+        "stack_key": "sealed", "card_id": "pokemon:s-9", "language": "en", "condition": "NM", "grading": None,
+        "quantity": 1, "created_at": datetime.now(timezone.utc)})
+    assert (await client.post(f"/api/collection/{sealed.inserted_id}/move-to-deck", json={})).status_code == 409
+    assert await db.deck_cards.count_documents({}) == 0
+
+
+async def test_move_back_to_collection_with_condition(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 3})
+    did = (await client.get("/api/deck-cards")).json()["items"][0]["id"]
+    r = await client.post(f"/api/deck-cards/{did}/move-to-collection", json={"quantity": 2, "condition": "MP"})
+    assert r.status_code == 200 and r.json()["deck_left"] == 1
+    c = (await client.get("/api/collection")).json()["items"]
+    assert len(c) == 1 and c[0]["condition"] == "MP" and c[0]["quantity"] == 2
+    await client.post(f"/api/deck-cards/{did}/move-to-collection", json={"quantity": 5})
+    assert await db.deck_cards.count_documents({}) == 0
+
+
+async def test_patch_remove_filters_and_facets(db, client):
+    await db.cards.insert_one(make_card("a", "1"))
+    await db.cards.insert_one(make_card("b", "1"))
+    await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 1})
+    await client.post("/api/scan/add-deck", json={"card_id": "pokemon:b-1", "quantity": 4})
+    f = (await client.get("/api/deck-cards/facets")).json()
+    assert {s["value"] for s in f["sets"]} == {"a", "b"} and f["supertypes"] == ["Pokémon"]
+    assert (await client.get("/api/deck-cards", params={"copies_min": 3})).json()["total"] == 1
+    assert (await client.get("/api/deck-cards", params={"set": "a"})).json()["total"] == 1
+    assert (await client.get("/api/deck-cards", params={"supertype": "Trainer"})).json()["total"] == 0
+    did = (await client.get("/api/deck-cards", params={"set": "a"})).json()["items"][0]["id"]
+    assert (await client.patch(f"/api/deck-cards/{did}", json={"quantity": 6})).json()["quantity"] == 6
+    assert (await client.delete(f"/api/deck-cards/{did}", params={"quantity": 2})).json()["quantity"] == 4
+    assert (await client.delete(f"/api/deck-cards/{did}")).json()["deleted"] is True
+
+
+async def test_phone_may_only_add_deck(db, monkeypatch):
+    monkeypatch.setattr(settings, "lan_gate_secret", "s3cret")
+    monkeypatch.setattr(settings, "lan_origin", "https://localhost")
+    h = {"x-moc-gate": "s3cret"}
+    await db.cards.insert_one(make_card("a", "1"))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+        assert (await c.post("/api/scan/add-deck", json={"card_id": CID}, headers=h)).status_code == 201
+        for m, path in (("GET", "/api/deck-cards"), ("GET", "/api/deck-cards/summary"),
+                        ("DELETE", "/api/deck-cards/abc"), ("POST", "/api/deck-cards/abc/move-to-collection")):
+            assert (await c.request(m, path, headers=h, json={} if m == "POST" else None)).status_code == 403, path
+        assert (await c.post("/api/collection/abc/move-to-deck", json={}, headers=h)).status_code == 403
+
+
+async def test_deck_cards_are_catalog_tracked_but_not_scrape_targets(db, client):
+    from app.services import price_fetch
+    from app.services.pricing import tracked_card_ids
+    await db.cards.insert_one(make_card("a", "1"))
+    await client.post("/api/scan/add-deck", json={"card_id": CID})
+    assert CID in await tracked_card_ids(db)
+    assert CID not in await price_fetch.resolve_targets(db, sets=["a"])
+    assert CID not in await price_fetch.resolve_targets(db, owned=True)

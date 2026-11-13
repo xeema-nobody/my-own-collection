@@ -49,6 +49,10 @@ async def init_indexes() -> None:
         [("stack_key", ASCENDING)], unique=True
     )
     await db.collection_items.create_index([("card_id", ASCENDING)])
+    # Deck cards inventory (Step 8a): one stack per card/variant/language, never part of the collection value.
+    await db.deck_cards.create_index([("stack_key", ASCENDING)], unique=True)
+    await db.deck_cards.create_index([("card_id", ASCENDING)])
+    await db.deck_moves.create_index([("at", DESCENDING)])
     await db.publish_queue.create_index([("state", ASCENDING), ("created_at", ASCENDING)])
     await db.cards.create_index([("kind", ASCENDING)], sparse=True)
     await db.photos.create_index([("stack_id", ASCENDING), ("order", ASCENDING)])
