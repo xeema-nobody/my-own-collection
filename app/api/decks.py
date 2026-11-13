@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import ensure_idle, get_db, spawn
-from app.db.models import DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart
+from app.db.models import DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart, ProposalAccept, ProposeIn
 from app.security import require_laptop
 from app.services import decks as svc
 
@@ -17,6 +17,17 @@ async def list_decks():
 @router.post("", status_code=201)
 async def create(body: DeckIn):
     return await svc.create(get_db(), body)
+
+
+@router.post("/proposals")
+async def propose(body: ProposeIn):
+    """Candidate decks from the free cards (read only: nothing is stored)."""
+    return await svc.propose(get_db(), body)
+
+
+@router.post("/proposals/accept", status_code=201)
+async def accept(body: ProposalAccept):
+    return await svc.accept(get_db(), body)
 
 
 @router.get("/{deck_id}")

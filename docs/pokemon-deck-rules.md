@@ -64,3 +64,13 @@ Always: a plain verdict line, e.g. "Playable, beginner-friendly, 3 weak slots, m
 ## 8. Not enforced
 
 Rotation / regulation marks, banned lists, tournament formats, deck-size variants (Standard 60 only). May be added later if the user asks.
+
+## 9. Proposals (8d)
+
+The app builds candidate decks from the **free** inventory cards; it only proposes, nothing is stored or reserved until the user accepts one.
+
+- **Theme** (free text, optional): an energy type (`Fire`: Pokémon of that type, Colorless as support), a Pokémon name (`Charizard`: lines containing it) or a keyword on name / subtypes (`VMAX`). Empty = the best supplied type.
+- **Level caps:** beginner = Basics only, no abilities; intermediate = up to Stage 1; advanced = Stage 2 allowed. **Power caps:** casual = no rule-box Pokémon; mid = at most 3; strong = unlimited and higher-value lines first.
+- **Build:** a line needs its Basic in the pool; the anchor line first (candidate k anchors on the k-th best line, so candidates differ), then other lines of the theme up to about 14 Pokémon; Trainers by Supporter > Item > Tool > Stadium (Tool / Stadium max 2); all section 1 rules hold; the rest is basic energy split by the attack costs (min 4 per needed type). A thin pool just gets more energy and the report says so.
+- **Energy count:** 10 / 12 / 14 are tried and scored with the 8c odds (Basic opening, energy by turn 2) and the report; the best one is kept.
+- **Shared pool:** each candidate is built from the whole free pool, so two may want the same single copy; those stacks are listed as clashes. Accepting one reserves its copies, a later accept that no longer fits is refused (409) with the card named.

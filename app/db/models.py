@@ -407,6 +407,24 @@ class DeckCardsSet(BaseModel):
     cards: list[DeckEntry] = Field(max_length=200)
 
 
+class ProposeIn(BaseModel):
+    """Ask for candidate decks from the free Deck cards. Nothing is stored."""
+    theme: str | None = Field(default=None, max_length=80, description="energy type, Pokémon name or keyword; empty = best supplied type")
+    level: DeckLevel = "beginner"
+    power: DeckPower = "casual"
+    count: int = Field(default=3, ge=1, le=4)
+
+
+class ProposalAccept(BaseModel):
+    """A candidate sent back by the client; validated against the free copies before the deck is created."""
+    name: str = Field(min_length=1, max_length=80)
+    level: DeckLevel = "beginner"
+    power: DeckPower = "casual"
+    theme: str | None = Field(default=None, max_length=80)
+    energy: dict[str, int] = {}
+    cards: list[DeckEntry] = Field(max_length=200)
+
+
 class PlaytestStart(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1, description="omit for a random shuffle; the same seed repeats the game")
 

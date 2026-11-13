@@ -3,6 +3,7 @@
 A deck lists `{stack_id, quantity}` entries (cards are RESERVED, never moved) plus virtual basic energy counts.
 Reservation is computed from `decks.cards` (`deck_cards.reserved_map`): one source of truth, a stack's copies can
 split across decks. Rules and the cohesion report live in `deck_rules` (pure)."""
+import asyncio
 import random
 import zlib
 from datetime import datetime, timezone
@@ -10,9 +11,9 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.db.models import ENERGY_TYPES, DeckIn, DeckPatch, DeckEntry
+from app.db.models import ENERGY_TYPES, DeckIn, DeckPatch, DeckEntry, ProposalAccept, ProposeIn
 from app.services import deck_cards as inv
-from app.services import deck_rules, playtest
+from app.services import deck_proposals, deck_rules, playtest
 from app.services.refresh import refresh_prices
 
 
@@ -111,11 +112,7 @@ async def patch(db, id_: str, p: DeckPatch) -> dict:
     await _get(db, id_)
     upd = p.model_dump(exclude_unset=True)
     if "energy" in upd:
-        e = upd["energy"] or {}
-        bad = [k for k in e if k not in ENERGY_TYPES]
-        if bad or any(v < 0 or v > 60 for v in e.values()):
-            raise HTTPException(422, f"energy: types {', '.join(ENERGY_TYPES)}, counts 0-60")
-        upd["energy"] = {k: v for k, v in e.items() if v > 0}
+        upd["energy"] = _clean_energy(upd["energy"] or {})
     if not upd:
         raise HTTPException(422, "nothing to change")
     upd["updated_at"] = datetime.now(timezone.utc)
@@ -131,13 +128,9 @@ async def delete(db, id_: str) -> dict:
     return {"deleted": True}
 
 
-async def set_cards(db, id_: str, entries: list[DeckEntry]) -> dict:
-    """Replace the card list. Each quantity must fit the stack's free copies (other decks' reservations excluded)."""
-    await _get(db, id_)
-    merged: dict[str, int] = {}
-    for e in entries:
-        merged[e.stack_id] = merged.get(e.stack_id, 0) + e.quantity
-    held = await inv.reserved_map(db, exclude_deck=id_)
+async def _check_fit(db, merged: dict[str, int], exclude_deck: str | None = None) -> None:
+    """Each wanted quantity must fit the stack's free copies (other decks' reservations excluded)."""
+    held = await inv.reserved_map(db, exclude_deck=exclude_deck)
     rows = await _rows_by_stack(db)
     for sid, n in merged.items():
         if sid not in rows:
@@ -145,6 +138,27 @@ async def set_cards(db, id_: str, entries: list[DeckEntry]) -> dict:
         free = rows[sid]["item"]["quantity"] - held.get(sid, 0)
         if n > free:
             raise HTTPException(409, f"{rows[sid]['card']['name'] if rows[sid]['card'] else sid}: {n} wanted, {max(free, 0)} free")
+
+
+def _merge(entries: list[DeckEntry]) -> dict[str, int]:
+    merged: dict[str, int] = {}
+    for e in entries:
+        merged[e.stack_id] = merged.get(e.stack_id, 0) + e.quantity
+    return merged
+
+
+def _clean_energy(e: dict[str, int]) -> dict[str, int]:
+    bad = [k for k in e if k not in ENERGY_TYPES]
+    if bad or any(v < 0 or v > 60 for v in e.values()):
+        raise HTTPException(422, f"energy: types {', '.join(ENERGY_TYPES)}, counts 0-60")
+    return {k: v for k, v in e.items() if v > 0}
+
+
+async def set_cards(db, id_: str, entries: list[DeckEntry]) -> dict:
+    """Replace the card list. Each quantity must fit the stack's free copies (other decks' reservations excluded)."""
+    await _get(db, id_)
+    merged = _merge(entries)
+    await _check_fit(db, merged, exclude_deck=id_)
     await db.decks.update_one({"_id": oid(id_)}, {"$set": {
         "cards": [{"stack_id": k, "quantity": v} for k, v in merged.items()], "updated_at": datetime.now(timezone.utc)}})
     return await get(db, id_)
@@ -210,3 +224,39 @@ async def playtest_stats(db, id_: str, n: int, seed: int | None) -> dict:
         return playtest.stats(cards, n, seed)
     except playtest.PlaytestError as e:
         raise HTTPException(422, str(e))
+
+
+async def _free_pool(db, rows: dict[str, dict]) -> list[dict]:
+    held = await inv.reserved_map(db)
+    pool = []
+    for sid, r in rows.items():
+        free = r["item"]["quantity"] - held.get(sid, 0)
+        if free > 0:
+            pool.append(_entry(r, free))   # value = the free copies' worth
+    return pool
+
+
+async def propose(db, i: ProposeIn) -> dict:
+    """Candidate decks from the FREE cards (read only). Each candidate carries its own report + odds; clashes list the
+    stacks several candidates want more copies of than are free. Nothing is stored until `accept`."""
+    pool = await _free_pool(db, await _rows_by_stack(db))
+    out = await asyncio.to_thread(deck_proposals.propose, pool, i.theme, i.level, i.power, i.count, _analyse)
+    cands = []
+    for c in out["candidates"]:
+        rep, ents = c["report"], c["entries"]
+        cands.append({**c["deck"], "total": rep["counts"]["total"], "ready": rep["ready"], "verdict": rep["verdict"],
+                      "errors": rep["errors"], "warnings": rep["warnings"], "weak": rep["weak"], "playtest": rep["playtest"],
+                      "suggested_level": rep["suggested_level"], "suggested_power": rep["suggested_power"], "estimate": estimate(ents),
+                      "cards": [{k: e[k] for k in ("stack_id", "card_id", "name", "supertype", "quantity", "value", "image", "set", "number")} for e in ents]})
+    return {"candidates": cands, "clashes": out["clashes"], "notes": out["notes"]}
+
+
+async def accept(db, a: ProposalAccept) -> dict:
+    """Create the deck from a candidate. The copies are re-checked against what is free NOW (409 names the card)."""
+    merged = _merge(a.cards)
+    energy = _clean_energy(a.energy)
+    await _check_fit(db, merged)
+    now = datetime.now(timezone.utc)
+    doc = {"name": a.name, "level": a.level, "power": a.power, "theme": a.theme, "notes": None, "allow_missing": False,
+           "energy": energy, "cards": [{"stack_id": k, "quantity": v} for k, v in merged.items()], "created_at": now, "updated_at": now}
+    return await get(db, str((await db.decks.insert_one(doc)).inserted_id))

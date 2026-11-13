@@ -15,7 +15,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
-| 1 | Pokémon deck builder: 8b rules + editor and 8c playtest are built (rules in `pokemon-deck-rules.md`); next 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
+| 1 | Pokémon deck builder: 8b rules + editor, 8c playtest and 8d proposals are built (rules in `pokemon-deck-rules.md`); next 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
 | 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first; start only after #1 is done) | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
@@ -312,7 +312,7 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 - Virtual playtest: shuffle, draw an opening hand of 7, mulligan rule, set Prizes, draw turn by turn, see the board zones (hand, deck, discard, prizes); restart in one click.
 - Simple statistics over many simulated openings (chance of a Basic in the opening hand, of drawing an energy by turn 2 ...) feeding the cohesion verdict.
 
-### 8d. Propose decks `[ ]`
+### 8d. Propose decks `[x]` built 2026-11-14, awaiting the user's check on real data
 - From the free cards of the inventory the app proposes candidate decks around a theme (type, evolution line, mechanic) and the chosen level / power, with energy counts, using the same heuristics as 8b. Several candidates can share the pool; clashes over a single copy are shown. Never changes anything until the user accepts.
 
 ### 8e. Sell decks on Vinted `[ ]`
