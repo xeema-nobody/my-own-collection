@@ -15,7 +15,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
-| 1 | Pokémon deck builder: **8b rules + editor next** (8a inventory + scanning is built, awaiting the user's phone test), then 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
+| 1 | Pokémon deck builder: **8a-2 "Add from set" first**, then 8b rules + editor (8a inventory + scanning is built, the user is scanning bulk), then 8c try the deck, 8d auto-propose, 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
 | 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first; start only after #1 is done) | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
@@ -297,6 +297,9 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 - Quantity per card (same print twice = one row, quantity 2). Move a stack between Collection and Deck cards both ways (e.g. a promo that turns out valuable goes back; a cheap card goes to decks), logged.
 - Energy cards are **not inventoried**: the user adds basic energy per deck when needed (e.g. 12 Fire, 14 Water), see 8b.
 - List with filters (set, type, rarity, supertype, owned copies, reserved / free) and the same price columns as the collection.
+
+### 8a-2. Add deck cards from a set `[ ]` (requested by the user 2026-11-13, do this BEFORE 8b)
+- Deck cards page, next to "Add by scanning": **Add from set** opens a modal / drawer. Pick a set (e.g. Vivid Voltage), see its cards in number order (paged or loaded as you scroll), tick the ones you want and set the copies per card (e.g. first 4 cards, 3 copies each), then add them all at once to Deck cards (same stack merge as scanning, upsert on card + variant + language). Nothing is added before the final confirm. Laptop only (no phone route).
 
 ### 8b. Rules + deck editor `[ ]`
 - `docs/pokemon-deck-rules.md`: the game rules the app enforces (written with the user before coding): 60 cards, max 4 copies by name (basic energy unlimited), at least one Basic Pokémon, evolution lines, Prize / hand basics (also used by 8c), casual by default (no rotation / regulation-mark check unless the user asks).
