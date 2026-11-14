@@ -143,3 +143,21 @@ async def test_accept_validates_energy_and_validates_before_insert(db, client):
     assert bad.status_code == 422
     over = await client.post("/api/decks/proposals/accept", json={"name": "X", "cards": [{"stack_id": sid, "quantity": 9}]})
     assert over.status_code == 409 and await db.decks.count_documents({}) == 0
+
+
+async def test_candidate_playtest_is_stateless_and_validates(db, client):
+    await seed(db, client)
+    c = (await client.post("/api/decks/proposals", json={"theme": "Fire", "count": 1})).json()["candidates"][0]
+    cand = {k: c[k] for k in ("name", "level", "power", "theme", "energy")} | {"cards": [{"stack_id": e["stack_id"], "quantity": e["quantity"]} for e in c["cards"]]}
+    st = await client.post("/api/decks/proposals/playtest/start", json={"candidate": cand, "seed": 5})
+    assert st.status_code == 200 and len(st.json()["state"]["zones"]["hand"]) == 7 and len(st.json()["cards"]) == 60
+    act = await client.post("/api/decks/proposals/playtest/act", json={"candidate": cand, "state": st.json()["state"], "action": "draw"})
+    assert act.status_code == 200
+    stats = await client.post("/api/decks/proposals/playtest/stats", json={"candidate": cand, "n": 50, "seed": 1})
+    assert stats.status_code == 200 and stats.json()["n"] == 50
+    assert await db.decks.count_documents({}) == 0
+    over = await client.post("/api/decks/proposals/playtest/start", json={"candidate": {**cand, "cards": [{"stack_id": cand["cards"][0]["stack_id"], "quantity": 99}]}})
+    assert over.status_code == 409
+    short = await client.post("/api/decks/proposals/playtest/start", json={"candidate": {**cand, "cards": cand["cards"][:1]}})
+    assert short.status_code == 409
+    assert (await client.post("/api/decks/proposals/playtest/act", json={"candidate": cand})).status_code == 422

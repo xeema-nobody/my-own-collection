@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.db.models import ENERGY_TYPES, DeckIn, DeckPatch, DeckEntry, ProposalAccept, ProposeIn
+from app.db.models import ENERGY_TYPES, CandPlaytest, DeckIn, DeckPatch, DeckEntry, ProposalAccept, ProposeIn
 from app.services import deck_cards as inv
 from app.services import deck_proposals, deck_rules, playtest
 from app.services.refresh import refresh_prices
@@ -222,6 +222,34 @@ async def playtest_stats(db, id_: str, n: int, seed: int | None) -> dict:
     seed = random.SystemRandom().randrange(2**31) if seed is None else seed
     try:
         return playtest.stats(cards, n, seed)
+    except playtest.PlaytestError as e:
+        raise HTTPException(422, str(e))
+
+
+async def _candidate_cards(db, a: ProposalAccept) -> list[dict]:
+    """Slot list of an UNSAVED candidate (nothing stored). Same checks as `accept`: free copies, ready deck."""
+    merged = _merge(a.cards)
+    energy = _clean_energy(a.energy)
+    await _check_fit(db, merged)
+    rows = await _rows_by_stack(db)
+    ents = [_entry(rows[k], n) for k, n in merged.items()]
+    rep = deck_rules.analyse({"energy": energy, "level": a.level, "power": a.power}, ents)
+    if not rep["ready"]:
+        raise HTTPException(409, "playtest needs a ready deck: " + rep["verdict"])
+    return playtest.expand(ents, {k: v for k, v in energy.items() if v > 0})
+
+
+async def candidate_playtest(db, op: str, b: CandPlaytest) -> dict:
+    cards = await _candidate_cards(db, b.candidate)
+    seed = random.SystemRandom().randrange(2**31) if b.seed is None else b.seed
+    try:
+        if op == "start":
+            return _view(cards, playtest.start(cards, seed))
+        if op == "stats":
+            return await asyncio.to_thread(playtest.stats, cards, b.n, seed)
+        if b.state is None or b.action is None:
+            raise HTTPException(422, "state and action required")
+        return {"state": playtest.act(cards, b.state, b.action, b.slot)}
     except playtest.PlaytestError as e:
         raise HTTPException(422, str(e))
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { api, type PlaytestAction, type PlaytestCard, type PlaytestState } from "../../lib/api";
+import { api, type PlaytestAction, type PlaytestCard, type PlaytestState, type PlaytestStats } from "../../lib/api";
 import { Badge, Button } from "../ui";
 
 const pct = (p: number) => `${(p * 100).toFixed(1)}%`;
@@ -11,13 +11,21 @@ function Face({ c, onClick, label }: { c: PlaytestCard; onClick?: () => void; la
   return onClick ? <button type="button" aria-label={label ?? c.name} title={label ?? c.name} onClick={onClick} className="shrink-0 hover:opacity-80">{body}</button> : <span className="shrink-0">{body}</span>;
 }
 
+export type PlaytestSource = {
+  start: () => Promise<{ state: PlaytestState; cards: PlaytestCard[] }>;
+  act: (state: PlaytestState, action: PlaytestAction, slot?: number) => Promise<{ state: PlaytestState }>;
+  stats: (n: number) => Promise<PlaytestStats>;
+};
+
 /** Solo playtest of a ready deck: state lives here, the server only deals and validates (docs/pokemon-deck-rules.md section 5). */
-export default function Playtest({ deckId }: { deckId: string }) {
+export default function Playtest({ deckId, source }: { deckId?: string; source?: PlaytestSource }) {
+  const src: PlaytestSource = source ?? {
+    start: () => api.playtestStart(deckId!), act: (st, a, sl) => api.playtestAct(deckId!, st, a, sl), stats: (n) => api.playtestStats(deckId!, n) };
   const [cards, setCards] = useState<PlaytestCard[]>([]);
   const [state, setState] = useState<PlaytestState | null>(null);
-  const start = useMutation({ mutationFn: () => api.playtestStart(deckId), onSuccess: (r) => { setCards(r.cards); setState(r.state); } });
-  const act = useMutation({ mutationFn: (a: { action: PlaytestAction; slot?: number }) => api.playtestAct(deckId, state!, a.action, a.slot), onSuccess: (r) => setState(r.state) });
-  const odds = useMutation({ mutationFn: () => api.playtestStats(deckId, 5000) });
+  const start = useMutation({ mutationFn: () => src.start(), onSuccess: (r) => { setCards(r.cards); setState(r.state); } });
+  const act = useMutation({ mutationFn: (a: { action: PlaytestAction; slot?: number }) => src.act(state!, a.action, a.slot), onSuccess: (r) => setState(r.state) });
+  const odds = useMutation({ mutationFn: () => src.stats(5000) });
   const err = (start.error ?? act.error ?? odds.error) as Error | null;
   const z = state?.zones;
   return (
