@@ -41,6 +41,20 @@ async def add_photo(stack_id: str, request: Request, kind: str = Query("other", 
         raise _wrap(e)
 
 
+@router.get("/api/deck-listings/{listing_id}/photos")
+async def list_listing_photos(listing_id: str):
+    return await svc.list_for_stack(get_db(), f"listing:{listing_id}")
+
+
+@router.post("/api/deck-listings/{listing_id}/photos", status_code=201)
+async def add_listing_photo(listing_id: str, request: Request, kind: str = Query("other", max_length=20)):
+    raw = await _body(request)
+    try:
+        return await svc.add(get_db(), f"listing:{listing_id}", raw, kind)
+    except svc.PhotoError as e:
+        raise _wrap(e)
+
+
 @router.post("/api/scan/photo", status_code=201)
 async def scan_photo(request: Request, stack_id: str = Query(..., max_length=40),
                      kind: str = Query("other", max_length=20)):

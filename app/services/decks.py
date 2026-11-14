@@ -75,7 +75,7 @@ async def _rows_by_stack(db) -> dict[str, dict]:
 
 def _head(d: dict, entries: list[dict], rep: dict) -> dict:
     return {"id": str(d["_id"]), "name": d["name"], "level": d["level"], "power": d["power"], "theme": d.get("theme"),
-            "notes": d.get("notes"), "energy": d.get("energy") or {}, "allow_missing": bool(d.get("allow_missing")),
+            "notes": d.get("notes"), "energy": d.get("energy") or {}, "allow_missing": bool(d.get("allow_missing")), "random_eligible": bool(d.get("random_eligible")),
             "total": rep["counts"]["total"], "ready": rep["ready"], "verdict": rep["verdict"],
             "estimate": estimate(entries), "updated_at": d["updated_at"].isoformat()}
 
@@ -122,6 +122,8 @@ async def patch(db, id_: str, p: DeckPatch) -> dict:
 
 async def delete(db, id_: str) -> dict:
     """Dissolve: the deck goes, its reserved cards become free again (nothing else to undo)."""
+    if await db.deck_listings.find_one({"deck_ids": id_, "state": {"$in": ["draft", "queued", "listed"]}}, {"_id": 1}):
+        raise HTTPException(409, "deck is part of an open sale listing: delete the listing first")
     r = await db.decks.delete_one({"_id": oid(id_)})
     if not r.deleted_count:
         raise HTTPException(404, "deck not found")

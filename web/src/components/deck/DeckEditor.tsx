@@ -42,6 +42,7 @@ export default function DeckEditor({ id, onDissolved }: { id: string; onDissolve
         </div>
         <Field label="Notes"><Input value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (d.notes ?? "") && patch.mutate({ notes })} /></Field>
         <Checkbox label="Allow missing cards (adds wishlist fill ideas)" checked={d.allow_missing} onChange={(e) => patch.mutate({ allow_missing: e.target.checked })} />
+        <Checkbox label="Random-eligible (may be drawn for a mystery deck listing)" checked={d.random_eligible} onChange={(e) => patch.mutate({ random_eligible: e.target.checked })} />
         <section aria-label="Basic energy"><div className="mb-1 text-xs font-medium text-muted">Basic energy (virtual, part of the 60)</div>
           <div className="flex flex-wrap gap-3">{ENERGY_TYPES.map((t) => (
             <div key={t} className="flex items-center gap-1.5 text-sm"><span className="w-20 text-muted">{t}</span>

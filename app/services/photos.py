@@ -73,7 +73,10 @@ async def list_for_stack(db, stack_id: str) -> list[dict]:
 async def add(db, stack_id: str, raw: bytes, kind: str = "other") -> dict:
     if kind not in KINDS:
         raise PhotoError(422, f"kind must be one of {', '.join(KINDS)}")
-    if not await db.collection_items.find_one({"_id": _oid(stack_id, "stack")}, {"_id": 1}):
+    if stack_id.startswith("listing:"):   # photos of a deck sale listing (Step 8e)
+        if not await db.deck_listings.find_one({"_id": _oid(stack_id[8:], "listing")}, {"_id": 1}):
+            raise PhotoError(404, "listing not found")
+    elif not await db.collection_items.find_one({"_id": _oid(stack_id, "stack")}, {"_id": 1}):
         raise PhotoError(404, "stack not found")
     if await db.photos.count_documents({"stack_id": stack_id}) >= settings.photo_max_per_stack:
         raise PhotoError(409, f"at most {settings.photo_max_per_stack} photos per card")

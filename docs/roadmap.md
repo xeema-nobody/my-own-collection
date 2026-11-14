@@ -15,11 +15,11 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
-| 1 | Pokémon deck builder: 8b rules + editor, 8c playtest and 8d proposals are built (rules in `pokemon-deck-rules.md`); next 8e sell decks on Vinted | 8 | build | chosen by the user 2026-11-13 as the next step; definitions in decisions.md "Deck builder"; write `docs/pokemon-deck-rules.md` with the user first |
-| 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first; start only after #1 is done) | 9 | build | user request 2026-11-13, big |
+| 1 | Pokémon deck builder 8a-8e is built (rules in `pokemon-deck-rules.md`); **you**: check on real data and do the extension dry run of the Vinted "Card decks" category (docs/vinted-sell-flow.md "Selling decks") | 8 | you | all sub-steps shipped 2026-11-14 |
+| 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first) | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
-**Parked by the user 2026-11-13 (do not start unless the user asks):** sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
+**Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
 
 ---
 
@@ -316,11 +316,13 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 - From the free cards of the inventory the app proposes candidate decks around a theme (type, evolution line, mechanic) and the chosen level / power, with energy counts, using the same heuristics as 8b. Several candidates can share the pool; clashes over a single copy are shown. Never changes anything until the user accepts.
 - 8d-2: each candidate shows "Basic energy to add"; **Try this deck** plays an unsaved candidate with the 8c engine (`POST /api/decks/proposals/playtest/{start|act|stats}`, stateless, re-validated like accept); **Compare opening odds** runs 5000 sims per candidate side by side; a line beside Accept says cards stay reserved in Deck cards and Dissolve frees them.
 
-### 8e. Sell decks on Vinted `[ ]`
+### 8e. Sell decks on Vinted `[x]` built 2026-11-14, awaiting the user's check + the "Card decks" extension dry run
 - When a deck is ready the user adds **photos** (same photo store as cards) and a **description** (characters, how it plays; app drafts it from the deck, user edits). Vinted category "Card decks" is unverified: needs a dry run in the extension, like the first single-card flow (docs/vinted-sell-flow.md).
 - **Price:** suggestion = sum of the cards' values x a factor the user sets, floor by deck level (user defines beginner / mid / strong prices), the higher is suggested, the user adjusts.
 - **Bundles of 2-3 decks** in one listing with a bundle discount, and **random / mystery deck** listings (generic listing fulfilled from decks the user marks as "random-eligible").
 - Sold deck: its reserved cards leave the inventory (exit history with realised result, like step 6b); the Vinted publish queue and extension handle create / update as for cards.
+
+- Built: Decks page > **Sell decks**: listings (one deck / bundle of 2-3 with a % discount / mystery from decks marked random-eligible), photos in the existing photo store, drafted + editable title and description, price = max(value x factor, floor of the level) rounded up to the euro (factor + floors editable, defaults 1.0 / 5 / 10 / 20 EUR), **Queue for Vinted** through the same queue + extension (category field `Card decks`, editable), **Mark sold** consumes the reserved cards and writes a `deck_exits` row (price, fees, shipping, realised; no cost basis). Details: decisions.md "Deck builder 8e".
 
 **Done when:** a pile of scanned bulk becomes a validated, playtested, priced deck listed on Vinted, and the inventory reflects it.
 

@@ -395,6 +395,7 @@ class DeckPatch(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
     allow_missing: bool | None = None
     energy: dict[str, int] | None = None
+    random_eligible: bool | None = None
 
 
 class DeckEntry(BaseModel):
@@ -458,3 +459,44 @@ class SealedIn(BaseModel):
     quantity: int = Field(default=1, ge=1, le=10000)
     acquired: Acquired | None = None
     notes: str | None = None
+
+
+ListingKind = Literal["single", "bundle", "mystery"]
+VintedCondition = Literal["New with tags", "New without tags", "Very good", "Good", "Satisfactory"]
+
+
+class DeckSaleSettings(BaseModel):
+    """Price suggestion = max(sum of card values x factor, floor of the deck level). Floors in cents."""
+    factor: float = Field(default=1.0, gt=0, le=20)
+    floor_beginner: int = Field(default=500, ge=0, le=1_000_000)
+    floor_intermediate: int = Field(default=1000, ge=0, le=1_000_000)
+    floor_advanced: int = Field(default=2000, ge=0, le=1_000_000)
+
+
+class DeckListingIn(BaseModel):
+    kind: ListingKind = "single"
+    deck_ids: list[str] = Field(default_factory=list, max_length=3, description="1 for single, 2-3 for bundle, none for mystery")
+    level: DeckLevel | None = Field(default=None, description="mystery only: the level of the random deck")
+    discount_pct: int = Field(default=10, ge=0, le=50, description="bundle discount")
+
+
+class DeckListingPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, min_length=1, max_length=2000)
+    price: int | None = Field(default=None, gt=0, description="cents")
+    discount_pct: int | None = Field(default=None, ge=0, le=50)
+    category: str | None = Field(default=None, min_length=1, max_length=80)
+    parcel: Literal["small", "medium", "large"] | None = None
+    condition: VintedCondition | None = None
+    url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
+
+
+class DeckSellIn(BaseModel):
+    price: int = Field(gt=0, description="cents, what the buyer paid for the whole listing")
+    currency: str = "EUR"
+    fees: int | None = Field(default=None, ge=0)
+    shipping_paid: int | None = Field(default=None, ge=0)
+    date: dt.date | None = None
+    platform: str = Field(default="vinted", max_length=30)
+    deck_id: str | None = Field(default=None, description="mystery only: ship this eligible deck instead of a random draw")
+    note: str | None = Field(default=None, max_length=300)
