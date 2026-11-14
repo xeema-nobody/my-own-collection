@@ -75,7 +75,7 @@ The app builds candidate decks from the **free** inventory cards; it only propos
 - **Energy count:** 10 / 12 / 14 are tried and scored with the 8c odds (Basic opening, energy by turn 2) and the report; the best one is kept.
 - **Shared pool:** each candidate is built from the whole free pool, so two may want the same single copy; those stacks are listed as clashes. Accepting one reserves its copies, a later accept that no longer fits is refused (409) with the card named.
 
-## 10. Proposals v2 (DRAFT 2026-11-14, awaiting the user's approval; nothing below is built)
+## 10. Proposals v2 (approved 2026-11-14 with the defaults, BUILT 2026-11-14 as 8f B; deviations in 10.3)
 
 ### 10.1 What the real pool showed (2077 deck copies, 1037 stacks, deck data complete)
 Water / intermediate / mid on the real pool gave three decks with the same four lines (Horsea 4, Seadra 3, Sneasel 4, Weavile 3), 32 Trainers, 14 energy (9 Water + 5 Darkness) and a 65% chance of a Basic in the opening 7. Causes, all in `deck_proposals.py`:
@@ -98,3 +98,11 @@ What already works and stays: evolution lines match by exact name across sets (H
 - **Why:** each candidate shows plain bullets ("Squirtle line 4-3-2, main attacker Blastoise 150 for 3 energy", "7 draw / search Trainers", "1 type: 12 Water energy") and a balance line (Pokémon / Trainer / Energy vs the ranges).
 - **One card away:** lines the pool misses by one card are listed beside the candidates ("Masquerain needs Surskit") with an add-to-wishlist button; never used inside a candidate.
 - **Scale:** index the pool once (O(n)), cap the lines considered (best 40), no database calls inside the builder; deterministic output.
+
+### 10.3 As built (deviations from 10.2)
+- **Code:** `services/deck_proposals.py` (lines, prints, archetypes, odds gate, why, hints) and `services/deck_trainers.py` (roles, dead-card filter, budgets). The report (8b) and odds (8c) stay the final judge; candidates are scored (ready, Basic opening >= 90%, odds, fewer warnings).
+- **Second type:** NOT built; every proposal is mono type + Colorless (also for mid / strong). Add it only if the user asks.
+- **Shapes:** Pokémon target 18 / 20 / 19 (evolution / beatdown / balanced), Trainers 20-26, energy 12-16, the rest of the 60 is energy. "Extra Basics" (+2 / +4) are tried when the opening odds are under 90%, never past 20 Pokémon, so a line-heavy deck can stay under the gate (14 Basics give about 86%, 16 about 90%): it is then still shown, with the odds in the verdict.
+- **Cards used by an earlier candidate** are put last when filling the next one, so the three decks do not all share the same support cards (clashes are still listed).
+- **Trainer roles** count real draw / search / switch / recovery / tool / stadium cards, including the filler picked by quality; unclassified Supporters are last.
+- **Hints:** up to 10, most copies first, filtered to the theme type when the theme is a type; the page adds the missing card (newest English print) to the wishlist.

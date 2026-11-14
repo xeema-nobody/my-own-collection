@@ -184,9 +184,11 @@ export type ProposalCard = { stack_id: string; card_id: string; name: string; su
   image: string | null; set: string | null; number: string | null };
 export type DeckProposal = { name: string; level: DeckLevel; power: DeckPower; theme: string | null; energy: Record<string, number>; total: number; ready: boolean;
   verdict: string; errors: DeckMsg[]; warnings: DeckMsg[]; weak: { name: string; why: string }[]; playtest: PlaytestStats | null;
-  suggested_level: DeckLevel; suggested_power: DeckPower; estimate: DeckEstimate; cards: ProposalCard[] };
+  suggested_level: DeckLevel; suggested_power: DeckPower; estimate: DeckEstimate; cards: ProposalCard[];
+  archetype?: "evolution" | "beatdown" | "balanced" | null; why?: string[] };
 export type ProposalClash = { stack_id: string; name: string; free: number; wanted: Record<string, number> };
-export type ProposalsOut = { candidates: DeckProposal[]; clashes: ProposalClash[]; notes: string[] };
+export type ProposalHint = { name: string; needs: string; copies: number; type: string | null; card_id: string | null };
+export type ProposalsOut = { candidates: DeckProposal[]; clashes: ProposalClash[]; notes: string[]; hints?: ProposalHint[] };
 export type PlaytestStats = { n: number; seed: number; p_basic_opening: number; mean_mulligans: number; p_energy_turn2: number; p_basic_and_energy_opening: number };
 export type PlaytestCard = { slot: number; name: string; kind: "basic" | "pokemon" | "trainer" | "energy"; image: string | null };
 export type PlaytestState = { seed: number | null; turn: number; mulligans: number; log: string[]; deck_out?: boolean;

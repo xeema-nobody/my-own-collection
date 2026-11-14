@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, money, type DeckLevel, type DeckPower, type DeckProposal, type PlaytestStats, type ProposalsOut } from "../../lib/api";
+import { api, money, type DeckLevel, type DeckPower, type DeckProposal, type PlaytestStats, type ProposalHint, type ProposalsOut } from "../../lib/api";
 import Playtest from "./Playtest";
 import { Badge, Button, Field, Input, Select } from "../ui";
 
@@ -25,6 +25,9 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
     const r: Record<number, PlaytestStats> = {};
     for (let i = 0; i < cs.length; i++) r[i] = await api.candPlaytestStats(cs[i], 5000);
     return r; }, onSuccess: setCmp });
+  const [wished, setWished] = useState<Record<string, boolean>>({});
+  const wish = useMutation({ mutationFn: (h: ProposalHint) => api.addWish({ card_id: h.card_id! }),
+    onSuccess: (_, h) => { setWished((w) => ({ ...w, [h.needs]: true })); qc.invalidateQueries({ queryKey: ["wishlist"] }); } });
   const out: ProposalsOut | undefined = run.data;
   return (
     <section aria-label="Propose decks" className="space-y-3 rounded border border-line p-3">
@@ -39,6 +42,16 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
       {(run.error || accept.error) && <p role="alert" className="text-sm text-danger">{((run.error ?? accept.error) as Error).message}</p>}
       {out?.notes.map((n) => <p key={n} className="text-xs text-muted">{n}</p>)}
       {out && out.candidates.length === 0 && <p className="text-sm">No candidates.</p>}
+      {out && !!out.hints?.length && (
+        <div aria-label="One card away" className="rounded border border-line p-2 text-sm">
+          <b>One card away</b> <span className="text-xs text-muted">(you own the evolution but not the card it evolves from)</span>
+          <ul className="mt-1 space-y-1">{out.hints.map((h) => (
+            <li key={h.name} className="flex flex-wrap items-center gap-2 text-xs">
+              <span>{h.name} ({h.copies}) needs <b>{h.needs}</b></span>
+              {h.card_id && <Button size="sm" variant="secondary" disabled={wished[h.needs] || wish.isPending} onClick={() => wish.mutate(h)}>{wished[h.needs] ? "On wishlist" : `Add ${h.needs} to wishlist`}</Button>}
+            </li>))}</ul>
+          {wish.error && <p role="alert" className="text-sm text-danger">{(wish.error as Error).message}</p>}
+        </div>)}
       {out && out.clashes.length > 0 && (
         <div role="status" className="rounded border border-warn/40 bg-warn/10 p-2 text-sm">
           <b>Shared copies:</b> accepting one candidate leaves fewer for the others.
@@ -63,6 +76,9 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
             <div><div className="font-medium">#{i + 1} {p.name}</div><div className="text-xs text-muted">{p.level} · {p.power}</div></div>
             <Badge tone={p.ready ? "ok" : "warn"}>{p.ready ? "Ready" : "Not ready"}</Badge>
           </div>
+          {p.why && p.why.length > 0 && (
+            <ul aria-label={`Why candidate ${i + 1}`} className="list-disc space-y-0.5 pl-5 text-xs">
+              {p.why.map((w, k) => <li key={k} className={k === 0 ? "font-medium list-none -ml-5" : ""}>{w}</li>)}</ul>)}
           <p className="text-sm">{p.verdict}</p>
           <div className="rounded border border-line p-2 text-xs" aria-label={`Basic energy to add ${i + 1}`}>
             <b>Basic energy to add: {Object.values(p.energy).reduce((a, n) => a + n, 0)}</b> <span className="text-muted">(virtual, not taken from Deck cards)</span>
