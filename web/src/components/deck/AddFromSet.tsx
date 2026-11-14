@@ -85,14 +85,16 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
           {cards.isLoading && <Skeleton className="h-64 w-full" />}
           <ul className="divide-y divide-line rounded border border-line">{rows.map((c) => {
             const p = picks[c.id]; const inDeck = counts.data?.[c.id] ?? 0;
-            return (<li key={c.id} className="flex items-center gap-3 px-3 py-2">
-              <input type="checkbox" aria-label={`Tick ${c.name} ${c.number}`} checked={!!p} onChange={() => toggle(c)} />
+            return (<li key={c.id} data-testid={`row-${c.number}`} onClick={() => toggle(c)}
+              className={`flex cursor-pointer select-none items-center gap-3 px-3 py-3 hover:bg-surface-2 ${p ? "bg-accent/10" : ""}`}>
+              <input type="checkbox" className="h-5 w-5" aria-label={`Tick ${c.name} ${c.number}`} checked={!!p} onClick={(e) => e.stopPropagation()} onChange={() => toggle(c)} />
               <CardImg card={c} />
               <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div>
                 <div className="text-xs text-muted">#{c.number} · {c.rarity}</div></div>
               {inDeck > 0 && <Badge>in deck cards: {inDeck}</Badge>}
-              {p && (c.variants ?? []).length > 1 && <div className="w-32"><Select aria-label={`Variant ${c.name} ${c.number}`} value={p.variant} onChange={(v) => patch(c.id, { variant: v })} options={c.variants.map((v: string) => ({ value: v, label: v }))} /></div>}
-              {p && <Stepper label={`copies ${c.name} ${c.number}`} value={p.copies} min={1} max={99} onChange={(v) => patch(c.id, { copies: v })} />}
+              {p && <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+              {(c.variants ?? []).length > 1 && <div className="w-32"><Select aria-label={`Variant ${c.name} ${c.number}`} value={p.variant} onChange={(v) => patch(c.id, { variant: v })} options={c.variants.map((v: string) => ({ value: v, label: v }))} /></div>}
+              <Stepper label={`copies ${c.name} ${c.number}`} value={p.copies} min={1} max={99} onChange={(v) => patch(c.id, { copies: v })} /></div>}
             </li>);
           })}</ul>
           <div ref={sentinel} className="h-6 text-center text-xs text-muted">{isFetchingNextPage ? "Loading…" : hasNextPage ? <button type="button" className="underline" onClick={() => fetchNextPage()}>Load more</button> : rows.length > 0 ? "End of set" : ""}</div>

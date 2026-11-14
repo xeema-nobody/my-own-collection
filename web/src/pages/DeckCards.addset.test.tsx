@@ -17,6 +17,25 @@ const setup = () => mockApi({
 beforeEach(() => localStorage.clear());
 
 describe("Add from set", () => {
+  it("a click anywhere on the row toggles it; the stepper does not", async () => {
+    setup();
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    await user.click(await screen.findByRole("button", { name: "Add from set" }));
+    await user.type(await screen.findByLabelText("Find set"), "vivid");
+    await user.click(await screen.findByText("Vivid Voltage"));
+    await user.click(await screen.findByText("Card 1"));
+    expect(screen.getByLabelText("Tick Card 1 1")).toBeChecked();
+    expect(screen.getByText("1 card, 1 copy")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Increase copies Card 1 1" }));
+    expect(screen.getByLabelText("Tick Card 1 1")).toBeChecked();
+    expect(screen.getByText("1 card, 2 copies")).toBeInTheDocument();
+    await user.click(screen.getByTestId("row-1"));
+    expect(screen.getByLabelText("Tick Card 1 1")).not.toBeChecked();
+    await user.click(screen.getByLabelText("Tick Card 2 2"));
+    expect(screen.getByLabelText("Tick Card 2 2")).toBeChecked();
+  });
+
   it("sends nothing until confirm, then one bulk request with ticked cards and copies", async () => {
     const fn = setup();
     const user = userEvent.setup();
