@@ -111,6 +111,23 @@ def map_set(s: dict, lang: str = "en") -> dict:
     }
 
 
+def deck_fields(c: dict) -> dict:
+    """Deck-builder data from a TCGdex card detail (Step 8f): evolution link, attacks with cost / damage / effect,
+    abilities, retreat, weaknesses, regulation mark, trainer / energy effect text. Always carries `attacks` (a list,
+    empty for Trainers) because `attacks` present = "deck data fetched"."""
+    return {
+        "evolves_from": c.get("evolveFrom"), "regulation_mark": c.get("regulationMark"),
+        "attacks": [{"name": a.get("name"), "cost": a.get("cost") or [],
+                     "damage": None if a.get("damage") in (None, "") else str(a["damage"]), "effect": a.get("effect")}
+                    for a in c.get("attacks") or []],
+        "abilities": [{"name": a.get("name"), "type": a.get("type"), "effect": a.get("effect")}
+                      for a in c.get("abilities") or []],
+        "retreat": c.get("retreat"),
+        "weaknesses": [{"type": w.get("type"), "value": w.get("value")} for w in c.get("weaknesses") or []],
+        "trainer_type": c.get("trainerType"), "energy_type": c.get("energyType"), "effect_text": c.get("effect"),
+    }
+
+
 def map_card(c: dict, set_id: str, set_doc: dict, lang: str = "en", name_en: str | None = None) -> dict:
     """Full card doc (same shape as pokemontcg `map_card`) for a card we do not hold yet."""
     number = card_number(c["localId"])
@@ -142,6 +159,7 @@ def map_card(c: dict, set_id: str, set_doc: dict, lang: str = "en", name_en: str
         " ".join(types), " ".join(doc["subtypes"]), c.get("rarity"), " ".join(rules)])))
     if lang != "en":  # norm() drops kana: keep the native text searchable too
         doc["search_text"] += " " + " ".join(filter(None, [name, set_doc.get("name")])).lower()
+    doc.update(deck_fields(c))
     doc["_prices_raw"], doc["_sources"] = _raw_prices(c), SOURCES
     return doc
 
@@ -213,6 +231,28 @@ class TcgdexCatalog:
     async def _one(self, stub: dict, set_id: str, set_doc: dict | None) -> dict:
         c = await self._get(f"/cards/{stub['id']}")
         return map_card(c, set_id, set_doc) if set_doc else prices_only(c, set_id)
+
+    async def deck_fields_for(self, set_id: str, numbers: set[str]) -> AsyncIterator[tuple[str, dict]]:
+        """(number, `deck_fields`) for the wanted card numbers of one of our sets: one set request + one per card.
+        Numbers TCGdex does not list are skipped; raises IncompletePage after the rest was yielded if cards failed."""
+        sets, mapping = await self._tcgdex_sets()
+        tid = mapping.get(set_id) or (set_id if any(s["id"] == set_id for s in sets) else None)
+        if tid is None:
+            return
+        detail = await self._get(f"/sets/{tid}")
+        stubs = [(card_number(c["localId"]), c) for c in detail.get("cards", []) if card_number(c["localId"]) in numbers]
+        missing: list[tuple[int, int]] = []
+        for i in range(0, len(stubs), BATCH):
+            chunk = stubs[i:i + BATCH]
+            res = await asyncio.gather(*[self._get(f"/cards/{c['id']}") for _, c in chunk], return_exceptions=True)
+            for k, r in enumerate(res):
+                if isinstance(r, Exception):
+                    log.warning("card %s failed: %s", chunk[k][1].get("id"), r)
+                    missing.append((i + k, 1))
+                else:
+                    yield chunk[k][0], deck_fields(r)
+        if missing:
+            raise IncompletePage(missing)
 
     async def iter_cards(self, set_id: str | None = None, only: set[str] | None = None) -> AsyncIterator[dict]:
         """One request per wanted card. Raises IncompletePage after the rest was yielded if some cards failed."""

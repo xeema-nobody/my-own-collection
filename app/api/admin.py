@@ -7,7 +7,7 @@ from app.db.models import FetchControlIn, FetchIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.price import registry_json
 from app.services.catalog_import import import_catalog, incomplete_sets
-from app.services import catalog_audit, catalog_images, catalog_ja, jobs as jobs_svc
+from app.services import catalog_audit, catalog_enrich, catalog_images, catalog_ja, jobs as jobs_svc
 from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
 from app.services.snapshots import take_snapshot
@@ -45,6 +45,22 @@ async def catalog_ja_import(sets: list[str] = Query(...)):
     await ensure_idle("catalog_import")
     spawn(catalog_ja.import_ja_sets(sets))
     return {"started": True, "sets": sets}
+
+
+@router.get("/catalog/enrich")
+async def catalog_enrich_status():
+    """Cards still missing deck data (evolution link, attacks, abilities, trainer text) per scope."""
+    return await catalog_enrich.status()
+
+
+@router.post("/catalog/enrich", status_code=202)
+async def catalog_enrich_run(scope: str = "deck"):
+    """Backfill deck data onto cards we hold (idempotent, resumable; fields only, never prices)."""
+    if scope not in catalog_enrich.SCOPES:
+        raise HTTPException(422, f"scope must be one of {', '.join(catalog_enrich.SCOPES)}")
+    await ensure_idle("catalog_enrich")
+    spawn(catalog_enrich.enrich(scope))
+    return {"started": True}
 
 
 @router.get("/catalog/images/status")
