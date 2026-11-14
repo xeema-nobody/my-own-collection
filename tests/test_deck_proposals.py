@@ -161,3 +161,120 @@ async def test_candidate_playtest_is_stateless_and_validates(db, client):
     short = await client.post("/api/decks/proposals/playtest/start", json={"candidate": {**cand, "cards": cand["cards"][:1]}})
     assert short.status_code == 409
     assert (await client.post("/api/decks/proposals/playtest/act", json={"candidate": cand})).status_code == 422
+
+
+# ---- v2: lines across sets, prints, types, trainers, archetypes ----
+def atk(cost, dmg, effect=None):
+    return {"name": "A", "cost": list(cost), "damage": str(dmg), "effect": effect}
+
+
+def card(sid, name, qty, sub=("Basic",), types=("Water",), frm=None, attacks=None, hp=60, mark="G"):
+    e = mon(sid, name, qty, sub, types, frm)
+    e["attacks"] = attacks if attacks is not None else [atk((types[0],), 30)]
+    e.update(hp=str(hp), regulation_mark=mark, trainer_type=None, effect_text=None)
+    return e
+
+
+def tnr(sid, name, qty, text, tt="Supporter"):
+    e = trainer(sid, name, qty, (tt,))
+    e.update(trainer_type=tt, effect_text=text)
+    return e
+
+
+FILLER = [tnr(f"s{i}", f"Draw{i}", 3, f"Draw {2 + i % 3} cards.") for i in range(6)] + \
+         [tnr(f"i{i}", f"Ball{i}", 4, "Search your deck for a Basic Pokémon, reveal it, and put it into your hand.", "Item") for i in range(4)]
+
+
+def names(c):
+    return {e["name"] for e in c["entries"]}
+
+
+def test_line_uses_prints_from_different_sets_and_two_plus_two():
+    pool = [card("h1", "Horsea", 2), card("h2", "Horsea", 2), card("s1", "Seadra", 3, ("Stage 1",), frm="Horsea", attacks=[atk(("Water", "Water"), 90)]),
+            card("k1", "Kingdra", 2, ("Stage 2",), frm="Seadra", attacks=[atk(("Water", "Water", "Water"), 150)])] + FILLER
+    out = dp.propose(pool, "Water", "advanced", "casual", 1, ev)
+    c = out["candidates"][0]
+    qty = lambda n: sum(e["quantity"] for e in c["entries"] if e["name"] == n)   # noqa: E731
+    assert (qty("Horsea"), qty("Seadra"), qty("Kingdra")) == (4, 3, 2)
+    assert {e["stack_id"] for e in c["entries"] if e["name"] == "Horsea"} == {"h1", "h2"}
+    assert c["archetype"] == "evolution" and any("Horsea" in w and "4-3-2" in w for w in c["why"])
+
+
+def test_owner_named_evolution_needs_the_exact_name_chain():
+    pool = [card("b1", "Erika's Bellsprout", 4, types=("Grass",)), card("w1", "Weepinbell", 3, ("Stage 1",), types=("Grass",), frm="Bellsprout")] + FILLER
+    out = dp.propose(pool, "Grass", "advanced", "casual", 3, ev)
+    assert not any("Weepinbell" in names(c) for c in out["candidates"])           # a plain Weepinbell cannot evolve Erika's Bellsprout
+    assert {"name": "Weepinbell", "needs": "Bellsprout", "copies": 3, "type": "Grass"} in out["hints"]
+    pool2 = [card("b1", "Erika's Bellsprout", 4, types=("Grass",)), card("w2", "Erika's Weepinbell", 3, ("Stage 1",), types=("Grass",), frm="Erika's Bellsprout")] + FILLER
+    c = dp.propose(pool2, "Grass", "advanced", "casual", 1, ev)["candidates"][0]
+    assert {"Erika's Bellsprout", "Erika's Weepinbell"} <= names(c)
+
+
+def test_four_by_name_counts_owner_named_separately():
+    pool = [card("a", "Bellsprout", 4, types=("Grass",)), card("b", "Erika's Bellsprout", 4, types=("Grass",))] + FILLER
+    c = dp.propose(pool, "Grass", "advanced", "casual", 1, ev)["candidates"][0]
+    assert sum(e["quantity"] for e in c["entries"] if e["name"] == "Bellsprout") == 4
+    assert sum(e["quantity"] for e in c["entries"] if e["name"] == "Erika's Bellsprout") == 4
+
+
+def test_mono_type_picks_the_water_print_not_the_darkness_one():
+    pool = [card("d", "Sneasel", 5, types=("Darkness",), attacks=[atk(("Darkness",), 60)]),
+            card("w", "Sneasel", 3, types=("Water",), attacks=[atk(("Water",), 20)])] + FILLER
+    c = dp.propose(pool, "Water", "advanced", "casual", 1, ev)["candidates"][0]
+    assert {e["stack_id"] for e in c["entries"] if e["name"] == "Sneasel"} == {"w"}
+    assert set(c["deck"]["energy"]) == {"Water"}
+
+
+def test_best_print_first_by_damage_per_energy():
+    pool = [card("weak", "Snorunt", 4, attacks=[atk(("Water", "Water"), 20)]), card("strong", "Snorunt", 2, attacks=[atk(("Water",), 40)])] + FILLER
+    c = dp.propose(pool, "Water", "beginner", "casual", 1, ev)["candidates"][0]
+    by = {e["stack_id"]: e["quantity"] for e in c["entries"] if e["name"] == "Snorunt"}
+    assert by == {"strong": 2, "weak": 2}
+
+
+def test_unpayable_attackers_are_left_out():
+    pool = [card("x", "Heavy", 4, attacks=[atk(("Water",) * 5, 300)]), card("y", "Light", 4, attacks=[atk(("Water",), 20)])] + FILLER
+    c = dp.propose(pool, "Water", "intermediate", "casual", 1, ev)["candidates"][0]
+    assert "Heavy" not in names(c) and "Light" in names(c)
+
+
+def test_dead_trainers_are_not_picked_but_live_ones_are():
+    dead = [tnr("g", "Team Rocket's Giovanni", 4, "Switch your Active Team Rocket's Pokémon with 1 of your Benched Team Rocket's Pokémon."),
+            tnr("m", "Mela", 3, "Attach a Basic {R} Energy card from your discard pile to 1 of your Pokémon."),
+            tnr("f", "Fantina", 2, "You can use this card only if you have 10 or more cards in the Lost Zone."),
+            tnr("t", "Tyme", 2, "Your opponent guesses that Pokémon's HP.")]
+    pool = [card("a", "Horsea", 4)] + FILLER + dead
+    c = dp.propose(pool, "Water", "beginner", "casual", 1, ev)["candidates"][0]
+    assert not names(c) & {"Team Rocket's Giovanni", "Mela", "Fantina", "Tyme"}
+    rocket = [card("r", "Team Rocket's Ekans", 4, types=("Water",))] + FILLER + dead[:1]
+    c2 = dp.propose(rocket, "Water", "beginner", "casual", 1, ev)["candidates"][0]
+    assert "Team Rocket's Giovanni" in names(c2)
+
+
+def test_trainers_between_20_and_26_with_roles():
+    pool = [card("a", "Horsea", 4), card("b", "Magikarp", 4), card("c", "Wooper", 4), card("d", "Staryu", 4), card("e", "Psyduck", 4)] + FILLER + \
+           [tnr("sw", "Switch", 4, "Switch your Active Pokémon with 1 of your Benched Pokémon.", "Item"),
+            tnr("nr", "Night Stretcher", 2, "Put a Pokémon or a Basic Energy card from your discard pile into your hand.", "Item")]
+    c = dp.propose(pool, "Water", "beginner", "casual", 1, ev)["candidates"][0]
+    n_tr = sum(e["quantity"] for e in c["entries"] if e["supertype"] == "Trainer")
+    assert 20 <= n_tr <= 26
+    assert c["roles"]["core"] >= 8 and c["roles"]["switch"] >= 1 and c["roles"]["recover"] >= 1
+    assert any("Trainers:" in w for w in c["why"])
+
+
+def test_candidates_differ_in_shape_and_main_line():
+    pool = [card("a1", "Horsea", 4), card("a2", "Seadra", 3, ("Stage 1",), frm="Horsea", attacks=[atk(("Water",), 90)]),
+            card("b1", "Snom", 4), card("b2", "Frosmoth", 3, ("Stage 1",), frm="Snom", attacks=[atk(("Water",), 80)]),
+            card("c1", "Magikarp", 4, attacks=[atk(("Water",), 60)]), card("d1", "Wooper", 4, attacks=[atk(("Water",), 50)])] + FILLER
+    out = dp.propose(pool, "Water", "intermediate", "casual", 3, ev)
+    assert [c["archetype"] for c in out["candidates"]] == ["evolution", "beatdown", "balanced"]
+    roots = [c["why"][1] for c in out["candidates"]]
+    assert len(set(roots)) == 3                                    # three different main lines
+    beat = next(c for c in out["candidates"] if c["archetype"] == "beatdown")
+    assert all(e["supertype"] != "Pokémon" or "Stage 1" not in e["subtypes"] for e in beat["entries"])
+
+
+def test_one_card_away_lists_evolutions_without_their_pre_evolution():
+    pool = [card("m", "Masquerain", 2, ("Stage 1",), frm="Surskit"), card("c", "Cranidos", 2, frm="Unidentified Fossil"), card("h", "Horsea", 4)] + FILLER
+    out = dp.propose(pool, "Water", "advanced", "casual", 1, ev)
+    assert out["hints"] == [{"name": "Masquerain", "needs": "Surskit", "copies": 2, "type": "Water"}]   # fossils are not a line

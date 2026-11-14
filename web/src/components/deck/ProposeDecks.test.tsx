@@ -29,6 +29,21 @@ describe("ProposeDecks", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ name: "Fire · Charmander 1", energy: { Fire: 12 }, cards: [{ stack_id: "s1", quantity: 4 }] });
   });
 
+  it("explains each candidate and offers the one-card-away hints on the wishlist", async () => {
+    const withWhy = { ...cand(1), archetype: "evolution", why: ["Evolution engine", "Main line Horsea → Seadra (4-3): Bubble 90 damage for 1 energy", "26 Trainers: 9 draw / search"] };
+    const hints = [{ name: "Masquerain", needs: "Surskit", copies: 2, type: "Water", card_id: "pokemon:sv1-9" }];
+    const fn = mockApi({ "POST /api/decks/proposals": { candidates: [withWhy], clashes: [], notes: [], hints }, "POST /api/wishlist": { id: "w1" }, "/api/decks": [] });
+    renderPage(<ProposeDecks onAccepted={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    expect(await screen.findByText(/Main line Horsea → Seadra \(4-3\)/)).toBeInTheDocument();
+    expect(screen.getByText("Evolution engine")).toBeInTheDocument();
+    expect(screen.getByText(/Masquerain \(2\) needs/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add Surskit to wishlist" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "On wishlist" })).toBeDisabled());
+    const call = fn.mock.calls.find(([u, i]) => String(u).endsWith("/api/wishlist") && (i as RequestInit)?.method === "POST")!;
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ card_id: "pokemon:sv1-9" });
+  });
+
   it("shows an empty state", async () => {
     mockApi({ "POST /api/decks/proposals": { candidates: [], clashes: [], notes: ["No playable line"] } });
     renderPage(<ProposeDecks onAccepted={() => {}} />);

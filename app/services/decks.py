@@ -37,7 +37,8 @@ def _entry(row: dict, qty: int) -> dict:
     return {"stack_id": str(it["_id"]), "card_id": it["card_id"], "variant": it.get("variant"), "quantity": qty,
             "name": c.get("name") or it["card_id"], "supertype": c.get("supertype"), "subtypes": c.get("subtypes") or [],
             "types": c.get("types") or [], "evolves_from": c.get("evolves_from"), "attacks": c.get("attacks") or [],
-            "abilities": c.get("abilities") or [], "has_data": "attacks" in c,
+            "abilities": c.get("abilities") or [], "has_data": "attacks" in c, "hp": c.get("hp"),
+            "regulation_mark": c.get("regulation_mark"), "trainer_type": c.get("trainer_type"), "effect_text": c.get("effect_text"),
             "value": None if unit is None else round(unit * qty), "unit": None if unit is None else round(unit),
             "image": (c.get("images") or {}).get("small"), "set": (c.get("set") or {}).get("name"), "number": c.get("number")}
 
@@ -277,8 +278,18 @@ async def propose(db, i: ProposeIn) -> dict:
         cands.append({**c["deck"], "total": rep["counts"]["total"], "ready": rep["ready"], "verdict": rep["verdict"],
                       "errors": rep["errors"], "warnings": rep["warnings"], "weak": rep["weak"], "playtest": rep["playtest"],
                       "suggested_level": rep["suggested_level"], "suggested_power": rep["suggested_power"], "estimate": estimate(ents),
+                      "archetype": c.get("archetype"), "why": c.get("why") or [],
                       "cards": [{k: e[k] for k in ("stack_id", "card_id", "name", "supertype", "quantity", "value", "image", "set", "number")} for e in ents]})
-    return {"candidates": cands, "clashes": out["clashes"], "notes": out["notes"]}
+    return {"candidates": cands, "clashes": out["clashes"], "notes": out["notes"], "hints": await _hint_cards(db, out.get("hints") or [])}
+
+
+async def _hint_cards(db, hints: list[dict]) -> list[dict]:
+    """Attach the newest English print of the missing pre-evolution so the page can add it to the wishlist."""
+    for h in hints:
+        c = await db.cards.find_one({"tcg": "pokemon", "language": {"$ne": "ja"}, "kind": {"$ne": "sealed"}, "name": h["needs"]},
+                                    {"_id": 1}, sort=[("set.release_date", -1)])
+        h["card_id"] = c["_id"] if c else None
+    return hints
 
 
 async def accept(db, a: ProposalAccept) -> dict:
