@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../../test/utils";
 import ProposeDecks from "./ProposeDecks";
@@ -70,5 +70,31 @@ describe("ProposeDecks polish", () => {
     const call = fn.mock.calls.find(([u]) => String(u).includes("/playtest/start"))!;
     expect(JSON.parse((call[1] as RequestInit).body as string).candidate).toMatchObject({ name: "Fire · Charmander 1" });
     expect(fn.mock.calls.some(([u]) => /\/api\/decks\/proposals\/accept/.test(String(u)))).toBe(false);
+  });
+
+  it("shows all cards of a candidate sorted Pokémon, Trainer, Energy with xN and the energy image, and Regenerate sends a new seed", async () => {
+    const c = { ...cand(1), cards: [
+      { stack_id: "t", card_id: "ct", name: "Ultra Ball", supertype: "Trainer", quantity: 3, value: 1, image: "http://img/ub", set: "S", number: "9" },
+      { stack_id: "s1", card_id: "c1", name: "Charmander", supertype: "Pokémon", quantity: 2, value: 1, image: "http://img/ch", set: "S", number: "4" }] };
+    const fn = mockApi({ "POST /api/decks/proposals": { candidates: [c], clashes: [], notes: [], energy_images: { Fire: "http://img/fire" } }, "/api/decks": [] });
+    renderPage(<ProposeDecks onAccepted={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    await userEvent.click(await screen.findByRole("button", { name: "See all cards" }));
+    const view = await screen.findByLabelText("All cards 1");
+    const heads = Array.from(view.querySelectorAll("h4")).map((h) => h.textContent);
+    expect(heads).toEqual(["Pokémon (2)", "Trainer (3)", "Energy (12)"]);
+    expect(within(view).getByText("×12")).toBeInTheDocument();
+    // count badge must stay readable over any card art: solid dark square, light text
+    const badge = within(view).getByText("×12");
+    expect(badge.className).toContain("bg-black");
+    expect(badge.className).toContain("text-white");
+    expect(badge.className).not.toContain("text-accent");
+    expect(within(view).getByAltText("Fire Energy")).toHaveAttribute("src", "http://img/fire");
+    expect(within(view).getByAltText("Charmander")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    await waitFor(() => expect(fn.mock.calls.filter(([u]) => String(u).endsWith("/api/decks/proposals")).length).toBe(2));
+    const bodies = fn.mock.calls.filter(([u]) => String(u).endsWith("/api/decks/proposals")).map(([, i]) => JSON.parse((i as RequestInit).body as string));
+    expect(bodies[0].seed ?? 0).toBe(0);
+    expect(bodies[1].seed).toBeGreaterThan(0);
   });
 });

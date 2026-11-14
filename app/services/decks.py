@@ -199,7 +199,22 @@ async def _playable(db, id_: str) -> tuple[dict, list[dict]]:
     return d, playtest.expand(ents, {k: v for k, v in (d.get("energy") or {}).items() if v > 0})
 
 
-def _view(cards: list[dict], state: dict) -> dict:
+async def energy_images(db, types: list[str]) -> dict[str, str | None]:
+    """Newest English Basic `<Type> Energy` card image per type for the virtual energy (None when the catalog has none)."""
+    out: dict[str, str | None] = {}
+    for t in types:
+        c = await db.cards.find_one({"tcg": "pokemon", "supertype": "Energy", "subtypes": "Basic", "name": f"{t} Energy", "language": {"$ne": "ja"},
+                                     "images.small": {"$ne": None}}, {"images": 1}, sort=[("set.release_date", -1)])
+        out[t] = ((c or {}).get("images") or {}).get("small")
+    return out
+
+
+async def _view(db, cards: list[dict], state: dict) -> dict:
+    """Start response: slots + state; virtual energy gets its card image."""
+    imgs = await energy_images(db, sorted({c["name"][:-7] for c in cards if c["kind"] == "energy" and not c["image"] and c["name"].endswith(" Energy")}))
+    for c in cards:
+        if c["kind"] == "energy" and not c["image"]:
+            c["image"] = imgs.get(c["name"][:-7])
     return {"state": state, "cards": cards}
 
 
@@ -207,7 +222,7 @@ async def playtest_start(db, id_: str, seed: int | None) -> dict:
     _, cards = await _playable(db, id_)
     seed = random.SystemRandom().randrange(2**31) if seed is None else seed
     try:
-        return _view(cards, playtest.start(cards, seed))
+        return await _view(db, cards, playtest.start(cards, seed))
     except playtest.PlaytestError as e:
         raise HTTPException(422, str(e))
 
@@ -247,7 +262,7 @@ async def candidate_playtest(db, op: str, b: CandPlaytest) -> dict:
     seed = random.SystemRandom().randrange(2**31) if b.seed is None else b.seed
     try:
         if op == "start":
-            return _view(cards, playtest.start(cards, seed))
+            return await _view(db, cards, playtest.start(cards, seed))
         if op == "stats":
             return await asyncio.to_thread(playtest.stats, cards, b.n, seed)
         if b.state is None or b.action is None:
@@ -271,7 +286,7 @@ async def propose(db, i: ProposeIn) -> dict:
     """Candidate decks from the FREE cards (read only). Each candidate carries its own report + odds; clashes list the
     stacks several candidates want more copies of than are free. Nothing is stored until `accept`."""
     pool = await _free_pool(db, await _rows_by_stack(db))
-    out = await asyncio.to_thread(deck_proposals.propose, pool, i.theme, i.level, i.power, i.count, _analyse)
+    out = await asyncio.to_thread(deck_proposals.propose, pool, i.theme, i.level, i.power, i.count, _analyse, i.seed)
     cands = []
     for c in out["candidates"]:
         rep, ents = c["report"], c["entries"]
@@ -280,7 +295,9 @@ async def propose(db, i: ProposeIn) -> dict:
                       "suggested_level": rep["suggested_level"], "suggested_power": rep["suggested_power"], "estimate": estimate(ents),
                       "archetype": c.get("archetype"), "why": c.get("why") or [],
                       "cards": [{k: e[k] for k in ("stack_id", "card_id", "name", "supertype", "quantity", "value", "image", "set", "number")} for e in ents]})
-    return {"candidates": cands, "clashes": out["clashes"], "notes": out["notes"], "hints": await _hint_cards(db, out.get("hints") or [])}
+    used = sorted({t for c in cands for t in c["energy"]})
+    return {"candidates": cands, "clashes": out["clashes"], "notes": out["notes"], "hints": await _hint_cards(db, out.get("hints") or []),
+            "energy_images": await energy_images(db, used)}
 
 
 async def _hint_cards(db, hints: list[dict]) -> list[dict]:

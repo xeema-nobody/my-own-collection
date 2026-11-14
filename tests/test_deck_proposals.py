@@ -278,3 +278,86 @@ def test_one_card_away_lists_evolutions_without_their_pre_evolution():
     pool = [card("m", "Masquerain", 2, ("Stage 1",), frm="Surskit"), card("c", "Cranidos", 2, frm="Unidentified Fossil"), card("h", "Horsea", 4)] + FILLER
     out = dp.propose(pool, "Water", "advanced", "casual", 1, ev)
     assert out["hints"] == [{"name": "Masquerain", "needs": "Surskit", "copies": 2, "type": "Water"}]   # fossils are not a line
+
+
+# ---- v3: types per candidate, second type, count, seed, energy images ----
+def multi_pool():
+    """Water, Fire and Grass each with a full line + Basics, so every type can carry a deck."""
+    out = list(FILLER)
+    for t, (a, b, c) in {"Water": ("Horsea", "Seadra", "Kingdra"), "Fire": ("Charmander", "Charmeleon", "Charizard"), "Grass": ("Bulbasaur", "Ivysaur", "Venusaur")}.items():
+        out += [card(f"{t}1", a, 4, types=(t,)), card(f"{t}2", b, 3, ("Stage 1",), types=(t,), frm=a, attacks=[atk((t, t), 80)]),
+                card(f"{t}3", c, 2, ("Stage 2",), types=(t,), frm=b, attacks=[atk((t, t, t), 160)]),
+                card(f"{t}4", f"{t}ling", 4, types=(t,), attacks=[atk((t,), 50)]), card(f"{t}5", f"{t}ito", 4, types=(t,), attacks=[atk((t,), 40)])]
+    return out
+
+
+def deck_types(c):
+    return set(c["deck"]["energy"])
+
+
+def test_auto_theme_spreads_candidates_over_types():
+    out = dp.propose(multi_pool(), None, "advanced", "casual", 3, ev)
+    assert len(out["candidates"]) == 3
+    assert len({frozenset(deck_types(c)) for c in out["candidates"]}) >= 2          # not all one colour
+
+
+def test_explicit_type_theme_stays_mono():
+    for c in dp.propose(multi_pool(), "Fire", "advanced", "casual", 3, ev)["candidates"]:
+        assert deck_types(c) == {"Fire"}
+
+
+def test_candidates_share_few_pokemon_names():
+    cs = dp.propose(multi_pool(), None, "advanced", "casual", 3, ev)["candidates"]
+    mons = [{e["name"] for e in c["entries"] if e["supertype"] == "Pokémon"} for c in cs]
+    for i in range(len(mons)):
+        for j in range(i + 1, len(mons)):
+            assert len(mons[i] & mons[j]) / min(len(mons[i]), len(mons[j])) <= 0.6
+
+
+def test_two_type_engine_needs_a_complete_second_line():
+    out = dp.propose(multi_pool(), None, "advanced", "casual", 4, ev)
+    duo = [c for c in out["candidates"] if c["archetype"] == "dual"]
+    assert duo and len(deck_types(duo[0])) == 2 and total(duo[0]) == 60
+    lines = {"Water": {"Horsea", "Seadra", "Kingdra"}, "Fire": {"Charmander", "Charmeleon", "Charizard"}, "Grass": {"Bulbasaur", "Ivysaur", "Venusaur"}}
+    mons = {e["name"] for e in duo[0]["entries"]}
+    assert sum(1 for t in deck_types(duo[0]) if len(lines[t] & mons) >= 2) == 2        # both types carry an evolution line
+    # beginner level and an explicit type never produce one; neither does a pool where only one type has a line
+    assert not [c for c in dp.propose(multi_pool(), None, "beginner", "casual", 4, ev)["candidates"] if c["archetype"] == "dual"]
+    assert not [c for c in dp.propose(multi_pool(), "Fire", "advanced", "casual", 4, ev)["candidates"] if c["archetype"] == "dual"]
+    lone = [c for c in multi_pool() if c["stack_id"] not in {"Water2", "Water3", "Grass2", "Grass3"}]
+    assert not [c for c in dp.propose(lone, None, "advanced", "casual", 4, ev)["candidates"] if c["archetype"] == "dual"]
+
+
+def test_pokemon_count_varies_with_the_archetype():
+    cs = {c["archetype"]: sum(e["quantity"] for e in c["entries"] if e["supertype"] == "Pokémon") for c in dp.propose(multi_pool(), "Water", "advanced", "casual", 3, ev)["candidates"]}
+    assert len(set(cs.values())) >= 2 and all(12 <= n <= 20 for n in cs.values())
+
+
+def test_evolution_engine_uses_up_to_three_lines():
+    c = next(c for c in dp.propose(multi_pool(), None, "advanced", "casual", 3, ev)["candidates"] if c["archetype"] == "evolution")
+    evolving = {e["evolves_from"] for e in c["entries"] if e.get("evolves_from")}
+    assert len(evolving) >= 2
+
+
+def test_seed_is_deterministic_and_changes_the_decks():
+    run = lambda s: dp.propose(multi_pool(), None, "advanced", "casual", 3, ev, seed=s)   # noqa: E731
+    assert [c["deck"] for c in run(3)["candidates"]] == [c["deck"] for c in run(3)["candidates"]]
+    assert [c["deck"] for c in run(0)["candidates"]] == [c["deck"] for c in dp.propose(multi_pool(), None, "advanced", "casual", 3, ev)["candidates"]]
+    assert any([c["deck"]["name"] for c in run(s)["candidates"]] != [c["deck"]["name"] for c in run(0)["candidates"]] for s in (1, 2, 3, 4, 5))
+
+
+async def test_energy_images_newest_english_with_image(db, client):
+    from app.services import decks
+    mk = lambda i, t, date, **x: {"_id": i, "tcg": "pokemon", "name": f"{t} Energy", "supertype": "Energy", "subtypes": ["Basic"],   # noqa: E731
+                                  "images": {"small": f"http://img/{i}"}, "set": {"release_date": date}, **x}
+    await db.cards.insert_many([mk("old", "Water", "2020/01/01"), mk("new", "Water", "2024/01/01"), mk("ja", "Water", "2025/01/01", language="ja"), mk("fire", "Fire", "2023/01/01")])
+    got = await decks.energy_images(db, ["Water", "Fire", "Grass"])
+    assert got == {"Water": "http://img/new", "Fire": "http://img/fire", "Grass": None}
+
+
+async def test_proposals_api_returns_energy_images_and_takes_a_seed(db, client):
+    await seed(db, client)
+    await db.cards.insert_one({"_id": "e1", "tcg": "pokemon", "name": "Fire Energy", "supertype": "Energy", "subtypes": ["Basic"], "images": {"small": "http://img/e1"}, "set": {"release_date": "2024/01/01"}})
+    r = await client.post("/api/decks/proposals", json={"theme": "Fire", "count": 1, "seed": 4})
+    assert r.status_code == 200
+    assert r.json()["energy_images"]["Fire"] == "http://img/e1"

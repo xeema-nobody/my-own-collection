@@ -105,7 +105,7 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
         cands.append((e, classify(e)))
     cands.sort(key=lambda c: _rank(*c))
     roles: Counter = Counter()
-    left = {"core": BUDGET["core"] + (1 if ctx.get("has_evo") else 0), **{k: v for k, v in BUDGET.items() if k != "core"}}
+    left = {"core": BUDGET["core"] + (1 if ctx.get("has_evo") else 0) + ctx.get("core_bonus", 0), **{k: v for k, v in BUDGET.items() if k != "core"}}
 
     def take(e, rolekey, n):
         got = b.add(e, min(n, TRAINER_MAX[kind(e)] - b.names[e["name"]]), kind(e))
