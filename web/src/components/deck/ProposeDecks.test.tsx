@@ -84,6 +84,11 @@ describe("ProposeDecks polish", () => {
     const heads = Array.from(view.querySelectorAll("h4")).map((h) => h.textContent);
     expect(heads).toEqual(["Pokémon (2)", "Trainer (3)", "Energy (12)"]);
     expect(within(view).getByText("×12")).toBeInTheDocument();
+    // count badge must stay readable over any card art: solid dark square, light text
+    const badge = within(view).getByText("×12");
+    expect(badge.className).toContain("bg-black");
+    expect(badge.className).toContain("text-white");
+    expect(badge.className).not.toContain("text-accent");
     expect(within(view).getByAltText("Fire Energy")).toHaveAttribute("src", "http://img/fire");
     expect(within(view).getByAltText("Charmander")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Regenerate" }));

@@ -7,7 +7,7 @@ function Tile({ name, image, n }: { name: string; image: string | null; n?: numb
     <div className="relative shrink-0">
       {image ? <img src={image} alt={name} className="h-28 rounded" /> :
         <span className="flex h-28 w-20 items-center justify-center rounded border border-line bg-surface p-1 text-center text-xs">{name}</span>}
-      {n != null && n > 1 && <span className="num absolute right-1 top-1 rounded bg-surface/90 px-1 text-xs font-medium text-accent">×{n}</span>}
+      {n != null && n > 1 && <span className="num absolute right-1 top-1 rounded-sm bg-black px-1.5 py-0.5 text-xs font-bold leading-none text-white shadow">×{n}</span>}
     </div>);
 }
 
