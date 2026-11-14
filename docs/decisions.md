@@ -460,6 +460,12 @@ User: store and fetch prices only for cards the user selects into the collection
 
 - **8d-2 (2026-11-14):** trying a candidate reuses the 8c engine statelessly (candidate sent on every call, re-checked against free copies and readiness; nothing stored). Odds comparison is on demand, 5000 sims per candidate.
 
+## Deck builder 8e (2026-11-14, decided with the user)
+- **Own exit history.** Sold decks write one `deck_exits` row per sale (snapshot of the decks and their cards with unit values, price, fees, shipping, realised = price - fees - shipping, listing kind). Not `collection_exits`: deck cards have no cost and must never reach collection P/L. Order: exit row, delete deck(s), shrink `deck_cards` stacks, close listing (a crash duplicates, never loses). A bundle is one sale of one price.
+- **Listings.** `deck_listings` (kind single|bundle|mystery, state draft|queued|listed|sold). A deck is in at most one open listing and cannot be dissolved meanwhile. Photos reuse the photo store with `stack_id = "listing:<id>"`. Mystery: the deck is drawn at sale time from random-eligible decks of the level that are not in another open listing (the user may name one).
+- **Price.** `app_config` doc `deck_sale` (factor + 3 floors in cents, editable on the Sell decks panel; defaults 1.0, 5 / 10 / 20 EUR). Suggestion = max(sum x factor, floor) rounded up to the euro; unpriced deck = floor only. Bundle = sum of the decks' suggestions x (1 - discount), rounded up. Mystery = average value of eligible decks, same rule. The user edits the price.
+- **Queue.** Same `publish_queue` and extension: item_id `listing:<id>`, payload category from the listing (default `Card decks`, unverified: the recipe now checks the category the payload names), condition `Good`, parcel `medium`. Published result sets the listing to listed + url. No real upload without the user's OK.
+
 ## Deck builder 8c (2026-11-13, decided with the user)
 - **Stateless playtest.** The engine (`services/playtest.py`, pure) deals and validates; the client holds the game state (zones as lists of slot numbers) and sends it back with each action. No game collection, nothing to clean up; the state is checked to be an exact partition of the deck's slots, so a stale or tampered state is a 422. Only a ready deck can be playtested (409 otherwise).
 - **Rules followed:** 7-card hand, official mulligan counted (loop until a Basic), 6 Prizes, turn 1 no draw. Zones only (hand, deck, discard, prizes), no board or bench.

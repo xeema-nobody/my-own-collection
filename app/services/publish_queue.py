@@ -89,6 +89,33 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
     return {"queued": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results), "results": results}
 
 
+async def confirm_listing(db, listing_id: str) -> dict:
+    """Queue a deck sale listing (Step 8e). Same queue / extension as cards; item_id is `listing:<id>`. Needs a photo."""
+    lid = ObjectId(listing_id) if ObjectId.is_valid(listing_id) else None
+    l = await db.deck_listings.find_one({"_id": lid}) if lid else None
+    if not l:
+        raise QueueError(404, "listing not found")
+    if l["state"] not in ("draft", "queued"):
+        raise QueueError(409, f"listing is {l['state']}")
+    item = f"listing:{listing_id}"
+    if await db.publish_queue.find_one({"item_id": item, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
+        raise QueueError(409, "already in the queue")
+    n = await db.photos.count_documents({"stack_id": item})
+    if n == 0:
+        raise QueueError(422, "no photos: add at least one")
+    if not l.get("price"):
+        raise QueueError(422, "set a price first")
+    link = l.get("url")
+    now = datetime.now(timezone.utc)
+    payload = {"item_id": item, "title": l["title"], "description": l["description"], "price": l["price"], "currency": l.get("currency", "EUR"),
+               "condition": l.get("condition", "Good"), "parcel": l.get("parcel", "medium"), "category": l.get("category") or "Card decks", "brand": "Pokémon"}
+    doc = {"item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
+           "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
+    r = await db.publish_queue.insert_one(doc)
+    await db.deck_listings.update_one({"_id": lid}, {"$set": {"state": "queued", "updated_at": now}})
+    return {"id": str(r.inserted_id), "mode": doc["mode"]}
+
+
 async def list_queue(db, states: list[str] | None = None, limit: int = 200, item_id: str | None = None) -> list[dict]:
     q: dict = {"state": {"$in": states}} if states else {}
     if item_id:
@@ -131,8 +158,12 @@ async def claim_next(db) -> dict | None:
         await db.publish_queue.update_one({"_id": d["_id"]}, {"$set": {"state": "confirmed"}})
         raise
     # the stored link may have been added after confirming: use the current one
-    stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])}, {"sale": 1})
-    link = vinted_link(stack or {}) or d.get("url")
+    if d["item_id"].startswith("listing:"):
+        l = await db.deck_listings.find_one({"_id": ObjectId(d["item_id"][8:])}, {"url": 1})
+        link = (l or {}).get("url") or d.get("url")
+    else:
+        stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])}, {"sale": 1})
+        link = vinted_link(stack or {}) or d.get("url")
     out = _view(d)
     out.update(files=files, photo_urls=[f"/api/publish/queue/{qid}/photo/{n}" for n in range(1, len(files) + 1)], url=link, mode="update" if link else "create",
                open_url=_edit_url(link) if link else f"{VINTED_BASE}/items/new")
@@ -166,6 +197,8 @@ async def cancel(db, qid: str) -> dict:
     if not r:
         raise QueueError(409, "only confirmed or publishing items can be cancelled")
     _clean(qid)
+    if r["item_id"].startswith("listing:"):
+        await db.deck_listings.update_one({"_id": ObjectId(r["item_id"][8:]), "state": "queued"}, {"$set": {"state": "draft"}})
     return _view(r)
 
 
@@ -180,7 +213,12 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
         url = body.url or d.get("url")
         if not url:
             raise QueueError(422, "published needs the item url")
-        stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])})
+        if d["item_id"].startswith("listing:"):
+            await db.deck_listings.update_one({"_id": ObjectId(d["item_id"][8:])}, {"$set": {
+                "state": "listed", "url": url, "updated_at": datetime.now(timezone.utc)}})
+            stack = None
+        else:
+            stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])})
         if stack:
             p = d["payload"]
             existing = (stack.get("sale") or {}).get("listings") or []

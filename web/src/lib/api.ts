@@ -164,9 +164,17 @@ export type DeckLevel = "beginner" | "intermediate" | "advanced";
 export type DeckPower = "casual" | "mid" | "strong";
 export type DeckEstimate = { value: number | null; unpriced: number };
 export type DeckHead = { id: string; name: string; level: DeckLevel; power: DeckPower; theme: string | null; notes: string | null;
-  energy: Record<string, number>; allow_missing: boolean; total: number; ready: boolean; verdict: string; estimate: DeckEstimate; updated_at: string };
+  energy: Record<string, number>; allow_missing: boolean; random_eligible: boolean; total: number; ready: boolean; verdict: string; estimate: DeckEstimate; updated_at: string };
 export type DeckEntryOut = { stack_id: string; card_id: string; variant: string | null; quantity: number; max: number; stack_quantity: number; name: string;
   supertype: string | null; subtypes: string[]; value: number | null; unit: number | null; image: string | null; set: string | null; number: string | null };
+export type ListingKind = "single" | "bundle" | "mystery";
+export type ListingState = "draft" | "queued" | "listed" | "sold";
+export type DeckListing = { id: string; kind: ListingKind; deck_ids: string[]; decks: { id: string; name: string | null }[]; level: DeckLevel | null; discount_pct: number;
+  title: string; description: string; price: number; currency: string; category: string; parcel: "small" | "medium" | "large"; condition: string;
+  state: ListingState; url: string | null; photos: number; suggestion?: Record<string, unknown> };
+export type DeckSaleSettings = { factor: number; floor_beginner: number; floor_intermediate: number; floor_advanced: number };
+export type DeckExit = { id: string; listing_id: string; kind: ListingKind; title: string; price: number; fees: number | null; shipping_paid: number | null; realised: number;
+  date: string; platform: string; decks: { name: string; level: DeckLevel; value: number | null; cards: { name: string; quantity: number }[] }[] };
 export type DeckFull = DeckHead & { cards: DeckEntryOut[] };
 export type DeckMsg = { code: string; text: string; [k: string]: unknown };
 export type DeckReport = { counts: Record<string, number>; errors: DeckMsg[]; warnings: DeckMsg[]; info: DeckMsg[]; weak: { name: string; why: string }[];
@@ -332,7 +340,7 @@ export const api = {
   decks: () => req<DeckHead[]>("/api/decks"),
   deck: (id: string) => req<DeckFull>(`/api/decks/${id}`),
   deckCreate: (b: { name: string; level?: DeckLevel; power?: DeckPower; theme?: string }) => req<DeckFull>("/api/decks", post(b)),
-  deckPatch: (id: string, b: Partial<Pick<DeckHead, "name" | "level" | "power" | "theme" | "notes" | "allow_missing" | "energy">>) =>
+  deckPatch: (id: string, b: Partial<Pick<DeckHead, "name" | "level" | "power" | "theme" | "notes" | "allow_missing" | "energy" | "random_eligible">>) =>
     req<DeckFull>(`/api/decks/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   deckDissolve: (id: string) => req<{ deleted: boolean }>(`/api/decks/${id}`, { method: "DELETE" }),
   deckSetCards: (id: string, cards: { stack_id: string; quantity: number }[]) =>
@@ -343,6 +351,21 @@ export const api = {
   candPlaytestAct: (c: DeckProposal, state: PlaytestState, action: PlaytestAction, slot?: number) =>
     req<{ state: PlaytestState }>("/api/decks/proposals/playtest/act", post({ candidate: candBody(c), state, action, slot })),
   candPlaytestStats: (c: DeckProposal, n: number) => req<PlaytestStats>("/api/decks/proposals/playtest/stats", post({ candidate: candBody(c), n })),
+  deckListings: () => req<DeckListing[]>("/api/deck-listings"),
+  deckListingCreate: (b: { kind: ListingKind; deck_ids: string[]; level?: DeckLevel; discount_pct?: number }) => req<DeckListing>("/api/deck-listings", post(b)),
+  deckListingPatch: (id: string, b: Partial<Pick<DeckListing, "title" | "description" | "price" | "discount_pct" | "category" | "parcel" | "condition" | "url">>) =>
+    req<DeckListing>(`/api/deck-listings/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+  deckListingRedraft: (id: string) => req<DeckListing>(`/api/deck-listings/${id}/redraft`, { method: "POST" }),
+  deckListingDelete: (id: string) => req<{ deleted: boolean }>(`/api/deck-listings/${id}`, { method: "DELETE" }),
+  deckListingQueue: (id: string) => req<{ id: string; mode: string }>(`/api/deck-listings/${id}/queue`, { method: "POST" }),
+  deckListingSell: (id: string, b: { price: number; fees?: number; shipping_paid?: number; deck_id?: string }) =>
+    req<{ sold: boolean; decks: string[]; realised: number; cards_consumed: number }>(`/api/deck-listings/${id}/sell`, post(b)),
+  deckExits: () => req<DeckExit[]>("/api/deck-listings/exits"),
+  deckSaleSettings: () => req<DeckSaleSettings>("/api/deck-listings/settings"),
+  deckSaleSettingsPut: (b: DeckSaleSettings) => req<DeckSaleSettings>("/api/deck-listings/settings", { method: "PUT", body: JSON.stringify(b) }),
+  listingPhotos: (id: string) => req<Photo[]>(`/api/deck-listings/${id}/photos`),
+  uploadListingPhoto: (id: string, photo: Blob, kind: PhotoKind = "other") =>
+    req<Photo>(`/api/deck-listings/${id}/photos` + qs({ kind }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
   deckReport: (id: string) => req<DeckReport>(`/api/decks/${id}/report`),
   playtestStart: (id: string, seed?: number) => req<{ state: PlaytestState; cards: PlaytestCard[] }>(`/api/decks/${id}/playtest/start`, post(seed == null ? {} : { seed })),
   playtestAct: (id: string, state: PlaytestState, action: PlaytestAction, slot?: number) =>

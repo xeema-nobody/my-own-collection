@@ -138,7 +138,7 @@
     checkPage(env);
     if (create) {
       await env.pause(1.5);                                // Vinted auto-fills category + brand from the title
-      for (const [key, want] of [["category", "single trading cards"], ["brand", "pok"]]) {
+      for (const [key, want] of [["category", (p.category || "Single trading cards").toLowerCase()], ["brand", "pok"]]) {
         if (!readValue(env.doc, TID[key]).toLowerCase().includes(want)) throw new Guard(`${key} not auto-filled as expected`);
       }
       clickTid(env, TID.condition);

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, money } from "../lib/api";
 import { QueryError } from "../components/QueryState";
 import DeckEditor from "../components/deck/DeckEditor";
+import SellDecks from "../components/deck/SellDecks";
 import ProposeDecks from "../components/deck/ProposeDecks";
 import { Badge, Button, EmptyState, Input, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
 
@@ -14,6 +15,7 @@ export default function Decks() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [propose, setPropose] = useState(false);
+  const [sell, setSell] = useState(false);
   const list = useQuery({ queryKey: ["decks", "list"], queryFn: api.decks });
   const create = useMutation({ mutationFn: () => api.deckCreate({ name: name.trim() }),
     onSuccess: (d) => { setName(""); qc.invalidateQueries({ queryKey: ["decks"] }); nav(`/decks/${d.id}`); } });
@@ -31,7 +33,9 @@ export default function Decks() {
         <div className="flex-1"><Input aria-label="New deck name" placeholder="New deck name" value={name} onChange={(e) => setName(e.target.value)} /></div>
         <Button type="submit" disabled={!name.trim() || create.isPending}>Create deck</Button>
         <Button type="button" variant="secondary" onClick={() => setPropose((v) => !v)}>{propose ? "Close proposals" : "Propose decks"}</Button>
+        <Button type="button" variant="secondary" onClick={() => setSell((v) => !v)}>{sell ? "Close selling" : "Sell decks"}</Button>
       </form>
+      {sell && <SellDecks />}
       {propose && <ProposeDecks onAccepted={(id) => nav(`/decks/${id}`)} />}
       {create.error && <p role="alert" className="text-sm text-danger">{(create.error as Error).message}</p>}
       <QueryError q={list} label="Decks" />
