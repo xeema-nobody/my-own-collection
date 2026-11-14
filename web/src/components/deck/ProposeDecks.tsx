@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckLevel, type DeckPower, type DeckProposal, type PlaytestStats, type ProposalHint, type ProposalsOut } from "../../lib/api";
+import DeckCardsView from "./DeckCardsView";
 import Playtest from "./Playtest";
 import { Badge, Button, Field, Input, Select } from "../ui";
 
@@ -16,7 +17,8 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
   const [power, setPower] = useState<DeckPower>("casual");
   const [count, setCount] = useState("3");
   const [open, setOpen] = useState<number | null>(null);
-  const run = useMutation({ mutationFn: () => api.deckPropose({ theme: theme.trim() || undefined, level, power, count: Number(count) }) });
+  const [all, setAll] = useState<number | null>(null);
+  const run = useMutation({ mutationFn: (seed?: number) => api.deckPropose({ theme: theme.trim() || undefined, level, power, count: Number(count), seed }) });
   const accept = useMutation({ mutationFn: (p: DeckProposal) => api.deckProposalAccept(p),
     onSuccess: (d) => { qc.invalidateQueries({ queryKey: ["decks"] }); qc.invalidateQueries({ queryKey: ["deck-cards"] }); onAccepted(d.id); } });
   const [tryIdx, setTryIdx] = useState<number | null>(null);
@@ -28,17 +30,19 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
   const [wished, setWished] = useState<Record<string, boolean>>({});
   const wish = useMutation({ mutationFn: (h: ProposalHint) => api.addWish({ card_id: h.card_id! }),
     onSuccess: (_, h) => { setWished((w) => ({ ...w, [h.needs]: true })); qc.invalidateQueries({ queryKey: ["wishlist"] }); } });
+  const reset = () => { setOpen(null); setAll(null); setTryIdx(null); setCmp({}); };
   const out: ProposalsOut | undefined = run.data;
   return (
     <section aria-label="Propose decks" className="space-y-3 rounded border border-line p-3">
       <p className="text-sm text-muted">Builds candidates from your <b>free</b> Deck cards. Nothing is created or reserved until you accept one.</p>
-      <form className="grid items-end gap-3 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); setOpen(null); setTryIdx(null); setCmp({}); run.mutate(); }}>
+      <form className="grid items-end gap-3 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); reset(); run.mutate(undefined); }}>
         <Field label="Theme (type, Pokémon or keyword)"><Input aria-label="Theme" placeholder="e.g. Fire, Charizard, VMAX" value={theme} onChange={(e) => setTheme(e.target.value)} /></Field>
         <Field label="Level"><Select aria-label="Proposal level" value={level} onChange={(v) => setLevel(v as DeckLevel)} options={LEVELS.map((v) => ({ value: v, label: v }))} /></Field>
         <Field label="Power"><Select aria-label="Proposal power" value={power} onChange={(v) => setPower(v as DeckPower)} options={POWERS.map((v) => ({ value: v, label: v }))} /></Field>
         <Field label="Candidates"><Select aria-label="Candidates" value={count} onChange={setCount} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} /></Field>
         <Button type="submit" disabled={run.isPending}>{run.isPending ? "Proposing…" : "Propose"}</Button>
       </form>
+      {out && <Button size="sm" variant="secondary" disabled={run.isPending} onClick={() => { reset(); run.mutate(1 + Math.floor(Math.random() * 2 ** 30)); }}>Regenerate</Button>}
       {(run.error || accept.error) && <p role="alert" className="text-sm text-danger">{((run.error ?? accept.error) as Error).message}</p>}
       {out?.notes.map((n) => <p key={n} className="text-xs text-muted">{n}</p>)}
       {out && out.candidates.length === 0 && <p className="text-sm">No candidates.</p>}
@@ -91,6 +95,8 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
           </div>
           {p.weak.length > 0 && <p className="text-xs text-muted">Weak: {p.weak.map((w) => `${w.name} (${w.why})`).join(", ")}</p>}
           <button type="button" className="text-xs text-accent" onClick={() => setOpen(open === i ? null : i)}>{open === i ? "Hide cards" : `Show cards (${p.cards.length})`}</button>
+          <button type="button" className="ml-3 text-xs text-accent" onClick={() => setAll(all === i ? null : i)}>{all === i ? "Hide all cards" : "See all cards"}</button>
+          {all === i && <DeckCardsView p={p} index={i} energyImages={out?.energy_images} />}
           {open === i && <ul className="max-h-48 overflow-auto text-xs">{p.cards.map((c) => <li key={c.stack_id}>{c.quantity} × {c.name} <span className="text-muted">{c.set} #{c.number}</span></li>)}</ul>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="secondary" disabled={!p.ready} onClick={() => setTryIdx(tryIdx === i ? null : i)}>{tryIdx === i ? "Close trial" : "Try this deck"}</Button>

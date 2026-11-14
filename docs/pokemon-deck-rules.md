@@ -106,3 +106,14 @@ What already works and stays: evolution lines match by exact name across sets (H
 - **Cards used by an earlier candidate** are put last when filling the next one, so the three decks do not all share the same support cards (clashes are still listed).
 - **Trainer roles** count real draw / search / switch / recovery / tool / stadium cards, including the filler picked by quality; unclassified Supporters are last.
 - **Hints:** up to 10, most copies first, filtered to the theme type when the theme is a type; the page adds the missing card (newest English print) to the wishlist.
+
+## 11. Proposals v3 (2026-11-15, from the user's check of v2 on real data; built on `feat/proposer-v3`)
+User feedback: generation "sticks to one deck": almost always one colour, few evolutions, weak choice of how many Pokémon and which lines.
+- **Types per candidate:** with no type theme (empty / name / keyword) the top 3 supplied types are all considered and candidates are spread across them (a plan on a type already used loses score); an explicit type theme stays mono.
+- **Second type (reverses 10.3 "not built"):** a *Two-type engine* candidate uses type A + type B only when B has a complete evolution line (>= 2 stages, >= 2 copies of each); never at beginner level and never with an explicit type theme. Energy split by attack costs of both types.
+- **Plans:** per type and archetype the top 2 main lines are plans; greedy pick by score minus penalties (same type -3, same archetype -2, same main root -10), so the 3-4 returned candidates differ in type, shape and main line.
+- **Pokémon count** is not fixed: each archetype tries (count, extra Basics) options in preference order (evolution 16 / 18 / 14, beatdown 18 / 20 / 16, balanced 17 / 19, two-type 17 / 19) and stops at the first that is ready and has Basic opening >= 90%, else keeps the best by the v2 score.
+- **Evolution engine** adds up to 3 evolution lines (main + 2 supports, different roots) before filling Basics.
+- **Trainers:** the engine shape gets +2 search/draw slots (evolution search first); everything else as 10.2.
+- **Variation:** `seed` (default 0 = no noise, deterministic). A seed > 0 adds a per-plan noise (up to 2 score points, derived from `seed` + plan key, so the same seed gives the same decks); the page's Regenerate button sends a new seed.
+- **All cards view:** per candidate "See all cards" shows Pokémon, Trainer, Energy sections, one tile per distinct card with ×N; Basic energy tiles use the newest English Basic <Type> Energy image of the catalog (text tile when none).
