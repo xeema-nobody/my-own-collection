@@ -458,6 +458,8 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Independent candidates, clashes shown** (not a partition of the pool): each candidate may use any free copy; the clash list tells the user which single copies collide. Deterministic (no seed): same pool and inputs give the same candidates.
 - **Offline heuristics only:** theme from type / name / keyword, level and power caps from the rules doc, energy count 10/12/14 chosen with the 8c odds. Special Energy cards in the inventory are not used (basic energy is virtual).
 
+- **8d-2 (2026-11-14):** trying a candidate reuses the 8c engine statelessly (candidate sent on every call, re-checked against free copies and readiness; nothing stored). Odds comparison is on demand, 5000 sims per candidate.
+
 ## Deck builder 8c (2026-11-13, decided with the user)
 - **Stateless playtest.** The engine (`services/playtest.py`, pure) deals and validates; the client holds the game state (zones as lists of slot numbers) and sends it back with each action. No game collection, nothing to clean up; the state is checked to be an exact partition of the deck's slots, so a stale or tampered state is a 422. Only a ready deck can be playtested (409 otherwise).
 - **Rules followed:** 7-card hand, official mulligan counted (loop until a Basic), 6 Prizes, turn 1 no draw. Zones only (hand, deck, discard, prizes), no board or bench.

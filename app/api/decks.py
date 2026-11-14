@@ -1,7 +1,9 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import ensure_idle, get_db, spawn
-from app.db.models import DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart, ProposalAccept, ProposeIn
+from app.db.models import CandPlaytest, DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart, ProposalAccept, ProposeIn
 from app.security import require_laptop
 from app.services import decks as svc
 
@@ -28,6 +30,12 @@ async def propose(body: ProposeIn):
 @router.post("/proposals/accept", status_code=201)
 async def accept(body: ProposalAccept):
     return await svc.accept(get_db(), body)
+
+
+@router.post("/proposals/playtest/{op}")
+async def candidate_playtest(op: Literal["start", "act", "stats"], body: CandPlaytest):
+    """Try an unsaved candidate: stateless like the deck playtest, nothing is stored or reserved."""
+    return await svc.candidate_playtest(get_db(), op, body)
 
 
 @router.get("/{deck_id}")

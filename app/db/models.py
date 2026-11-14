@@ -425,6 +425,16 @@ class ProposalAccept(BaseModel):
     cards: list[DeckEntry] = Field(max_length=200)
 
 
+class CandPlaytest(BaseModel):
+    """Playtest of an unsaved proposal: the candidate is re-validated against the free copies on every call."""
+    candidate: ProposalAccept
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    n: int = Field(default=1000, ge=10, le=20000)
+    state: dict | None = None
+    action: Literal["next_turn", "draw", "discard", "take_prize"] | None = None
+    slot: int | None = Field(default=None, ge=0)
+
+
 class PlaytestStart(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1, description="omit for a random shuffle; the same seed repeats the game")
 

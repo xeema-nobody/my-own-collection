@@ -312,8 +312,9 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 - Virtual playtest: shuffle, draw an opening hand of 7, mulligan rule, set Prizes, draw turn by turn, see the board zones (hand, deck, discard, prizes); restart in one click.
 - Simple statistics over many simulated openings (chance of a Basic in the opening hand, of drawing an energy by turn 2 ...) feeding the cohesion verdict.
 
-### 8d. Propose decks `[x]` built 2026-11-14, awaiting the user's check on real data
+### 8d. Propose decks `[x]` built 2026-11-14 (+ polish 8d-2 2026-11-14), awaiting the user's check on real data
 - From the free cards of the inventory the app proposes candidate decks around a theme (type, evolution line, mechanic) and the chosen level / power, with energy counts, using the same heuristics as 8b. Several candidates can share the pool; clashes over a single copy are shown. Never changes anything until the user accepts.
+- 8d-2: each candidate shows "Basic energy to add"; **Try this deck** plays an unsaved candidate with the 8c engine (`POST /api/decks/proposals/playtest/{start|act|stats}`, stateless, re-validated like accept); **Compare opening odds** runs 5000 sims per candidate side by side; a line beside Accept says cards stay reserved in Deck cards and Dissolve frees them.
 
 ### 8e. Sell decks on Vinted `[ ]`
 - When a deck is ready the user adds **photos** (same photo store as cards) and a **description** (characters, how it plays; app drafts it from the deck, user edits). Vinted category "Card decks" is unverified: needs a dry run in the extension, like the first single-card flow (docs/vinted-sell-flow.md).

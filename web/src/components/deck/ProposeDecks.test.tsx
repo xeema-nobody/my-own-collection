@@ -36,3 +36,24 @@ describe("ProposeDecks", () => {
     expect(await screen.findByText("No candidates.")).toBeInTheDocument();
   });
 });
+
+describe("ProposeDecks polish", () => {
+  const stats = { n: 5000, seed: 1, p_basic_opening: 0.9, mean_mulligans: 0.12, p_energy_turn2: 0.8, p_basic_and_energy_opening: 0.7 };
+  it("shows energy to add, the accept note, compares odds and tries a candidate", async () => {
+    const fn = mockApi({ "POST /api/decks/proposals/playtest/stats": stats, "POST /api/decks/proposals/playtest/start": { state: { seed: 1, turn: 1, mulligans: 0, log: [], zones: { hand: [0], deck: [], discard: [], prizes: [] } }, cards: [{ slot: 0, name: "Charmander", kind: "basic", image: null }] },
+      "POST /api/decks/proposals": out, "/api/decks": [] });
+    renderPage(<ProposeDecks onAccepted={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    expect(await screen.findByLabelText("Basic energy to add 1")).toHaveTextContent("Basic energy to add: 12");
+    expect(screen.getAllByText(/stays? in Deck cards|keeps the cards in Deck cards, reserved/)).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: /Compare opening odds/ }));
+    const table = await screen.findByRole("table", { name: "Odds comparison" });
+    expect(table).toHaveTextContent("90%");
+    await userEvent.click(screen.getAllByRole("button", { name: "Try this deck" })[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    expect(await screen.findByText("Turn 1")).toBeInTheDocument();
+    const call = fn.mock.calls.find(([u]) => String(u).includes("/playtest/start"))!;
+    expect(JSON.parse((call[1] as RequestInit).body as string).candidate).toMatchObject({ name: "Fire · Charmander 1" });
+    expect(fn.mock.calls.some(([u]) => /\/api\/decks\/proposals\/accept/.test(String(u)))).toBe(false);
+  });
+});

@@ -189,6 +189,9 @@ export type DeckCardsFacets = { sets: FacetValue[]; rarities: FacetValue[]; type
 export type PresetScope = "collection" | "wishlist";
 export type Preset = { id: string; name: string; scope: PresetScope; query: Record<string, string> };
 
+const candBody = (p: DeckProposal) => ({ name: p.name, level: p.level, power: p.power, theme: p.theme, energy: p.energy,
+  cards: p.cards.map((c) => ({ stack_id: c.stack_id, quantity: c.quantity })) });
+
 export const api = {
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -335,8 +338,11 @@ export const api = {
   deckSetCards: (id: string, cards: { stack_id: string; quantity: number }[]) =>
     req<DeckFull>(`/api/decks/${id}/cards`, { method: "PUT", body: JSON.stringify({ cards }) }),
   deckPropose: (b: { theme?: string; level: DeckLevel; power: DeckPower; count: number }) => req<ProposalsOut>("/api/decks/proposals", post(b)),
-  deckProposalAccept: (p: DeckProposal) => req<DeckFull>("/api/decks/proposals/accept", post({ name: p.name, level: p.level, power: p.power, theme: p.theme, energy: p.energy,
-    cards: p.cards.map((c) => ({ stack_id: c.stack_id, quantity: c.quantity })) })),
+  deckProposalAccept: (p: DeckProposal) => req<DeckFull>("/api/decks/proposals/accept", post(candBody(p))),
+  candPlaytestStart: (c: DeckProposal, seed?: number) => req<{ state: PlaytestState; cards: PlaytestCard[] }>("/api/decks/proposals/playtest/start", post({ candidate: candBody(c), seed })),
+  candPlaytestAct: (c: DeckProposal, state: PlaytestState, action: PlaytestAction, slot?: number) =>
+    req<{ state: PlaytestState }>("/api/decks/proposals/playtest/act", post({ candidate: candBody(c), state, action, slot })),
+  candPlaytestStats: (c: DeckProposal, n: number) => req<PlaytestStats>("/api/decks/proposals/playtest/stats", post({ candidate: candBody(c), n })),
   deckReport: (id: string) => req<DeckReport>(`/api/decks/${id}/report`),
   playtestStart: (id: string, seed?: number) => req<{ state: PlaytestState; cards: PlaytestCard[] }>(`/api/decks/${id}/playtest/start`, post(seed == null ? {} : { seed })),
   playtestAct: (id: string, state: PlaytestState, action: PlaytestAction, slot?: number) =>
