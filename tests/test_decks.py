@@ -31,7 +31,8 @@ def test_map_card_keeps_deck_rule_fields():
                   "attacks": [{"name": "Slash", "cost": ["Fire", "Colorless"], "damage": "30"}], "abilities": [{"name": "Blaze", "text": "t"}],
                   "set": {"id": "x", "name": "X"}})
     assert c["evolves_from"] == "Charmander" and c["regulation_mark"] == "G"
-    assert c["attacks"] == [{"name": "Slash", "cost": ["Fire", "Colorless"], "damage": "30"}] and c["abilities"] == [{"name": "Blaze"}]
+    assert c["attacks"] == [{"name": "Slash", "cost": ["Fire", "Colorless"], "damage": "30", "effect": None}]
+    assert c["abilities"] == [{"name": "Blaze", "type": None, "effect": "t"}]
 
 
 async def test_crud_and_energy_validation(db, client):

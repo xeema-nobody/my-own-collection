@@ -58,8 +58,11 @@ def map_card(c: dict) -> dict:
         "flavor_text": c.get("flavorText"), "rules_text": rules,
         # Deck rules (Step 8b): evolution line by name, attack energy costs, abilities, regulation mark.
         "evolves_from": c.get("evolvesFrom"), "regulation_mark": c.get("regulationMark"),
-        "attacks": [{"name": a.get("name"), "cost": a.get("cost") or [], "damage": a.get("damage")} for a in c.get("attacks") or []],
-        "abilities": [{"name": a.get("name")} for a in c.get("abilities") or []],
+        "attacks": [{"name": a.get("name"), "cost": a.get("cost") or [], "damage": a.get("damage"), "effect": a.get("text")} for a in c.get("attacks") or []],
+        "abilities": [{"name": a.get("name"), "type": a.get("type"), "effect": a.get("text")} for a in c.get("abilities") or []],
+        "retreat": c.get("convertedRetreatCost"),
+        "weaknesses": [{"type": w.get("type"), "value": w.get("value")} for w in c.get("weaknesses") or []],
+        "effect_text": " ".join(c.get("rules") or []) or None,
         "set": {
             "id": st.get("id"), "name": st.get("name"), "series": st.get("series"),
             "release_date": _date(st.get("releaseDate")), "printed_total": st.get("printedTotal"),

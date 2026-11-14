@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { api } from "../../lib/api";
 import JaSets from "./JaSets";
 import CardImages from "./CardImages";
+import DeckData from "./DeckData";
 import { errorText } from "../../components/QueryState";
 import { Badge, Button, Checkbox, Chip, Drawer, EmptyState, Input, Section, Table, THead, Td, Th, Tr } from "../../components/ui";
 
@@ -151,6 +152,7 @@ export default function CatalogTab({ sets, jobs, picked, setPicked }: {
       </Section>
 
       <JaSets jobs={jobs} />
+      <DeckData jobs={jobs} />
       <CardImages jobs={jobs} />
 
       <Drawer open={confirm !== null} onClose={() => setConfirm(null)} title="Import all sets?">
