@@ -471,3 +471,10 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Rules followed:** 7-card hand, official mulligan counted (loop until a Basic), 6 Prizes, turn 1 no draw. Zones only (hand, deck, discard, prizes), no board or bench.
 - **Odds feed the verdict.** `playtest.stats` (seeded Monte-Carlo, `random.Random`) gives P(Basic in the first 7), P(energy by turn 2), P(Basic + energy in the first 7), mean mulligans. The report runs 500 sims with a seed derived from the deck's card names (stable between calls) for 60-card decks with a Basic; thresholds in `deck_rules` (Basic < 80% warn, < 90% info, energy t2 < 70% warn). The playtest panel runs 5000 on demand, random seed.
 
+
+## MTG, Step 9 (2026-11-14, decided with the user, plan only)
+- **Catalog:** Scryfall `default_cards` bulk file, English only, streamed (no per-card API calls, generic User-Agent). Cards `mtg:{set}-{collector_number}`, `tcg: "mtg"`, finishes (nonfoil / foil / etched) become variants. Needs a per-tcg catalog registry (`get_catalog(tcg)`), not the single global provider.
+- **Prices:** Scryfall embedded only (TCGplayer USD + Cardmarket EUR aggregates) mapped onto the existing `tcgplayer` / `cardmarket` sources. No scraping for MTG yet. Sealed has no Scryfall price: manual or pasted url.
+- **Formats:** Commander (100 singleton, colour identity), 60-card casual (4 by name, no ban / rotation check), Limited 40. No legality display.
+- **Order:** 9a catalog, 9b collection + prices, 9c scanner, 9d deck builder (shared with Pokémon: inventory, reservation, decks, odds, sell flow; new MTG rules), 9e sealed. Rules doc written with the user before 9d.
+- **Parked:** deck-vs-deck battle simulation.
