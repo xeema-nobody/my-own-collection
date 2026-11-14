@@ -16,7 +16,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 | # | Item | Step | Who | Why here |
 | - | ---- | ---- | --- | -------- |
 | 1 | Pokémon deck builder 8a-8e is built (rules in `pokemon-deck-rules.md`); **you**: check on real data and do the extension dry run of the Vinted "Card decks" category (docs/vinted-sell-flow.md "Selling decks") | 8 | you | all sub-steps shipped 2026-11-14 |
-| 2 | Magic: The Gathering: cards, sealed, deck builder (plan with the user first) | 9 | build | user request 2026-11-13, big |
+| 2 | Magic: The Gathering 9a-9e (planned 2026-11-14, see Step 9): start with 9a catalog | 9 | build | user request 2026-11-13, big |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
 **Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
@@ -330,9 +330,18 @@ _Goal: turn cheap / unsellable cards (bulk, promos) into playable, labelled, pri
 
 # Phase 6 — Magic: The Gathering
 
-## Step 9 — MTG: cards, sealed products, deck builder `[ ]` after step 8 (user 2026-11-13)
+## Step 9 — MTG: cards, sealed products, deck builder `[ ]` planned 2026-11-14 with the user, no code yet
 
-_Big. The schema is generic (cards have `tcg`), but catalog source, scanning, prices, sealed and deck rules are all game-specific. Plan with the user first (own definition questions, `/feature` plan) once the Pokémon deck builder is done. Starting points to settle then: catalog provider (Scryfall-like bulk data), price sources, scanner identification (name + set + collector number, foils, languages), sealed products and openings reuse, formats (Commander 100-card singleton, 60-card constructed, limited), colour / mana-cost cohesion, and which deck-builder pieces from step 8 are shared._
+Decisions: `docs/decisions.md` "MTG (Step 9)". Slices, one branch each, heavy jobs detached and one at a time:
+
+- **9a Catalog**: `providers/catalog/scryfall.py` (`tcg="mtg"`, Scryfall `default_cards` bulk, English only, streamed, no per-card calls), per-tcg `get_catalog(tcg)` registry, `MTG_ENABLED`, import under `/api/admin/catalog` with `tcg`. Real import into a scratch DB first (needs the user's OK).
+- **9b Collection / wishlist / prices**: `tcg` filter and switch everywhere; Scryfall embedded prices (usd / usd_foil / usd_etched / eur / eur_foil) stored as `tcgplayer` / `cardmarket` by finish; refresh = prices-only re-import; scraped sources stay Pokémon-only.
+- **9c Scanner**: `services/scan.py` generalised by tcg (name OCR + collector number / set code, foil picked in the version list, never auto-add); measured on the user's photos.
+- **9d Deck builder**: shares inventory, reservation, `decks`, odds, proposals skeleton and the 8e sell flow; new `mtg_deck_rules.py` for Commander (100 singleton + colour identity), 60-card casual, Limited 40; virtual basic lands; `docs/mtg-deck-rules.md` written with the user before coding.
+- **9e Sealed**: `sealed.py` / openings with `tcg` as a parameter; MTG product types; prices manual or pasted url; openings feed the Limited pool.
+
+Open before 9d: Commander colour-identity strictness, tokens / emblems, double-faced card names and images.
+Parked: deck-vs-deck battle simulation, non-English MTG, Scryfall legality display, scraped MTG price sources.
 
 ---
 
@@ -400,3 +409,4 @@ _Big. The schema is generic (cards have `tcg`), but catalog source, scanning, pr
 | 2026-11-13 | 8a-2 | "Add from set" built on the Deck cards page: drawer with set search, cards in number order loaded 20 at a time, per-card copies + "copies for all ticked", variant select, "in deck cards: N" badge, one `POST /api/deck-cards/bulk-add` (validated as a whole), `GET /api/deck-cards/set-counts`. Laptop only. Tests: test_deck_cards.py +4, vitest +1. |
 | 2026-11-13 | 8b | Rules + deck editor built: `docs/pokemon-deck-rules.md` (written with the user), `decks` collection (`cards: [{stack_id, quantity}]` + virtual `energy`), reservation computed (`deck_cards.reserved_map`, copies split across decks, inventory cannot drop below reserved), `services/deck_rules.py` (pure report: 60 / 4-by-name / Basic / ACE SPEC / Radiant / Prism Star, cross-set evolution lines by `evolves_from`, type balance, energy vs attack costs, swap suggestions from free cards only, level + power suggestions), `services/decks.py`, `/api/decks` (laptop only), page `Decks` (editor + live report + price estimate), Deck cards page shows free / reserved + filter. Catalog `map_card` now stores `evolves_from`, `attacks` (costs), `abilities`, `regulation_mark`: existing cards need a re-import (user OK) before those checks run; the report says so until then. Tests: test_deck_rules (9), test_decks (9), vitest +4. |
 | 2026-11-13 | 8c | Playtest built: `services/playtest.py` (pure, seeded: expand, start with official mulligans + 6 Prizes, act next_turn / draw / discard / take_prize, Monte-Carlo stats), stateless `POST /api/decks/{id}/playtest/start|act` + `GET .../stats` (409 unless ready), odds feed `deck_rules.analyse` (warnings + verdict clause, 500 seeded sims), `components/deck/Playtest.tsx` in the editor. Tests: test_playtest.py (12), vitest +3. |
+| 2026-11-14 | 9 | Planned with the user, no code: Scryfall `default_cards` English only, Scryfall embedded prices only, formats Commander / 60-card casual / Limited 40, order catalog -> collection+prices -> scanner -> deck builder -> sealed (9a-9e). |
