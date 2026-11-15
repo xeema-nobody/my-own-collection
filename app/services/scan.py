@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
 
+from app.game import current, gf, stamp
 from app.api.deps import clean
 from app.db.models import CollectionIn, DeckCardIn
 from app.providers.catalog.common import norm
@@ -41,20 +42,20 @@ EDITION_SETS = {
     "neo3": "1st Edition / Unlimited", "neo4": "1st Edition / Unlimited",
 }
 
-_names: tuple[float, list[str]] | None = None
+_names: dict[str, tuple[float, list[str]]] = {}   # per game
 
 
 async def card_names(db) -> list[str]:
     """Distinct normalised card names (cached; the catalog changes at most weekly)."""
-    global _names
-    if _names is None or time.monotonic() - _names[0] > NAME_TTL_S:
-        _names = (time.monotonic(), sorted(await db.cards.distinct("name_norm", {"tcg": "pokemon", "language": {"$ne": "ja"}})))
-    return _names[1]
+    g = current()
+    hit = _names.get(g)
+    if hit is None or time.monotonic() - hit[0] > NAME_TTL_S:
+        hit = _names[g] = (time.monotonic(), sorted(await db.cards.distinct("name_norm", {"tcg": g, "language": {"$ne": "ja"}})))
+    return hit[1]
 
 
 def reset_names_cache() -> None:
-    global _names
-    _names = None
+    _names.clear()
 
 
 def windows(lines: list[OcrLine]) -> list[tuple[str, float]]:
@@ -214,7 +215,7 @@ async def trusted(db, fields: CardFields | None) -> CardFields | None:
         return fields
     digits = _digits(fields.number)
     ends = {"number": {"$regex": f"{re.escape(digits)}$"}} if digits else {"number": {"$in": _number_forms(fields.number)}}
-    hit = await db.cards.find_one({"tcg": "pokemon", "set.printed_total": fields.printed_total,
+    hit = await db.cards.find_one({"tcg": current(), "set.printed_total": fields.printed_total,
                                    "$or": [{"number": {"$in": _number_forms(fields.number)}}, ends]}, {"_id": 1})
     if hit:
         return fields
@@ -226,7 +227,7 @@ def label_for(sig: list[str]) -> str | None:
 
 
 async def set_codes(db) -> set[str]:
-    flt = {"tcg": "pokemon"}
+    flt = {"tcg": current()}
     codes = await db.sets.distinct("ptcgo_code", flt) + await db.cards.distinct("set.ptcgo_code", flt)
     return {c.lower() for c in codes if c}
 
@@ -317,7 +318,7 @@ async def identify_card(db, ocr, image: bytes) -> dict:
     rank = {n: i for i, (n, _) in enumerate(keep)}
     stamp = lambda c: str((c.get("set") or {}).get("release_date") or "")  # noqa: E731
     if keep:
-        found = [c async for c in db.cards.find({"tcg": "pokemon", "language": {"$ne": "ja"}, "name_norm": {"$in": list(rank)}}, {"raw": 0})
+        found = [c async for c in db.cards.find({"tcg": current(), "language": {"$ne": "ja"}, "name_norm": {"$in": list(rank)}}, {"raw": 0})
                  .limit(POOL)]
         found.sort(key=stamp, reverse=True)  # newest set first ...
         found.sort(key=lambda c: rank[c["name_norm"]])  # ... best name first (stable)
@@ -325,7 +326,7 @@ async def identify_card(db, ocr, image: bytes) -> dict:
     elif fields and fields.number and fields.printed_total:
         # No readable name: number + printed total alone still narrow the catalog to a handful of prints.
         found = [c async for c in db.cards.find(
-            {"tcg": "pokemon", "language": {"$ne": "ja"}, "set.printed_total": fields.printed_total,
+            {"tcg": current(), "language": {"$ne": "ja"}, "set.printed_total": fields.printed_total,
              "number": {"$in": _number_forms(fields.number)}},
             {"raw": 0}).limit(NUMBER_ONLY_MAX)]
         found.sort(key=stamp, reverse=True)
@@ -377,7 +378,7 @@ async def lookup(db, number: str, set_q: str | None = None) -> dict:
     num, total = parse_number(number)
     if not num:
         return {"text": "", "confidence": "none", "names": [], "total": 0, "cards": [], "read": None, "exact": False}
-    flt: dict = {"tcg": "pokemon", "number": {"$in": _number_forms(num) + [num.upper()]}}
+    flt: dict = {"tcg": current(), "number": {"$in": _number_forms(num) + [num.upper()]}}
     if total:
         flt["set.printed_total"] = total
     q = (set_q or "").strip()
@@ -387,7 +388,7 @@ async def lookup(db, number: str, set_q: str | None = None) -> dict:
         rx = {"$regex": re.escape(q), "$options": "i"}
         # The printed code is read from the sets collection: the card's embedded set may predate the code.
         coded = [s["external_id"] async for s in db.sets.find(
-            {"tcg": "pokemon", "ptcgo_code": {"$regex": f"^{re.escape(q)}$", "$options": "i"}}, {"external_id": 1})]
+            {"tcg": current(), "ptcgo_code": {"$regex": f"^{re.escape(q)}$", "$options": "i"}}, {"external_id": 1})]
         flt["$or"] = [{"set.ptcgo_code": {"$regex": f"^{re.escape(q)}$", "$options": "i"}},
                       {"set.id": {"$in": coded + [q.lower()]}}, {"set.name": rx}]
     found = [c async for c in db.cards.find(flt, {"raw": 0}).limit(POOL)]
@@ -412,7 +413,7 @@ async def lookup(db, number: str, set_q: str | None = None) -> dict:
 
 
 async def search(db, q: str, page: int = 1, page_size: int = 24) -> dict:
-    flt = exclude_sealed(build_query(q, tcg="pokemon"))
+    flt = exclude_sealed(build_query(q, tcg=current()))
     total = await db.cards.count_documents(flt)
     found = await find_page(db, flt, "release", (page - 1) * page_size, page_size)
     return {"total": total, "page": page, "cards": await views(db, found)}
@@ -437,15 +438,15 @@ def _session_out(s: dict | None) -> dict | None:
 async def start_session(db, mode: str = "raw") -> dict:
     """Laptop opens a session in raw or slab mode (the phone follows); any older open one is closed (one at a time)."""
     now = datetime.now(timezone.utc)
-    await db.scan_sessions.update_many({"status": "open"}, {"$set": {"status": "closed", "closed_at": now}})
-    res = await db.scan_sessions.insert_one({"status": "open", "mode": mode, "created_at": now, "last_activity": now})
+    await db.scan_sessions.update_many(gf(status="open"), {"$set": {"status": "closed", "closed_at": now}})
+    res = await db.scan_sessions.insert_one(stamp({"status": "open", "mode": mode, "created_at": now, "last_activity": now}))
     return _session_out({"_id": res.inserted_id, "created_at": now, "mode": mode})
 
 
 async def current_session(db) -> dict | None:
     """The open, not idle-expired session (what the phone polls), or None."""
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=SESSION_IDLE_MIN)
-    s = await db.scan_sessions.find_one({"status": "open", "last_activity": {"$gte": cutoff}}, sort=[("_id", -1)])
+    s = await db.scan_sessions.find_one(gf(status="open", last_activity={"$gte": cutoff}), sort=[("_id", -1)])
     return _session_out(s)
 
 
@@ -473,7 +474,7 @@ async def add_scanned(db, body: CollectionIn, session_id: str | None = None) -> 
         g = body.grading
         label += f" ({(g.grader_name or 'Other') if g.company == 'OTHER' else g.company} {g.grade:g})"
     now = datetime.now(timezone.utc)
-    ev = {"at": now, "kind": "add", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
+    ev = {"game": current(), "at": now, "kind": "add", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
           "quantity_added": added, "quantity_after": stack["quantity"],
           "type_conflict": bool(stack.get("type_conflict")), "condition": body.condition,
           "grading": body.grading.model_dump() if body.grading else None, "language": body.language,
@@ -494,7 +495,7 @@ async def add_deck_scanned(db, body: DeckCardIn, session_id: str | None = None) 
     card = await db.cards.find_one({"_id": body.card_id}, {"name": 1, "set.name": 1})
     label = f"{card['name']}, {(card.get('set') or {}).get('name', '?')} (deck cards)"
     now = datetime.now(timezone.utc)
-    ev = {"at": now, "kind": "add", "inventory": "deck", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
+    ev = {"game": current(), "at": now, "kind": "add", "inventory": "deck", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
           "quantity_added": body.quantity, "quantity_after": stack["quantity"], "type_conflict": False,
           "condition": None, "grading": None, "language": body.language, "session_id": session_id, "existed": False,
           "prev_acquired": None}
@@ -545,7 +546,7 @@ async def undo(db, event_id: str) -> dict:
         valuation_cache.bump()
     await db.scan_events.update_one({"_id": oid}, {"$set": {"undone": True}})
     res = await db.scan_events.insert_one({
-        "at": datetime.now(timezone.utc), "kind": "undo", "card_id": ev["card_id"], "label": ev["label"],
+        "game": ev.get("game") or current(), "at": datetime.now(timezone.utc), "kind": "undo", "card_id": ev["card_id"], "label": ev["label"],
         "stack_id": ev["stack_id"], "quantity_added": ev["quantity_added"], "quantity_after": max(left, 0),
         "type_conflict": False, "session_id": ev.get("session_id"), "undoes": event_id})
     return {"label": ev["label"], "quantity": max(left, 0), "deleted": left <= 0, "event_id": str(res.inserted_id)}
@@ -562,10 +563,10 @@ def _event_out(e: dict) -> dict:
 async def events_after(db, after: str | None, session_id: str | None = None) -> dict:
     """Events newer than `after`. Without it only the cursor is returned, so a fresh page shows no history."""
     if after is None:
-        last = await db.scan_events.find_one(sort=[("_id", -1)])
+        last = await db.scan_events.find_one(gf(), sort=[("_id", -1)])
         return {"events": [], "latest": str(last["_id"]) if last else None}
     try:
-        q: dict = {"_id": {"$gt": ObjectId(after)}}
+        q: dict = gf(_id={"$gt": ObjectId(after)})
         if session_id:
             q["session_id"] = session_id
         cur = db.scan_events.find(q).sort("_id", 1).limit(50)

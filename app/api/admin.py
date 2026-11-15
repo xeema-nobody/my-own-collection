@@ -10,7 +10,8 @@ from app.services.catalog_import import import_catalog, incomplete_sets
 from app.services import catalog_audit, catalog_enrich, catalog_images, catalog_ja, jobs as jobs_svc
 from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
-from app.services.snapshots import take_snapshot
+from app.db import migrate_game_v1
+from app.services.snapshots import take_all
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -162,7 +163,7 @@ async def fetcher_status():
 
 @router.post("/snapshot")
 async def snapshot():
-    d = await take_snapshot(get_db())
+    d = await take_all(get_db())
     d.pop("_id", None)
     return d
 
@@ -184,3 +185,12 @@ async def status():
 @router.get("/price-sources")
 async def price_sources():
     return registry_json()
+
+
+@router.post("/migrate/game")
+async def migrate_game(dry_run: bool = True):
+    """Step 8f C backfill (`game: "pokemon"` on documents that predate the game selector). Dry run by default:
+    reports how many documents per collection are missing `game` and changes nothing. It also runs on every boot."""
+    db = get_db()
+    counts = await (migrate_game_v1.dry_run(db) if dry_run else migrate_game_v1.migrate(db))
+    return {"dry_run": dry_run, "counts": counts}

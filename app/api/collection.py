@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import Depends, APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from app.services import valuation_cache
-from app.api.deps import get_db, spawn
+from app.api.deps import get_game, get_db, spawn
 from app.config import settings
 from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, PresetIn,
                            RemoveIn, StackSaleIn)
@@ -18,7 +18,7 @@ from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
 from app.services.refresh import price_new_tracked
 
-router = APIRouter(prefix="/api/collection", tags=["collection"])
+router = APIRouter(prefix="/api/collection", tags=["collection"], dependencies=[Depends(get_game)])
 
 
 @router.post("", status_code=201)

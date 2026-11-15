@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
+from app.game import current
 from app.db.models import CollectionIn, SealedIn
 from app.providers.catalog.common import norm
 from app.services import collection as coll
@@ -32,7 +33,7 @@ def _slug(s: str) -> str:
 
 
 def entry_id(set_id: str, type_: str, language: str, edition: str | None) -> str:
-    return ":".join(["sealed", "pokemon", language, set_id, type_] + ([_slug(edition)] if edition and _slug(edition) else []))
+    return ":".join(["sealed", current(), language, set_id, type_] + ([_slug(edition)] if edition and _slug(edition) else []))
 
 
 def entry_name(set_name: str, type_: str, edition: str | None) -> str:
@@ -40,7 +41,7 @@ def entry_name(set_name: str, type_: str, edition: str | None) -> str:
 
 
 async def _set(db, set_id: str, language: str) -> dict:
-    flt = {"tcg": "pokemon", "external_id": set_id, "language": "ja" if language == "ja" else {"$ne": "ja"}}
+    flt = {"tcg": current(), "external_id": set_id, "language": "ja" if language == "ja" else {"$ne": "ja"}}
     s = await db.sets.find_one(flt)
     if not s:
         raise HTTPException(404, "set not found: pick one from the sets list")
@@ -55,7 +56,7 @@ async def ensure_entry(db, body: SealedIn) -> dict:
     name = entry_name(s["name"], body.type, edition)
     logo = s.get("logo_url")
     doc = {
-        "_id": cid, "kind": "sealed", "tcg": "pokemon", "external_id": cid.split(":", 2)[2],
+        "_id": cid, "kind": "sealed", "tcg": current(), "external_id": cid.split(":", 2)[2],
         "sealed_type": body.type, "edition": edition, "name": name, "name_norm": norm(name), "number": "",
         "number_sort": 0, "supertype": "Sealed", "subtypes": [], "types": [], "rarity": TYPES[body.type],
         "set": {"id": f"sealed:{body.set_id}", "ref_id": body.set_id, "name": s["name"], "series": s.get("series"),
@@ -81,7 +82,7 @@ async def add(db, body: SealedIn) -> dict:
 
 async def list_entries(db, q: str | None = None, set_id: str | None = None, limit: int = 100) -> list[dict]:
     """Known sealed catalog entries (every product ever added), newest set first."""
-    flt: dict = {"kind": "sealed"}
+    flt: dict = {"kind": "sealed", "tcg": current()}
     if set_id:
         flt["set.ref_id"] = set_id
     for tok in norm(q or "").split():

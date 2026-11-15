@@ -1,11 +1,11 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import Depends, APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
-from app.api.deps import get_db
+from app.api.deps import get_game, get_db
 from app.db.models import PublishConfirmIn, PublishResultIn
 from app.services import publish_queue as svc
 
-router = APIRouter(prefix="/api/publish", tags=["publish"])
+router = APIRouter(prefix="/api/publish", tags=["publish"], dependencies=[Depends(get_game)])
 
 
 async def _run(coro):

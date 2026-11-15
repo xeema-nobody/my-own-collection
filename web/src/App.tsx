@@ -17,6 +17,8 @@ import { api } from "./lib/api";
 import FetcherBadge from "./components/FetcherBadge";
 import Reprice from "./pages/Reprice";
 import ThemeToggle from "./components/ThemeToggle";
+import GameSelect from "./components/GameSelect";
+import { useGame } from "./lib/game";
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `rounded px-3 py-1.5 text-sm font-medium transition ${isActive ? "bg-accent/15 text-accent" : "text-muted hover:bg-surface-2 hover:text-fg"}`;
@@ -31,6 +33,8 @@ export default function App() {
   // The phone page is its own shell: no laptop nav, and none of the laptop's background polling (the phone may
   // only reach /api/scan/*).
   const loc = useLocation();
+  const { game, info } = useGame();
+  const decks = info?.decks ?? true;   // deck builder pages are Pokémon-only today
   const sealedView = loc.pathname === "/collection" && new URLSearchParams(loc.search).get("kind") === "sealed";
   if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Scan /></ErrorBoundary>;
   return (
@@ -41,25 +45,25 @@ export default function App() {
           <NavLink to="/" end className={link}>Search</NavLink>
           <NavLink to="/collection" className={({ isActive }) => link({ isActive: isActive && !sealedView })}>Collection</NavLink>
           <NavLink to="/wishlist" className={link}>Wishlist</NavLink>
-          <NavLink to="/deck-cards" className={link}>Deck cards</NavLink>
-          <NavLink to="/decks" className={link}>Decks</NavLink>
+          {decks && <NavLink to="/deck-cards" className={link}>Deck cards</NavLink>}
+          {decks && <NavLink to="/decks" className={link}>Decks</NavLink>}
           <NavLink to="/collection?kind=sealed" className={() => link({ isActive: sealedView })}>Sealed</NavLink>
           <NavLink to="/dashboard" className={link}>Dashboard</NavLink>
           <NavLink to="/reprice" className={link}>Reprice</NavLink>
           <AlertsLink />
           <NavLink to="/settings" className={link}>Settings</NavLink>
-          <div className="ml-auto flex items-center gap-4"><FetcherBadge /><ThemeToggle /></div>
+          <div className="ml-auto flex items-center gap-4"><GameSelect /><FetcherBadge /><ThemeToggle /></div>
         </nav>
       </header>
       <div className="mx-auto max-w-[1800px] px-6 py-6">
-      <ErrorBoundary><Routes>
+      <ErrorBoundary key={game}><Routes>
         <Route path="/" element={<Search />} />
         <Route path="/cards/:id" element={<CardDetail />} />
         <Route path="/collection" element={<Collection />} />
         <Route path="/wishlist" element={<Wishlist />} />
-        <Route path="/deck-cards" element={<DeckCards />} />
-        <Route path="/decks" element={<Decks />} />
-        <Route path="/decks/:id" element={<Decks />} />
+        {decks && <Route path="/deck-cards" element={<DeckCards />} />}
+        {decks && <Route path="/decks" element={<Decks />} />}
+        {decks && <Route path="/decks/:id" element={<Decks />} />}
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/alerts" element={<Alerts />} />
         <Route path="/reprice" element={<Reprice />} />
@@ -67,7 +71,7 @@ export default function App() {
         <Route path="*" element={<NotFound />} />
       </Routes></ErrorBoundary>
       </div>
-      <ScanToast />
+      <ScanToast key={game} />
     </div>
   );
 }

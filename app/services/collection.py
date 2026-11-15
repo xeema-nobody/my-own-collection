@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
+from app.game import current, gf
+from app.config import DEFAULT_GAME
 from app.db.models import CollectionIn
 from app.services import acquisition
 from app.services import slab
@@ -136,6 +138,20 @@ def by_kind(rows: list[dict], kind: str) -> list[dict]:
     return rows if len(out) == len(rows) else out   # same list when nothing is dropped (cache identity)
 
 
+def by_game(rows: list[dict], game: str | None = None) -> list[dict]:
+    """Rows of the current game (the card's `tcg`; a stack whose card is gone counts as the default game)."""
+    g = game or current()
+    out = [r for r in rows if ((r["card"] or {}).get("tcg") or DEFAULT_GAME) == g]
+    return rows if len(out) == len(rows) else out
+
+
+async def in_game(db, items: list[dict]) -> list[dict]:
+    """Raw stack docs of the current game (stacks carry no `game`; their card's `tcg` decides)."""
+    ids = list({i["card_id"] for i in items})
+    tcg = {c["_id"]: c.get("tcg") or DEFAULT_GAME async for c in db.cards.find({"_id": {"$in": ids}}, {"tcg": 1})}
+    return [i for i in items if tcg.get(i["card_id"], DEFAULT_GAME) == current()]
+
+
 async def valuate(db, filt: dict | None = None, as_of: datetime | None = None, kind: str = "cards") -> list[dict]:
     """Items joined with card + best price (see services/valuation.py). Base-currency cents for the
     whole stack; None = unpriced. `values[source]` = value when only that source is used.
@@ -143,8 +159,8 @@ async def valuate(db, filt: dict | None = None, as_of: datetime | None = None, k
     `kind` keeps sealed products out of every card total unless asked (`sealed` / `all`).
     The unfiltered, current valuation is cached (services/valuation_cache.py): treat its rows as read-only."""
     if not filt and as_of is None:
-        return by_kind(await valuation_cache.get_rows(db, _valuate_all), kind)
-    return by_kind(await valuate_items(db, await db.collection_items.find(filt or {}).to_list(None), as_of), kind)
+        return by_game(by_kind(await valuation_cache.get_rows(db, _valuate_all), kind))
+    return by_game(by_kind(await valuate_items(db, await db.collection_items.find(filt or {}).to_list(None), as_of), kind))
 
 
 async def _valuate_all(db) -> list[dict]:
@@ -184,7 +200,7 @@ async def valuate_items(db, items: list[dict], as_of: datetime | None = None) ->
 async def valuate_wishlist(db, as_of: datetime | None = None) -> list[dict]:
     """Wishlist entries valued like one owned copy (virtual item, `_id` = the wish id)."""
     items = [{"_id": w["_id"], "card_id": w["card_id"], "variant": w.get("variant"), "grading": w.get("grading"),
-              "language": "en", "condition": None, "quantity": 1} async for w in db.wishlist.find()]
+              "language": "en", "condition": None, "quantity": 1} async for w in db.wishlist.find(gf())]
     return await valuate_items(db, items, as_of)
 
 
@@ -233,7 +249,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         if starts:
             listed_days = max((datetime.fromisoformat(day) - datetime.fromisoformat(min(starts))).days, 0)
     await db.collection_exits.insert_one({
-        "card_id": it["card_id"], "stack_key": it.get("stack_key"), "variant": it.get("variant"),
+        "game": current(), "card_id": it["card_id"], "stack_key": it.get("stack_key"), "variant": it.get("variant"),
         "language": it.get("language"), "condition": it.get("condition"), "grading": it.get("grading"),
         "acquired": it.get("acquired"), "quantity": qty, "reason": reason,
         "price": price if sold else None, "currency": currency,
@@ -276,7 +292,7 @@ async def remove_many(db, ids: list[str], reason: str = "removed", note: str | N
 
 async def exits(db, limit: int = 100) -> list[dict]:
     """Recent exits with a card label, newest first."""
-    rows = [r async for r in db.collection_exits.find().sort("created_at", -1).limit(limit)]
+    rows = [r async for r in db.collection_exits.find(gf()).sort("created_at", -1).limit(limit)]
     cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": list({r["card_id"] for r in rows})}},
                                                        {"name": 1, "number": 1, "set.name": 1, "images": 1})}
     out = []

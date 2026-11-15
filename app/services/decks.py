@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
+from app.game import current, gf
 from app.db.models import ENERGY_TYPES, CandPlaytest, DeckIn, DeckPatch, DeckEntry, ProposalAccept, ProposeIn
 from app.services import deck_cards as inv
 from app.services import deck_proposals, deck_rules, playtest
@@ -84,7 +85,7 @@ def _head(d: dict, entries: list[dict], rep: dict) -> dict:
 async def list_decks(db) -> list[dict]:
     rows = await _rows_by_stack(db)
     out = []
-    async for d in db.decks.find().sort("updated_at", -1):
+    async for d in db.decks.find(gf()).sort("updated_at", -1):
         ents = _deck_entries(d, rows)
         out.append(_head(d, ents, _analyse(d, ents)))
     return out
@@ -92,7 +93,7 @@ async def list_decks(db) -> list[dict]:
 
 async def create(db, i: DeckIn) -> dict:
     now = datetime.now(timezone.utc)
-    doc = {**i.model_dump(), "cards": [], "energy": {}, "allow_missing": False, "created_at": now, "updated_at": now}
+    doc = {"game": current(), **i.model_dump(), "cards": [], "energy": {}, "allow_missing": False, "created_at": now, "updated_at": now}
     doc["_id"] = (await db.decks.insert_one(doc)).inserted_id
     return await get(db, str(doc["_id"]))
 
@@ -315,6 +316,6 @@ async def accept(db, a: ProposalAccept) -> dict:
     energy = _clean_energy(a.energy)
     await _check_fit(db, merged)
     now = datetime.now(timezone.utc)
-    doc = {"name": a.name, "level": a.level, "power": a.power, "theme": a.theme, "notes": None, "allow_missing": False,
+    doc = {"game": current(), "name": a.name, "level": a.level, "power": a.power, "theme": a.theme, "notes": None, "allow_missing": False,
            "energy": energy, "cards": [{"stack_id": k, "quantity": v} for k, v in merged.items()], "created_at": now, "updated_at": now}
     return await get(db, str((await db.decks.insert_one(doc)).inserted_id))

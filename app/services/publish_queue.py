@@ -8,6 +8,7 @@ from pathlib import Path
 
 from bson import ObjectId
 
+from app.game import current, gf
 from app.config import settings
 from app.db.models import PublishConfirmIn, PublishResultIn, StackSaleIn
 from app.services import photos as photos_svc, sale, valuation_cache
@@ -80,7 +81,7 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
             continue
         link = vinted_link(stack)
         sealed = ((await db.cards.find_one({"_id": stack["card_id"]}, {"kind": 1})) or {}).get("kind") == "sealed"
-        doc = {"item_id": it.item_id, "card_id": stack["card_id"], "state": "confirmed", "mode": "update" if link else "create",
+        doc = {"game": current(), "item_id": it.item_id, "card_id": stack["card_id"], "state": "confirmed", "mode": "update" if link else "create",
                "url": link, "payload": {**it.model_dump(), "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": "Pokémon"},
                "photos": min(n_photos, VINTED_MAX_PHOTOS), "error": None,
                "created_at": datetime.now(timezone.utc), "updated_at": datetime.now(timezone.utc)}
@@ -109,7 +110,7 @@ async def confirm_listing(db, listing_id: str) -> dict:
     now = datetime.now(timezone.utc)
     payload = {"item_id": item, "title": l["title"], "description": l["description"], "price": l["price"], "currency": l.get("currency", "EUR"),
                "condition": l.get("condition", "Good"), "parcel": l.get("parcel", "medium"), "category": l.get("category") or "Card decks", "brand": "Pokémon"}
-    doc = {"item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
+    doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
            "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
     r = await db.publish_queue.insert_one(doc)
     await db.deck_listings.update_one({"_id": lid}, {"$set": {"state": "queued", "updated_at": now}})
@@ -117,7 +118,7 @@ async def confirm_listing(db, listing_id: str) -> dict:
 
 
 async def list_queue(db, states: list[str] | None = None, limit: int = 200, item_id: str | None = None) -> list[dict]:
-    q: dict = {"state": {"$in": states}} if states else {}
+    q: dict = gf(**({"state": {"$in": states}} if states else {}))
     if item_id:
         q["item_id"] = item_id
     return [_view(d) async for d in db.publish_queue.find(q).sort("created_at", 1).limit(limit)]
@@ -145,7 +146,7 @@ async def claim_next(db) -> dict | None:
     if await db.publish_queue.find_one({"state": "publishing"}, {"_id": 1}):
         raise QueueError(409, "an item is still publishing: report it (or release it) first")
     d = await db.publish_queue.find_one_and_update(
-        {"state": "confirmed"}, {"$set": {"state": "publishing", "updated_at": datetime.now(timezone.utc)}},
+        gf(state="confirmed"), {"$set": {"state": "publishing", "updated_at": datetime.now(timezone.utc)}},
         sort=[("created_at", 1)], return_document=True)
     if not d:
         return None

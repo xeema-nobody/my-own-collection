@@ -72,6 +72,31 @@ class Settings(BaseSettings):
     photo_max_side: int = 1600
     photo_quality: int = 80
     photo_thumb_side: int = 320
+    # Game selector (docs/architecture.md "Games"): MTG pages and data stay off until its catalog exists (Step 9)
+    mtg_enabled: bool = False
 
 
 settings = Settings()
+
+
+# --- Games: one database, every game-scoped doc carries `game`; cards keep `tcg` (same value as the game id).
+DEFAULT_GAME = "pokemon"
+# decks = the deck builder / deck cards pages exist for this game (Pokémon-only today)
+GAMES: dict[str, dict] = {
+    "pokemon": {"label": "Pokémon", "decks": True},
+    "mtg": {"label": "Magic: The Gathering", "decks": False},
+}
+_extra_games: dict[str, dict] = {}   # test hook: register_game() adds a fake second game
+
+
+def enabled_games() -> dict[str, dict]:
+    out = {k: v for k, v in GAMES.items() if k == DEFAULT_GAME or (k == "mtg" and settings.mtg_enabled)}
+    return {**out, **_extra_games}
+
+
+def register_game(game_id: str, label: str = "Fake", decks: bool = False) -> None:
+    _extra_games[game_id] = {"label": label, "decks": decks}
+
+
+def unregister_game(game_id: str) -> None:
+    _extra_games.pop(game_id, None)

@@ -1,8 +1,10 @@
 import asyncio
 import logging
 
-from fastapi import HTTPException
+from fastapi import Depends, Header, HTTPException, Query
 
+from app import game as game_ctx
+from app.config import DEFAULT_GAME, enabled_games
 from app.db.mongo import get_db  # noqa: F401  (re-export: routers import db accessor from here)
 from app.services import jobs as jobs_svc
 
@@ -29,3 +31,20 @@ def clean(d: dict | None) -> dict | None:
     d = {k: v for k, v in d.items() if k not in ("search_text", "name_norm", "number_sort")}
     d["id"] = d.pop("_id")
     return d
+
+
+async def get_game(x_moc_game: str | None = Header(None), game: str | None = Query(None)) -> str:
+    """Router dependency: validates `X-Moc-Game` (or `?game=` for plain download links; default pokemon) and makes it the request's game (see app/game.py).
+    Must stay `async def`: a sync dependency runs in a thread and its context change would not reach the handler."""
+    g = (x_moc_game or game or DEFAULT_GAME).strip().lower()
+    if g not in enabled_games():
+        raise HTTPException(400, f"unknown or disabled game {g!r}")
+    game_ctx.set_current(g)
+    return g
+
+
+async def decks_game(game: str = Depends(get_game)) -> str:
+    """Deck builder routers: Pokémon-only for now."""
+    if not enabled_games()[game].get("decks"):
+        raise HTTPException(404, "not available for this game")
+    return game
