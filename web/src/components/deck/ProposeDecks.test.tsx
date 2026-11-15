@@ -44,6 +44,18 @@ describe("ProposeDecks", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ card_id: "pokemon:sv1-9" });
   });
 
+  it("lists the Trainers left out with the reason", async () => {
+    const withLeft = { ...cand(1), left_out: [{ name: "Rusted Shield", reason: "needs Zamazenta V" }, { name: "Gravity Mountain", reason: "hurts your Stage 2 lines (-30 HP)" }] };
+    mockApi({ "POST /api/decks/proposals": { candidates: [withLeft, cand(2)], clashes: [], notes: [] }, "/api/decks": [] });
+    renderPage(<ProposeDecks onAccepted={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    const panel = await screen.findByLabelText("Not used and why 1");
+    expect(within(panel).getByText("Not used and why (2)")).toBeInTheDocument();
+    expect(within(panel).getByText("Rusted Shield")).toBeInTheDocument();
+    expect(within(panel).getByText("needs Zamazenta V")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Not used and why 2")).toBeNull();
+  });
+
   it("shows an empty state", async () => {
     mockApi({ "POST /api/decks/proposals": { candidates: [], clashes: [], notes: ["No playable line"] } });
     renderPage(<ProposeDecks onAccepted={() => {}} />);

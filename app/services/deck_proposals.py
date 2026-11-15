@@ -376,14 +376,14 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     mons = b.entries()
     p = b.count(is_pokemon)
     budget = min(max(DECK_SIZE - p - e_try, BOUNDS["T"][0]), BOUNDS["T"][1])
-    ctx = {"types": c.types, "names": [e["name"] for e in mons if is_pokemon(e)], "core_bonus": arch["core"],
-           "subtypes": {s for e in mons for s in e.get("subtypes") or []}, "has_evo": any(stage(e) for e in mons)}
+    ctx = {"view": tr.DeckView([e for e in mons if is_pokemon(e)], c.types), "core_bonus": arch["core"],
+           "has_evo": any(stage(e) for e in mons), "avoid": {a[2:] for a in avoid if a.startswith("t:")}}
     picked = tr.pick(b, pool, ctx, budget, c.power)
     energy = _split_energy(b.entries(), DECK_SIZE - b.count(), c.types)
     deck = {**meta, "energy": energy}
     ents = b.entries()
     return {"deck": deck, "entries": ents, "report": evaluate(deck, ents), "roles": picked["roles"], "dead": picked["dead"],
-            "extra": extra, "e_try": e_try}
+            "left_out": picked["left_out"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try}
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -407,6 +407,8 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
              f"{r['recover']} recovery" if r["recover"] else None, f"{r['tool']} tool" if r["tool"] else None,
              f"{r['stadium']} stadium" if r["stadium"] else None]
     out.append(f"{ts} Trainers: " + ", ".join(p for p in parts if p) + (f", {r['other']} other" if r["other"] else ""))
+    if ts < BOUNDS["T"][0]:
+        out.append(f"Only {ts} Trainers had a use in this deck: the other slots are Basic energy, not filler")
     en = cand["deck"]["energy"]
     out.append(f"{sum(en.values())} Basic energy: " + ", ".join(f"{n} {t}" for t, n in en.items()))
     return out
@@ -500,6 +502,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         if best_c is None:
             continue
         avoid |= {e["name"].lower() for e in best_c["entries"] if is_pokemon(e)}
+        avoid |= {f"t:{e['name']}" for e in best_c["entries"] if e["supertype"] == "Trainer"}
         best_c["archetype"] = plan["arch"]
         best_c["why"] = _why(plan, best_c, c)
         cands.append(best_c)

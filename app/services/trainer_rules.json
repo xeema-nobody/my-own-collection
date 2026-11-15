@@ -1,0 +1,113 @@
+{
+  "_doc": "Hand-checked overrides of the Trainer text parser (app/services/deck_trainers.py), keyed by exact card name. Fields: requires, targets, effects, penalties, anti [{if, why}], dead, sizing {count, tiers}. Any field given replaces what the parser found. Validated on load; unknown names fail the tests.",
+  "Gravity Mountain": {
+    "anti": [
+      {
+        "if": "stage2",
+        "why": "hurts your Stage 2 lines (-30 HP)"
+      }
+    ],
+    "effects": {
+      "stadium": 1.0
+    }
+  },
+  "Nighttime Mine": {
+    "anti": [
+      {
+        "if": "sub:Tera",
+        "why": "hurts your Tera Pokémon (attacks cost more)"
+      }
+    ],
+    "effects": {
+      "stadium": 1.0
+    }
+  },
+  "Team Rocket's Watchtower": {
+    "anti": [
+      {
+        "if": "colorless_ability",
+        "why": "shuts off your Colorless Pokémon Abilities"
+      }
+    ],
+    "effects": {
+      "stadium": 1.0
+    }
+  },
+  "Moon & Sun Badge": {
+    "targets": [
+      "sub:V+namecontains:Espeon|Umbreon"
+    ],
+    "effects": {
+      "tool": 2.0
+    }
+  },
+  "Buddy-Buddy Poffin": {
+    "sizing": {
+      "count": [
+        "basic_hp<=70"
+      ],
+      "tiers": [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          6,
+          3
+        ]
+      ]
+    }
+  },
+  "Rare Candy": {
+    "requires": [
+      "stage2"
+    ],
+    "effects": {
+      "setup": 5.0
+    },
+    "sizing": {
+      "count": [
+        "stage2"
+      ],
+      "tiers": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          4
+        ]
+      ]
+    }
+  },
+  "Iono": {
+    "effects": {
+      "draw": 5.0
+    },
+    "penalties": [
+      "shuffle_hand"
+    ]
+  },
+  "Professor's Research": {
+    "effects": {
+      "draw": 7.0
+    }
+  },
+  "Team Rocket's Transceiver": {
+    "requires": [
+      "owner:Team Rocket"
+    ],
+    "effects": {
+      "search_trainer": 4.0
+    }
+  }
+}
