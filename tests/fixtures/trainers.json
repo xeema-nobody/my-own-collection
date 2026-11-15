@@ -316,5 +316,68 @@
    "Supporter"
   ],
   "effect_text": "Flip a coin. If heads, switch in 1 of your opponent's Benched Pokémon to the Active Spot. If tails, switch your Active Pokémon with 1 of your Benched Pokémon."
+ },
+ "Area Zero Underdepths": {
+  "subtypes": [
+   "Stadium"
+  ],
+  "trainer_type": "Stadium",
+  "effect_text": "Each player who has any Tera Pokémon in play can have up to 8 Pokémon on their Bench.\n\nIf a player no longer has any Tera Pokémon in play, that player discards Pokémon from their Bench until they have 5. When this card leaves play, both players discard Pokémon from their Bench until they have 5, and the player who played this card discards first."
+ },
+ "Dizzying Valley": {
+  "subtypes": [
+   "Stadium"
+  ],
+  "trainer_type": "Stadium",
+  "effect_text": "Confused Pokémon (both yours and your opponent's) don't recover from that Special Condition when they evolve or devolve."
+ },
+ "Dawn": {
+  "subtypes": [
+   "Supporter"
+  ],
+  "trainer_type": "Supporter",
+  "effect_text": "Search your deck for a Basic Pokémon, a Stage 1 Pokémon, and a Stage 2 Pokémon, reveal them, and put them into your hand. Then, shuffle your deck."
+ },
+ "Haban Berry": {
+  "subtypes": [
+   "Pokémon Tool"
+  ],
+  "trainer_type": "Tool",
+  "effect_text": "If the Pokémon this card is attached to is damaged by an attack from your opponent's {N} Pokémon, it takes 60 less damage (after applying Weakness and Resistance), and discard this card."
+ },
+ "Sacred Charm": {
+  "subtypes": [
+   "Pokémon Tool"
+  ],
+  "trainer_type": "Tool",
+  "effect_text": "The Pokémon this card is attached to takes 30 less damage from attacks from your opponent's Pokémon that have an Ability (after applying Weakness and Resistance)."
+ },
+ "Kieran": {
+  "subtypes": [
+   "Supporter"
+  ],
+  "trainer_type": "Supporter",
+  "effect_text": "Choose 1:\n\n• Switch your Active Pokémon with 1 of your Benched Pokémon.\n\n• During this turn, attacks used by your Pokémon do 30 more damage to your opponent's Active Pokémon ex and Active Pokémon V (before applying Weakness and Resistance)."
+ },
+ "Paldean Student": {
+  "subtypes": [
+   "Supporter"
+  ],
+  "trainer_type": "Supporter",
+  "effect_text": "Search your deck for a Pokémon that doesn't have a Rule Box, reveal it, and put it into your hand. For each Paldean Student card (not including this card) in your discard pile, you may search for an additional Pokémon in this way. Then, shuffle your deck. (Pokémon ex, Pokémon V, etc. have Rule Boxes.)"
+ },
+ "Hop's Bag": {
+  "subtypes": [
+   "Item"
+  ],
+  "trainer_type": "Item",
+  "effect_text": "Search your deck for up to 2 Basic Hop's Pokémon and put them onto your Bench. Then, shuffle your deck."
+ },
+ "Jumbo Ice Cream": {
+  "subtypes": [
+   "Item"
+  ],
+  "trainer_type": "Item",
+  "effect_text": "Heal 80 damage from your Active Pokémon that has 3 or more Energy attached."
  }
 }
