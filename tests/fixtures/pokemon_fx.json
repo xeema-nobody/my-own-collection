@@ -1,0 +1,760 @@
+{
+ "Skwovet": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Colorless"
+  ],
+  "hp": "60",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Collect",
+    "cost": [
+     "Colorless"
+    ],
+    "damage": null,
+    "effect": "Draw a card."
+   },
+   {
+    "name": "Gnaw",
+    "cost": [
+     "Colorless",
+     "Colorless"
+    ],
+    "damage": "20",
+    "effect": null
+   }
+  ],
+  "abilities": [],
+  "evolves_from": null
+ },
+ "Wo-Chien": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Grass"
+  ],
+  "hp": "130",
+  "retreat": null,
+  "weaknesses": null,
+  "attacks": null,
+  "abilities": null,
+  "evolves_from": null
+ },
+ "Toucannon": {
+  "subtypes": [
+   "Stage 2"
+  ],
+  "types": [
+   "Colorless"
+  ],
+  "hp": "150",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Feather Rondo",
+    "cost": [
+     "Colorless"
+    ],
+    "damage": "60+",
+    "effect": "This attack does 20 more damage for each Benched Pokémon (both yours and your opponent's)."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Aerial Draw",
+    "type": "Ability",
+    "effect": "Once during your turn, you may use this Ability. Draw a card."
+   }
+  ],
+  "evolves_from": "Trumbeak"
+ },
+ "Miraidon": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Lightning"
+  ],
+  "hp": "120",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Thunder",
+    "cost": [
+     "Lightning",
+     "Lightning"
+    ],
+    "damage": "90",
+    "effect": "This Pokémon also does 30 damage to itself."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Photon Cord",
+    "type": "Ability",
+    "effect": "If this Pokémon is in the Active Spot and is Knocked Out by damage from an attack from your opponent's Pokémon, move up to 2 Basic {L} Energy cards from this Pokémon to 1 of your Benched Pokémon."
+   }
+  ],
+  "evolves_from": null
+ },
+ "Reshiram": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "130",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Combustion",
+    "cost": [
+     "Fire"
+    ],
+    "damage": "30",
+    "effect": null
+   },
+   {
+    "name": "Burning Flare",
+    "cost": [
+     "Fire",
+     "Fire",
+     "Fire",
+     "Fire"
+    ],
+    "damage": "240",
+    "effect": "This Pokémon also does 60 damage to itself."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": null
+ },
+ "Drapion": {
+  "subtypes": [
+   "Stage 1"
+  ],
+  "types": [
+   "Darkness"
+  ],
+  "hp": "140",
+  "retreat": 3,
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Wrack Down",
+    "cost": [
+     "Darkness",
+     "Darkness"
+    ],
+    "damage": "60",
+    "effect": null
+   },
+   {
+    "name": "Hazardous Tail",
+    "cost": [
+     "Darkness",
+     "Darkness",
+     "Darkness"
+    ],
+    "damage": "100",
+    "effect": "This Pokémon also does 70 damage to itself. Your opponent's Active Pokémon is now Paralyzed and Poisoned."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": "Skorupi"
+ },
+ "Darmanitan": {
+  "subtypes": [
+   "Stage 1"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "140",
+  "retreat": 2,
+  "weaknesses": [],
+  "attacks": [
+   {
+    "name": "Searing Flame",
+    "cost": [
+     "Fire",
+     "Colorless"
+    ],
+    "damage": "50",
+    "effect": "Your opponent's Active Pokémon is now Burned."
+   },
+   {
+    "name": "Smashing Headbutt",
+    "cost": [
+     "Fire",
+     "Colorless",
+     "Colorless",
+     "Colorless"
+    ],
+    "damage": "180",
+    "effect": "Discard 2 Energy from this Pokémon."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": "Darumaka"
+ },
+ "Frosmoth": {
+  "subtypes": [
+   "Stage 1"
+  ],
+  "types": [
+   "Water"
+  ],
+  "hp": "110",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Metal",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Chilling Wings",
+    "cost": [
+     "Water"
+    ],
+    "damage": null,
+    "effect": "This attack does 20 damage to each of your opponent's Pokémon. (Don't apply Weakness and Resistance for Benched Pokémon.) Your opponent's Active Pokémon is now Asleep."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": "Snom"
+ },
+ "Larry's Staraptor": {
+  "subtypes": [
+   "Stage 2"
+  ],
+  "types": [
+   "Colorless"
+  ],
+  "hp": "150",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Facade",
+    "cost": [
+     "Colorless"
+    ],
+    "damage": "60+",
+    "effect": "If this Pokémon is Burned or Poisoned, this attack does 100 more damage."
+   },
+   {
+    "name": "Feathery Strike",
+    "cost": [
+     "Colorless",
+     "Colorless",
+     "Colorless"
+    ],
+    "damage": "150",
+    "effect": "Discard 2 Energy from this Pokémon, and this attack also does 50 damage to 1 of your opponent's Benched Pokémon. (Don't apply Weakness and Resistance for Benched Pokémon.)"
+   }
+  ],
+  "abilities": [],
+  "evolves_from": "Larry's Staravia"
+ },
+ "Jynx": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Psychic"
+  ],
+  "hp": "100",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Darkness",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Intense Kiss",
+    "cost": [
+     "Psychic"
+    ],
+    "damage": null,
+    "effect": "At the end of your opponent's next turn, discard the Defending Pokémon and all attached cards."
+   },
+   {
+    "name": "Psy Bolt",
+    "cost": [
+     "Psychic",
+     "Colorless"
+    ],
+    "damage": "50",
+    "effect": "Flip a coin. If heads, your opponent's Active Pokémon is now Paralyzed."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": null
+ },
+ "Magmar": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "80",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Searing Flame",
+    "cost": [
+     "Fire",
+     "Colorless"
+    ],
+    "damage": "30",
+    "effect": "Flip a coin. If heads, your opponent's Active Pokémon is now Burned."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": null
+ },
+ "Alakazam": {
+  "subtypes": [
+   "Stage 2"
+  ],
+  "types": [
+   "Psychic"
+  ],
+  "hp": "140",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Darkness",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Powerful Hand",
+    "cost": [
+     "Psychic"
+    ],
+    "damage": null,
+    "effect": "Place 2 damage counters on your opponent's Active Pokémon for each card in your hand."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Psychic Draw",
+    "type": "Ability",
+    "effect": "Once during your turn, when you play this Pokémon from your hand to evolve 1 of your Pokémon, you may use this Ability. Draw 3 cards."
+   }
+  ],
+  "evolves_from": "Kadabra"
+ },
+ "Crobat": {
+  "subtypes": [
+   "Stage 2"
+  ],
+  "types": [
+   "Darkness"
+  ],
+  "hp": "130",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Poison Sound Wave",
+    "cost": [
+     "Darkness"
+    ],
+    "damage": "80",
+    "effect": "Your opponent's Active Pokémon is now Confused and Poisoned."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Nighttime Maneuvers",
+    "type": "Ability",
+    "effect": "Once during your turn, if this Pokémon is in the Active Spot, you may use this Ability. Search your deck for a card. Shuffle your deck, then put that card on top of it."
+   }
+  ],
+  "evolves_from": "Golbat"
+ },
+ "Dustox": {
+  "subtypes": [
+   "Stage 2"
+  ],
+  "types": [
+   "Grass"
+  ],
+  "hp": "140",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Twilight Poison",
+    "cost": [
+     "Grass",
+     "Grass"
+    ],
+    "damage": "100",
+    "effect": "Your opponent's Active Pokémon is now Asleep and Poisoned."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Boisterous Wind",
+    "type": "Ability",
+    "effect": "Once during your turn, you may use this Ability. Flip a coin. If heads, put an Energy attached to your opponent's Active Pokémon into their hand."
+   }
+  ],
+  "evolves_from": "Cascoon"
+ },
+ "Pyroar": {
+  "subtypes": [
+   "Stage 1"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "130",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Searing Flame",
+    "cost": [
+     "Fire",
+     "Colorless",
+     "Colorless"
+    ],
+    "damage": "70",
+    "effect": "Your opponent's Active Pokémon is now Burned."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Intimidating Fang",
+    "type": "Ability",
+    "effect": "As long as this Pokémon is in the Active Spot, attacks used by your opponent's Active Pokémon do 30 less damage (before applying Weakness and Resistance)."
+   }
+  ],
+  "evolves_from": "Litleo"
+ },
+ "Lunatone": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Fighting"
+  ],
+  "hp": "110",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Grass",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Power Gem",
+    "cost": [
+     "Fighting",
+     "Fighting"
+    ],
+    "damage": "50",
+    "effect": null
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Lunar Cycle",
+    "type": "Ability",
+    "effect": "Once during your turn, if you have Solrock in play, you may discard a Basic {F} Energy card from your hand in order to use this Ability. Draw 3 cards. You can't use more than 1 Lunar Cycle Ability each turn."
+   }
+  ],
+  "evolves_from": null
+ },
+ "Iono's Kilowattrel": {
+  "subtypes": [
+   "Stage 1"
+  ],
+  "types": [
+   "Lightning"
+  ],
+  "hp": "120",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Mach Bolt",
+    "cost": [
+     "Lightning",
+     "Colorless",
+     "Colorless"
+    ],
+    "damage": "70",
+    "effect": null
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Flashing Draw",
+    "type": "Ability",
+    "effect": "You must discard a Basic {L} Energy from this Pokémon in order to use this Ability. Once during your turn, you may draw cards until you have 6 cards in your hand."
+   }
+  ],
+  "evolves_from": "Iono's Wattrel"
+ },
+ "Hoothoot": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Colorless"
+  ],
+  "hp": "80",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Tackle",
+    "cost": [
+     "Colorless",
+     "Colorless"
+    ],
+    "damage": "20",
+    "effect": null
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Insomnia",
+    "type": "Ability",
+    "effect": "This Pokémon can't be Asleep."
+   }
+  ],
+  "evolves_from": null
+ },
+ "Magmortar": {
+  "subtypes": [
+   "Stage 1"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "130",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Searing Flame",
+    "cost": [
+     "Fire",
+     "Fire",
+     "Colorless"
+    ],
+    "damage": "90",
+    "effect": "Flip a coin. If heads, your opponent's Active Pokémon is now Burned."
+   }
+  ],
+  "abilities": [
+   {
+    "name": "Magma Surge",
+    "type": "Ability",
+    "effect": "During Pokémon Checkup, put 3 more damage counters on your opponent's Burned Pokémon."
+   }
+  ],
+  "evolves_from": "Magmar"
+ },
+ "Salazzle ex": {
+  "subtypes": [
+   "Stage 1",
+   "ex"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "260",
+  "retreat": 1,
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Nasty Plot",
+    "cost": [
+     "Fire"
+    ],
+    "damage": null,
+    "effect": "Search your deck for up to 2 cards and put them into your hand. Then, shuffle your deck."
+   },
+   {
+    "name": "Dire Nails",
+    "cost": [
+     "Fire",
+     "Fire"
+    ],
+    "damage": "100",
+    "effect": "Your opponent's Active Pokémon is now Burned and Poisoned. Switch this Pokémon with 1 of your Benched Pokémon."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": "Salandit"
+ },
+ "Vileplume": {
+  "subtypes": [
+   "Stage 2"
+  ],
+  "types": [
+   "Grass"
+  ],
+  "hp": "150",
+  "retreat": 2,
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Pollen Bomb",
+    "cost": [
+     "Grass"
+    ],
+    "damage": "30",
+    "effect": "Your opponent's Active Pokémon is now Asleep and Poisoned."
+   },
+   {
+    "name": "Lively Flower",
+    "cost": [
+     "Grass"
+    ],
+    "damage": "60+",
+    "effect": "If this Pokémon was healed during this turn, this attack does 120 more damage."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": "Gloom"
+ },
+ "Heatran": {
+  "subtypes": [
+   "Basic"
+  ],
+  "types": [
+   "Fire"
+  ],
+  "hp": "140",
+  "retreat": 4,
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "Singe",
+    "cost": [
+     "Fire"
+    ],
+    "damage": null,
+    "effect": "Your opponent's Active Pokémon is now Burned."
+   },
+   {
+    "name": "Lava Wall",
+    "cost": [
+     "Fire",
+     "Fire",
+     "Colorless"
+    ],
+    "damage": "120",
+    "effect": "During your opponent's next turn, prevent all damage done to this Pokémon by attacks from Burned Pokémon."
+   }
+  ],
+  "abilities": [],
+  "evolves_from": null
+ }
+}

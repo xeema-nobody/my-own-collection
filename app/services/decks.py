@@ -38,7 +38,7 @@ def _entry(row: dict, qty: int) -> dict:
     return {"stack_id": str(it["_id"]), "card_id": it["card_id"], "variant": it.get("variant"), "quantity": qty,
             "name": c.get("name") or it["card_id"], "supertype": c.get("supertype"), "subtypes": c.get("subtypes") or [],
             "types": c.get("types") or [], "evolves_from": c.get("evolves_from"), "attacks": c.get("attacks") or [],
-            "abilities": c.get("abilities") or [], "has_data": "attacks" in c, "hp": c.get("hp"), "retreat": c.get("retreat"),
+            "abilities": c.get("abilities") or [], "has_data": "attacks" in c, "hp": c.get("hp"), "retreat": c.get("retreat"), "weaknesses": c.get("weaknesses") or [],
             "regulation_mark": c.get("regulation_mark"), "trainer_type": c.get("trainer_type"), "effect_text": c.get("effect_text"),
             "value": None if unit is None else round(unit * qty), "unit": None if unit is None else round(unit),
             "image": (c.get("images") or {}).get("small"), "set": (c.get("set") or {}).get("name"), "number": c.get("number")}

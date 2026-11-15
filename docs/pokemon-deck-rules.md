@@ -118,7 +118,7 @@ User feedback: generation "sticks to one deck": almost always one colour, few ev
 - **Variation:** `seed` (default 0 = no noise, deterministic). A seed > 0 adds a per-plan noise (up to 2 score points, derived from `seed` + plan key, so the same seed gives the same decks); the page's Regenerate button sends a new seed.
 - **All cards view:** per candidate "See all cards" shows Pokémon, Trainer, Energy sections, one tile per distinct card with ×N; Basic energy tiles use the newest English Basic <Type> Energy image of the catalog (text tile when none).
 
-## 12. Proposals v4 (2026-11-15; D1 BUILT 2026-11-15 on `feat/proposer-v4a`, D2 BUILT 2026-11-15 on `feat/proposer-v4b` (12.11, 12.12), D3-D4 still outlines)
+## 12. Proposals v4 (2026-11-15; D1 BUILT 2026-11-15 on `feat/proposer-v4a`, D2 BUILT 2026-11-15 on `feat/proposer-v4b` (12.11, 12.12), D3 BUILT 2026-11-15 on `feat/proposer-v4c` (12.13, 12.14), D4 still an outline)
 Trigger: real proposals (intermediate / mid and advanced / strong on the real pool) had `Rusted Shield` x2 in all six decks with no Zamazenta V, `Mega Signal` x4 without a Mega ex, the same 26 Trainers in every candidate, 12 mostly weak Supporters (Katy, Roxanne, Ilima, Kamado...), no Boss's Orders and a self-harming Stadium (Gravity Mountain with Stage 2 lines). User answers: better parser + a curated override file (no AI), best cards available (never dead filler), play style derived from the archetype, all four areas in slices D1 to D4. This section is D1 in detail (built, see 12.10); D2 to D4 are outlined and get their own detail with the user before they are built.
 
 ### 12.1 Slices
@@ -232,4 +232,14 @@ All numbers below are the starting values; they live in one constants block and 
 - **Per archetype weights:** Evolution engine: Abilities x1.5, synergy on, retreat x1. Basic beatdown: attack effects x1.5, retreat x1.5, single-Prize bonus on, Abilities x0.5. Balanced / two-type: all x1.
 - **Tests:** golden per rule (effect text, Ability role, retreat, weakness, Prize, synergy, junk Basic), determinism (same seed = same output), Hypothesis: no hard rule breaks and junk Basics never exceed 2 copies.
 - **Not in D3:** Special Energy and acceleration sizing (D4).
+
+### 12.14 D3 as built (deviations from 12.13)
+- **Code:** `services/deck_pokemon.py` (constants block, `attack_value`, `attack_notes`, `ability_role`, `retreat_penalty`, `weakness_penalty`, `prizes`, `prize_penalty`, `synergy`, `is_junk`, `WEIGHTS`); `deck_proposals.Cards` takes `env` (`_env(pool)`: 3 or more switch cards in the pool waive retreat, evolution search lifts synergy), derives `top_types` (3 most common types of the owned Pokémon) and `junk`; `chain_score(chain, arch)` replaces the old "+1 any Ability"; `decks._entry` carries `weaknesses`.
+- **Text-only attacks:** `attack_value` alone counts them 0 before effects; the proposer floors them at 10 (`floor_text`) as before, so a draw-only attack is worth 15.
+- **Order of effects:** discard, "can't attack", bench multipliers, then status / draw flat, then self-damage, then the coin factor over the whole value. Effects weight `w` blends plain damage and adjusted damage (beatdown 1.5).
+- **Ability roles:** read from `effect`; an Ability citing an energy symbol the deck does not play is worth 0; a cost ("must discard", "in order to use") lowers the value by 1; text the parser does not know is worth 0 (not the old +1).
+- **Junk Basic** (`is_junk`): terminal Basic (nothing in the pool evolves from it), no valued Ability, best attack worth 20 or less in total and 10 or less per energy, or no attack text at all; a card with no deck data, or an attack with no damage and no text, is unknown, not junk. Per name: one good print makes the name a real Pokémon. Junk never joins a line or the extra Basics; `propose` retries the best option with 2 (then 1) junk Basics only when the 90 % gate failed, and keeps the retry when its report scores higher. The why-list says "Junk Basics only for opening odds".
+- **Synergy** reorders support lines only (stable sort key after the avoid flag); it never changes the main line. "Same type" counts a Colorless card as matching.
+- **Why-list:** attack effect notes, Ability role, weakness ("weak to Water, a common type in your pool"), retreat cost.
+- **Tests:** `tests/test_deck_pokemon.py` (golden per rule from real texts in `tests/fixtures/pokemon_fx.json`, scoring through `Cards`, junk, determinism, Hypothesis: hard rules hold and junk is at most 2).
 
