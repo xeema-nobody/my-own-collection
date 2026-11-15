@@ -194,7 +194,7 @@ export type DeckProposal = { name: string; level: DeckLevel; power: DeckPower; t
   suggested_level: DeckLevel; suggested_power: DeckPower; estimate: DeckEstimate; cards: ProposalCard[];
   archetype?: "evolution" | "beatdown" | "balanced" | "dual" | null; why?: string[]; left_out?: { name: string; reason: string }[] };
 export type ProposalClash = { stack_id: string; name: string; free: number; wanted: Record<string, number> };
-export type ProposalHint = { name: string; needs: string; copies: number; type: string | null; card_id: string | null };
+export type ProposalHint = { kind?: "pokemon" | "trainer"; role?: string; name: string; needs: string; copies: number; type: string | null; card_id: string | null };
 export type ProposalsOut = { candidates: DeckProposal[]; clashes: ProposalClash[]; notes: string[]; hints?: ProposalHint[]; energy_images?: Record<string, string | null> };
 export type PlaytestStats = { n: number; seed: number; p_basic_opening: number; mean_mulligans: number; p_energy_turn2: number; p_basic_and_energy_opening: number };
 export type PlaytestCard = { slot: number; name: string; kind: "basic" | "pokemon" | "trainer" | "energy"; image: string | null };

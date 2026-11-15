@@ -204,7 +204,7 @@ def test_owner_named_evolution_needs_the_exact_name_chain():
     pool = [card("b1", "Erika's Bellsprout", 4, types=("Grass",)), card("w1", "Weepinbell", 3, ("Stage 1",), types=("Grass",), frm="Bellsprout")] + FILLER
     out = dp.propose(pool, "Grass", "advanced", "casual", 3, ev)
     assert not any("Weepinbell" in names(c) for c in out["candidates"])           # a plain Weepinbell cannot evolve Erika's Bellsprout
-    assert {"name": "Weepinbell", "needs": "Bellsprout", "copies": 3, "type": "Grass"} in out["hints"]
+    assert {"kind": "pokemon", "name": "Weepinbell", "needs": "Bellsprout", "copies": 3, "type": "Grass"} in out["hints"]
     pool2 = [card("b1", "Erika's Bellsprout", 4, types=("Grass",)), card("w2", "Erika's Weepinbell", 3, ("Stage 1",), types=("Grass",), frm="Erika's Bellsprout")] + FILLER
     c = dp.propose(pool2, "Grass", "advanced", "casual", 1, ev)["candidates"][0]
     assert {"Erika's Bellsprout", "Erika's Weepinbell"} <= names(c)
@@ -259,7 +259,7 @@ def test_trainers_between_20_and_26_with_roles():
     n_tr = sum(e["quantity"] for e in c["entries"] if e["supertype"] == "Trainer")
     assert 20 <= n_tr <= 26
     assert c["roles"]["core"] >= 8 and c["roles"]["switch"] >= 1 and c["roles"]["recover"] >= 1
-    assert any("Trainers:" in w for w in c["why"])
+    assert any("Trainers (" in w and "Supporters)" in w for w in c["why"])
 
 
 def test_candidates_differ_in_shape_and_main_line():
@@ -277,7 +277,7 @@ def test_candidates_differ_in_shape_and_main_line():
 def test_one_card_away_lists_evolutions_without_their_pre_evolution():
     pool = [card("m", "Masquerain", 2, ("Stage 1",), frm="Surskit"), card("c", "Cranidos", 2, frm="Unidentified Fossil"), card("h", "Horsea", 4)] + FILLER
     out = dp.propose(pool, "Water", "advanced", "casual", 1, ev)
-    assert out["hints"] == [{"name": "Masquerain", "needs": "Surskit", "copies": 2, "type": "Water"}]   # fossils are not a line
+    assert [h for h in out["hints"] if h["kind"] == "pokemon"] == [{"kind": "pokemon", "name": "Masquerain", "needs": "Surskit", "copies": 2, "type": "Water"}]   # fossils are not a line
 
 
 # ---- v3: types per candidate, second type, count, seed, energy images ----

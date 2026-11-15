@@ -19,10 +19,10 @@ REACH = {"beginner": 3, "intermediate": 3, "advanced": 5}      # most energy an 
 BASIC_GATE = 0.90                                                # P(Basic in the opening 7) a candidate aims for
 BOUNDS = {"T": (20, 26)}
 ARCH = {   # label, (Pokémon target, extra Basics) options in preference order, energy tries (Trainers take what is left, 20-26)
-    "evolution": {"label": "Evolution engine", "p": ((16, 0), (18, 0), (16, 3), (14, 4)), "e": (12, 14), "lines": 3, "core": 2},
-    "beatdown": {"label": "Basic beatdown", "p": ((18, 0), (20, 0), (16, 3)), "e": (14, 16), "lines": 0, "core": 0},
-    "balanced": {"label": "Balanced", "p": ((17, 0), (19, 0), (17, 3)), "e": (12, 14, 16), "lines": 2, "core": 0},
-    "dual": {"label": "Two-type engine", "p": ((17, 0), (19, 0), (17, 3)), "e": (12, 14, 16), "lines": 3, "core": 1},
+    "evolution": {"label": "Evolution engine", "p": ((16, 0), (18, 0), (16, 3), (14, 4)), "e": (12, 14), "lines": 3},
+    "beatdown": {"label": "Basic beatdown", "p": ((18, 0), (20, 0), (16, 3)), "e": (14, 16), "lines": 0},
+    "balanced": {"label": "Balanced", "p": ((17, 0), (19, 0), (17, 3)), "e": (12, 14, 16), "lines": 2},
+    "dual": {"label": "Two-type engine", "p": ((17, 0), (19, 0), (17, 3)), "e": (12, 14, 16), "lines": 3},
 }
 TOP_TYPES = 3
 PENALTY = {"type": 3.0, "arch": 2.0, "root": 10.0}
@@ -376,14 +376,13 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     mons = b.entries()
     p = b.count(is_pokemon)
     budget = min(max(DECK_SIZE - p - e_try, BOUNDS["T"][0]), BOUNDS["T"][1])
-    ctx = {"view": tr.DeckView([e for e in mons if is_pokemon(e)], c.types), "core_bonus": arch["core"],
-           "has_evo": any(stage(e) for e in mons), "avoid": {a[2:] for a in avoid if a.startswith("t:")}}
+    ctx = {"view": tr.DeckView([e for e in mons if is_pokemon(e)], c.types), "plan": plan["arch"], "avoid": {a[2:] for a in avoid if a.startswith("t:")}}
     picked = tr.pick(b, pool, ctx, budget, c.power)
     energy = _split_energy(b.entries(), DECK_SIZE - b.count(), c.types)
     deck = {**meta, "energy": energy}
     ents = b.entries()
     return {"deck": deck, "entries": ents, "report": evaluate(deck, ents), "roles": picked["roles"], "dead": picked["dead"],
-            "left_out": picked["left_out"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try}
+            "left_out": picked["left_out"], "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try}
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -403,10 +402,12 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     out.append(f"{sum(e['quantity'] for e in mons)} Pokémon, {basics} of them Basic")
     r = cand["roles"]
     ts = sum(r.values())
-    parts = [f"{r['core']} draw / search" if r["core"] else None, f"{r['switch']} switch" if r["switch"] else None,
+    sup = sum(e["quantity"] for e in ents if e["supertype"] == "Trainer" and tr.kind(e) == "Supporter")
+    parts = [f"{r['core']} draw / search" if r["core"] else None, f"{r['gust']} gust" if r["gust"] else None,
+             f"{r['switch']} switch" if r["switch"] else None, f"{r['accel']} acceleration" if r["accel"] else None,
              f"{r['recover']} recovery" if r["recover"] else None, f"{r['tool']} tool" if r["tool"] else None,
              f"{r['stadium']} stadium" if r["stadium"] else None]
-    out.append(f"{ts} Trainers: " + ", ".join(p for p in parts if p) + (f", {r['other']} other" if r["other"] else ""))
+    out.append(f"{ts} Trainers ({sup} Supporters): " + ", ".join(p for p in parts if p) + (f", {r['other'] + r['extra']} other" if r["other"] + r["extra"] else ""))
     if ts < BOUNDS["T"][0]:
         out.append(f"Only {ts} Trainers had a use in this deck: the other slots are Basic energy, not filler")
     en = cand["deck"]["energy"]
@@ -424,7 +425,7 @@ def one_card_away(pool: list[dict], kind: str, val: str | None, limit: int = 10)
             continue
         if kind == "type" and val not in (e.get("types") or []):
             continue
-        h = got.setdefault(e["name"], {"name": e["name"], "needs": pre, "copies": 0, "type": _type_of(e)})
+        h = got.setdefault(e["name"], {"kind": "pokemon", "name": e["name"], "needs": pre, "copies": 0, "type": _type_of(e)})
         h["copies"] += e["quantity"]
     return sorted(got.values(), key=lambda h: (-h["copies"], h["name"]))[:limit]
 
@@ -514,4 +515,10 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
             u = use.setdefault(e["stack_id"], {"name": e["name"], "free": next(p["quantity"] for p in pool if p["stack_id"] == e["stack_id"]), "wanted": {}})
             u["wanted"][i] = e["quantity"]
     clashes = [{"stack_id": sid, **u} for sid, u in use.items() if sum(u["wanted"].values()) > u["free"]]
+    seen = {h["name"] for h in hints}
+    for cand in cands:      # a staple the pool lacks while its role slot is empty (Boss's Orders, Ultra Ball...), once per card
+        for h in cand.get("hints") or []:
+            if h["name"] not in seen:
+                seen.add(h["name"])
+                hints = [*hints, h]
     return {"candidates": cands, "clashes": sorted(clashes, key=lambda x: x["name"]), "notes": notes, "hints": hints}

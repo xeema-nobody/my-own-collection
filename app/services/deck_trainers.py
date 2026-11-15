@@ -25,13 +25,27 @@ HOLDER = re.compile(r"\b[Tt]he (Pokémon(?: (?:VMAX|VSTAR|V|ex|GX))?|[A-Z][\w'�
 ROLES = {"draw", "search_evo", "search_pokemon", "search_energy", "search_trainer", "switch", "gust", "recover", "accel", "heal",
          "tool", "stadium", "damage_boost", "disruption", "setup"}
 CORE = ("draw", "search_evo", "search_pokemon", "search_energy", "search_trainer", "setup")
-PENALTY = {"coin": 3.0, "ends_turn": 6.0, "shuffle_hand": 1.0, "conditional": 5.0, "timing": 3.0, "prize": 3.0}
+PENALTY = {"coin": 3.0, "ends_turn": 6.0, "shuffle_hand": 1.0, "conditional": 5.0, "timing": 3.0, "prize": 3.0, "discard_hand": 6.0}
+# distinct Supporter cards with the penalty a deck may hold (12.11); copies of each stay <= 3
+SUPPORTER_CAPS = {"shuffle_hand": 2, "ends_turn": 1, "conditional": 1}
+ITEM_MAX = 18                                  # Item cards in a deck
+STAPLES = (("Boss's Orders", "gust"), ("Professor's Research", "core"), ("Ultra Ball", "core"), ("Switch", "switch"))   # role hints
 PRED_HEADS = {"any", "basic", "evolution", "stage2", "no_rule_box", "rule_box", "mega_ex", "colorless_ability", "never",
-              "basic_hp<=", "named:", "namecontains:", "sub:", "owner:", "type:"}
+              "basic_hp<=", "retreat>=", "named:", "namecontains:", "sub:", "owner:", "type:"}
 FIELDS = {"requires", "targets", "effects", "penalties", "anti", "dead", "sizing"}
-# role -> slots in a deck (draw / search / setup share the "core" budget)
-BUDGET = {"core": 8, "switch": 3, "gust": 2, "recover": 2, "accel": 2, "heal": 1, "tool": 2, "stadium": 1}
+# archetype -> Trainer plan: slots per role (ceilings, a thin pool gets fewer) + Supporter total; "other" = disruption / damage boost
+PLANS = {
+    "evolution": {"sup_core": 4, "core": 10, "switch": 3, "gust": 2, "recover": 1, "accel": 1, "heal": 1, "tool": 2, "stadium": 1, "other": 4, "supporters": 10},
+    "beatdown": {"sup_core": 3, "core": 8, "switch": 2, "gust": 2, "recover": 2, "accel": 3, "heal": 1, "tool": 2, "stadium": 0, "other": 5, "supporters": 8},
+    "balanced": {"sup_core": 4, "core": 9, "switch": 3, "gust": 2, "recover": 1, "accel": 1, "heal": 1, "tool": 2, "stadium": 1, "other": 4, "supporters": 9},
+}
 SLOT_ORDER = ("switch", "gust", "recover", "accel", "heal", "tool", "stadium")
+
+
+def plan_for(arch: str | None) -> str:
+    return arch if arch in PLANS else "balanced"          # the two-type engine plans like a balanced deck
+
+
 DEFAULT_TIERS = [[1, 1], [3, 2], [5, 3], [8, 4]]    # copies by number of live targets for a narrow search card
 FLOOR = 1.0                                          # a card scoring below this has no good use here
 AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
@@ -66,6 +80,9 @@ def _one(pred: str, e: dict) -> bool:
         return "Colorless" in (e.get("types") or []) and bool(e.get("abilities"))
     if pred == "never":
         return False
+    if pred.startswith("retreat>="):
+        m = re.search(r"\d+", str(e.get("retreat") or ""))   # no data counts as 0: the tool stays out
+        return (int(m.group()) if m else 0) >= int(pred[len("retreat>="):])
     head, _, val = pred.partition(":")
     if pred.startswith("basic_hp<="):
         return stage(e) == 0 and 0 < _hp(e) <= int(pred[len("basic_hp<="):])
@@ -87,7 +104,7 @@ def _one(pred: str, e: dict) -> bool:
 
 
 def _valid_pred(pred: str) -> bool:
-    return all(any(t == h or (h.endswith((":", "<=")) and t.startswith(h)) for h in PRED_HEADS) for t in pred.split("+"))
+    return all(any(t == h or (h.endswith((":", "<=", ">=")) and t.startswith(h)) for h in PRED_HEADS) for t in pred.split("+"))
 
 
 def matches(pred: str, e: dict) -> bool:
@@ -116,6 +133,7 @@ def describe(pred: str) -> str:
                       "rule_box": "a Rule Box Pokémon", "mega_ex": "a Mega Evolution ex", "never": "something the deck cannot do on purpose",
                       "colorless_ability": "a Colorless Pokémon with an Ability", "any": "a Pokémon"}.get(t)
                      or (f"a Basic Pokémon with {t[len('basic_hp<='):]} HP or less" if t.startswith("basic_hp<=") else None)
+                     or (f"a Pokémon with a retreat cost of {t[len('retreat>='):]} or more" if t.startswith("retreat>=") else None)
                      or (f"{val}" if head == "named" else f"a Pokémon with {val.replace('|', ' or ')} in its name" if head == "namecontains"
                          else f"a {val} Pokémon" if head in ("sub", "type") else f"{val}'s Pokémon" if head == "owner" else t))
     if len(parts) == 2 and parts[1] == "a Pokémon without a Rule Box":
@@ -206,6 +224,8 @@ def _parse(name: str, k: str, t: str) -> Rule:
     if k == "Pokémon Tool":
         m = HOLDER.search(t)
         tgt.append(_holder(m.group(1)) if m else "any")
+        if "retreat cost of the pokémon this card is attached to" in low:
+            tgt = ["retreat>=2"]                      # a retreat tool is worth a slot with a Pokémon that pays 2 or more
         fx["tool"] = 2.0
     if k == "Stadium":
         fx["stadium"] = 1.0
@@ -278,6 +298,10 @@ def _parse(name: str, k: str, t: str) -> Rule:
         pen.append("ends_turn")
     if re.search(r"shuffles? (?:their|your) hand", low):
         pen.append("shuffle_hand")
+        if fx.get("draw", 9) <= 5:
+            pen.append("discard_hand")                 # a small draw that costs the whole hand
+    if re.search(r"discard the other cards|cards from your hand on the bottom of your deck|discard your hand", low):
+        pen.append("discard_hand")
     if "you can use this card only if" in low:
         pen.append("conditional")
     if "knocked out during your opponent's last turn" in low:
@@ -367,7 +391,8 @@ def weak_reason(e: dict, view: DeckView) -> str | None:
         return None
     r = parse(e)
     why = {"coin": "coin flip", "ends_turn": "ends your turn", "shuffle_hand": "shuffles your hand away", "conditional": "can only be used under a condition",
-           "timing": "needs a specific turn state", "prize": "depends on the Prize count"}
+           "timing": "needs a specific turn state", "prize": "depends on the Prize count",
+           "discard_hand": "gives up your hand for a small draw"}
     if r.penalties:
         return "weak: " + ", ".join(why[p] for p in r.penalties)
     return "weak: no useful effect in this deck"
@@ -379,18 +404,28 @@ def _slot(roles_of: dict) -> str | None:
     return next((r for r in SLOT_ORDER if r in roles_of), None)
 
 
-def _rank(e: dict, view: DeckView, avoid: set[str]) -> tuple:
-    s = score(e, view) - (AVOID_STEP if e["name"] in avoid else 0)
-    return (-s, -e["quantity"], e["name"], e["stack_id"])
+def _rank(e: dict, view: DeckView, avoid: set[str], plan: str = "balanced") -> tuple:
+    r = parse(e)
+    s = score(e, view) - (AVOID_STEP if e["name"] in avoid else 0) + (1.0 if plan == "beatdown" and "damage_boost" in r.fx else 0)
+    return (bool(r.penalties) and _slot(r.fx) == "core", -s, -e["quantity"], e["name"], e["stack_id"])   # unconditional draw / search first
+
+
+def role_hints(owned: set[str], left: dict) -> list[dict]:
+    """A staple the pool lacks while its role slot is unfilled: the page offers it for the wishlist."""
+    return [{"kind": "trainer", "name": n, "needs": n, "role": role, "copies": 0, "type": None}
+            for n, role in STAPLES if n not in owned and left.get(role, 0) > 0]
 
 
 def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     """Add up to `budget` Trainer cards to the running deck `b` (it enforces copies, 4-by-name, ACE SPEC, ...), live cards only.
-    ctx: {view: DeckView, has_evo, core_bonus, avoid (names an earlier candidate used)}.
-    Returns {"roles": Counter per role, "dead": [(name, why)], "left_out": [{name, reason}]}: fewer than `budget` when the
-    pool has too few cards with a use here."""
+    ctx: {view: DeckView, plan: archetype key (PLANS; default balanced), avoid (names an earlier candidate used)}.
+    Slots per role, Supporter total / distinct-card caps and Item copies follow the plan (12.11).
+    Returns {"roles": Counter per role, "dead": [(name, why)], "left_out": [{name, reason}], "hints": [...]}: fewer than `budget`
+    when the pool has too few cards with a use here."""
     view: DeckView = ctx["view"]
     avoid: set[str] = ctx.get("avoid") or set()
+    plan_key = plan_for(ctx.get("plan"))
+    plan = PLANS[plan_key]
     cands, left_out = [], {}
     for e in pool:
         if e.get("supertype") != "Trainer" or e["quantity"] <= 0:
@@ -407,32 +442,62 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
             left_out.setdefault(e["name"], weak)
             continue
         cands.append(e)
-    cands.sort(key=lambda e: _rank(e, view, avoid))
+    cands.sort(key=lambda e: _rank(e, view, avoid, plan_key))
+    best_search = next((e["name"] for e in cands if kind(e) == "Item" and any(k.startswith("search_") for k in parse(e).fx)), None)
     roles: Counter = Counter()
-    left = {"core": BUDGET["core"] + (1 if ctx.get("has_evo") else 0) + ctx.get("core_bonus", 0), **{k: v for k, v in BUDGET.items() if k != "core"}}
+    left = {k: v for k, v in plan.items() if k not in ("supporters", "sup_core")}
+    state = {"sup": 0, "items": 0, "pen": {p: set() for p in SUPPORTER_CAPS}}
 
-    def take(e, rolekey, n):
-        got = b.add(e, min(n, max_copies(e, view) - b.names[e["name"]]), kind(e))
+    def allowed(e: dict, n: int) -> int:
+        k, r = kind(e), parse(e)
+        n = min(n, max_copies(e, view) - b.names[e["name"]])
+        if k == "Supporter":
+            n = min(n, plan["supporters"] - state["sup"])
+            for p, cap in SUPPORTER_CAPS.items():
+                if p in r.penalties and e["name"] not in state["pen"][p] and len(state["pen"][p]) >= cap:
+                    return 0
+        if k == "Item":
+            n = min(n, ITEM_MAX - state["items"], (max_copies(e, view) if r.sizing else 4 if e["name"] == best_search else 2) - b.names[e["name"]])
+        return max(n, 0)
+
+    def take(e: dict, cap: int, spill: bool = False) -> int:
+        nonlocal budget
+        s = _slot(parse(e).fx) or "other"
+        n = allowed(e, min(TRAINER_MAX[kind(e)], 99 if spill else left.get(s, 0), budget, cap))
+        got = b.add(e, n, kind(e)) if n > 0 else 0
         if got:
-            roles[rolekey] += got
+            roles["extra" if spill else s] += got
+            if not spill:
+                left[s] -= got
+            budget -= got
+            if kind(e) == "Supporter":
+                state["sup"] += got
+                for p in SUPPORTER_CAPS:
+                    if p in parse(e).penalties:
+                        state["pen"][p].add(e["name"])
+            if kind(e) == "Item":
+                state["items"] += got
         return got
 
-    for e in cands:      # role budgets first
+    # draw / search Supporters are reserved first (plan["sup_core"]) so Items never crowd them out of the core slots
+    need = plan["sup_core"]
+    for e in cands:
+        if need <= 0:
+            break
+        if kind(e) == "Supporter" and _slot(parse(e).fx) == "core":
+            need -= take(e, need)
+    for e in cands:
         if budget <= 0:
             break
-        s = _slot(parse(e).fx)
-        if s and left[s] > 0:
-            got = take(e, s, min(TRAINER_MAX[kind(e)], left[s], budget))
-            left[s] -= got
-            budget -= got
-    for e in cands:      # then the best remaining live cards
+        take(e, 99)
+    for e in cands:      # the slots are ceilings, but live cards beat a deck of 30 energy: spill into the rest, caps still apply
         if budget <= 0:
             break
-        if e["quantity"] - b.qty[e["stack_id"]] > 0:
-            budget -= take(e, _slot(parse(e).fx) or "other", min(TRAINER_MAX[kind(e)], budget))
+        take(e, 99, spill=True)
     used = set(b.names)
     for e in cands:
         if e["name"] not in used:
             left_out.setdefault(e["name"], "outranked: every slot of its role went to better cards")
-    return {"roles": roles, "dead": sorted(left_out.items()),
+    owned = {e["name"] for e in pool if e.get("supertype") == "Trainer" and e["quantity"] > 0}
+    return {"roles": roles, "dead": sorted(left_out.items()), "hints": role_hints(owned, left),
             "left_out": [{"name": n, "reason": w} for n, w in sorted(left_out.items()) if not w.startswith("outranked")]}

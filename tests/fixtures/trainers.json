@@ -281,5 +281,40 @@
    "Supporter"
   ],
   "effect_text": "Each player shuffles their hand and puts it on the bottom of their deck. If a player put any cards from their hand on the bottom of their deck in this way, they draw a card for each of their remaining Prize cards."
+ },
+ "Kamado": {
+  "trainer_type": "Supporter",
+  "subtypes": [
+   "Supporter"
+  ],
+  "effect_text": "Choose a card in your hand, and discard the other cards. If you do, draw 4 cards. (If you have no other cards in your hand, you can't use this card.)"
+ },
+ "Kofu": {
+  "trainer_type": "Supporter",
+  "subtypes": [
+   "Supporter"
+  ],
+  "effect_text": "Put 2 cards from your hand on the bottom of your deck in any order. If you put 2 cards on the bottom of your deck in this way, draw 4 cards. (If you can't put 2 cards from your hand on the bottom of your deck, you can't use this card.)"
+ },
+ "Youngster": {
+  "trainer_type": "Supporter",
+  "subtypes": [
+   "Supporter"
+  ],
+  "effect_text": "Shuffle your hand into your deck. Then, draw 5 cards."
+ },
+ "Surfer": {
+  "trainer_type": "Supporter",
+  "subtypes": [
+   "Supporter"
+  ],
+  "effect_text": "Switch your Active Pokémon with 1 of your Benched Pokémon. If you do, draw cards until you have 5 cards in your hand."
+ },
+ "Shauntal": {
+  "trainer_type": "Supporter",
+  "subtypes": [
+   "Supporter"
+  ],
+  "effect_text": "Flip a coin. If heads, switch in 1 of your opponent's Benched Pokémon to the Active Spot. If tails, switch your Active Pokémon with 1 of your Benched Pokémon."
  }
 }
