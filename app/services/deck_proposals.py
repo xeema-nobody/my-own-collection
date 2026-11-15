@@ -11,6 +11,7 @@ from collections import Counter
 from typing import Callable
 
 from app.db.models import ENERGY_TYPES
+from app.services import deck_pokemon as pm
 from app.services import deck_trainers as tr
 from app.services.deck_rules import DECK_SIZE, ONE_COPY, RULE_BOX, is_pokemon, stage
 
@@ -72,18 +73,24 @@ def _castable(a: dict, types: set[str], cap: int) -> bool:
     return len(cost) <= cap and all(t == "Colorless" or t in types for t in cost)
 
 
-def attack_score(e: dict, types: set[str], cap: int) -> float:
-    """Best damage per energy of an attack the deck can pay; -1 = no castable attack (a dead Pokémon), 0 = no data."""
+def _value(a: dict, w: float = 1.0) -> float:
+    """Attack damage after its effects (D3); `w` scales how much the effects count (1 = full, 0 = plain damage). A text-only attack counts 10 first."""
+    plain = float(_damage(a))
+    return plain + (pm.attack_value(a, floor_text=10) - plain) * w
+
+
+def attack_score(e: dict, types: set[str], cap: int, w: float = 1.0) -> float:
+    """Best value per energy of an attack the deck can pay; -1 = no castable attack (a dead Pokémon), 0 = no data."""
     atks = e.get("attacks") or []
     if not atks:
         return 0.0 if not e.get("has_data", True) else -1.0
     ok = [a for a in atks if _castable(a, types, cap)]
-    return max((_damage(a) / max(len(a.get("cost") or []), 1) for a in ok), default=-1.0)
+    return max((_value(a, w) / max(len(a.get("cost") or []), 1) for a in ok), default=-1.0)
 
 
 def _best_attack(e: dict, types: set[str], cap: int) -> dict | None:
     ok = [a for a in e.get("attacks") or [] if _castable(a, types, cap)]
-    return max(ok, key=lambda a: (_damage(a) / max(len(a.get("cost") or []), 1), _damage(a)), default=None)
+    return max(ok, key=lambda a: (_value(a) / max(len(a.get("cost") or []), 1), _value(a)), default=None)
 
 
 def _hp(e: dict) -> int:
@@ -104,20 +111,40 @@ def _neg(mark: str | None) -> tuple:
 class Cards:
     """The pool seen from one deck type: castable prints per Pokémon name, evolution chains, ranked."""
 
-    def __init__(self, pool: list[dict], types: set[str], level: str, power: str):
+    def __init__(self, pool: list[dict], types: set[str], level: str, power: str, env: dict | None = None):
         self.types, self.level, self.power = types, level, power
+        env = env or {}
+        self.switch_ok, self.evo_search = bool(env.get("switch_ok")), bool(env.get("evo_search"))
         self.cap = REACH[level]
         self.by_name: dict[str, list[dict]] = {}
+        self.junk: dict[str, list[dict]] = {}
         self.links: dict[str, set[str]] = {}
+        seen = Counter()
+        for e in pool:
+            if is_pokemon(e) and e["quantity"] > 0:
+                if t0 := _type_of(e):
+                    seen[t0] += e["quantity"]
+        # the pool's most common types: a proxy for the opponents' weaknesses (12.13)
+        self.top_types = [t for t, _ in sorted(seen.items(), key=lambda x: (-x[1], x[0]))[:3]]
+        evolved = {e["evolves_from"].lower() for e in pool if is_pokemon(e) and e["quantity"] > 0 and e.get("evolves_from")}
         for e in pool:
             if not is_pokemon(e) or e["quantity"] <= 0:
                 continue
             self.links.setdefault(e["name"].lower(), set()).update([e["evolves_from"].lower()] if e.get("evolves_from") else [])
-            if _allowed(e, level, power) and fits(e, types) and attack_score(e, types, self.cap) >= 0:
-                self.by_name.setdefault(e["name"].lower(), []).append(e)
+            if not (_allowed(e, level, power) and fits(e, types)):
+                continue
+            nm = e["name"].lower()
+            if pm.is_junk(e, types, nm in evolved):
+                self.junk.setdefault(nm, []).append(e)      # only for the opening odds, never a line
+            elif attack_score(e, types, self.cap) >= 0:
+                self.by_name.setdefault(nm, []).append(e)
+        for nm in [n for n in self.junk if n in self.by_name]:      # one good print makes the name a real Pokémon
+            self.by_name[nm].extend(self.junk.pop(nm))
         for v in self.by_name.values():
             v.sort(key=lambda e: _print_key(e, types, self.cap))
-        self.chains = self._chains()
+        self._plain: dict[str, float] = {}
+        self._raw = self._chains()
+        self.chains = sorted(self._raw, key=lambda c: (-self.chain_score(c), c))
 
     def avail(self, name: str) -> int:
         return min(4, sum(e["quantity"] for e in self.by_name.get(name, [])))
@@ -136,7 +163,7 @@ class Cards:
             return res
         for name in self.by_name:
             out += back(name, ())
-        return sorted(out, key=lambda c: (-self.chain_score(c), c))
+        return out
 
     def top(self, chain: list[str]) -> dict:
         return self.by_name[chain[-1]][0]
@@ -149,15 +176,25 @@ class Cards:
             out[i] = min(out[i], out[i - 1])   # never more evolutions than the stage below can feed
         return out
 
-    def chain_score(self, chain: list[str]) -> float:
+    def _base(self, chain: list[str], arch: str) -> float:
+        """Line score before Prize liability: attack after effects, HP, copies, stage, Ability role, retreat, weakness (12.13)."""
+        w = pm.WEIGHTS[arch]
         t = self.top(chain)
-        a = max(attack_score(t, self.types, self.cap), 0)
-        s = a + _hp(t) / 20 + 0.3 * sum(self.counts(chain)) + (1 if t.get("abilities") else 0)
+        a = max(attack_score(t, self.types, self.cap, w["effects"]), 0)
+        ab = max((pm.ability_role(self.by_name[n][0].get("abilities"), self.types)[1] for n in chain), default=0)
+        s = a + _hp(t) / 20 + 0.3 * sum(self.counts(chain)) + ab * w["ability"]
+        s += pm.retreat_penalty(t.get("retreat"), self.switch_ok) * w["retreat"] + pm.weakness_penalty(t.get("weaknesses"), self.top_types, self.types)
         if self.level != "beginner":
             s += 3 * (len(chain) - 1)
         if self.power != "casual":
             s += (t.get("value") or 0) / 10000
-        return round(s, 4)
+        return s
+
+    def chain_score(self, chain: list[str], arch: str = "balanced") -> float:
+        s = self._base(chain, arch)
+        if arch not in self._plain:
+            self._plain[arch] = max((self._base(c, arch) for c in self._raw if pm.prizes(self.top(c)) == 1), default=0.0)
+        return round(s + pm.prize_penalty(self.top(chain), self.power, arch, s, self._plain[arch]), 4)
 
     def root(self, chain: list[str]) -> str:
         return chain[0]
@@ -237,15 +274,30 @@ def _add_chain(b: _Build, c: Cards, chain: list[str], limit: int) -> int:
     return total
 
 
-def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str]) -> int:
-    """`extra` more Basic Pokémon copies, best attackers first (lifts the Basic opening odds)."""
+def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
+    """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never."""
     basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0),
-                    key=lambda n: (n in avoid, -attack_score(c.by_name[n][0], c.types, c.cap), n))
+                    key=lambda n: (n in avoid, -c.chain_score([n], arch), n))
     got = 0
     for n in basics:
         if got >= extra:
             break
         got += _add_name(b, c, n, min(4, extra - got))
+    return got
+
+
+def _fill_junk(b: _Build, c: Cards, n: int) -> int:
+    """At most `pm.JUNK_MAX` junk Basics (Skwovet-type), only for the opening odds: valued Ability, then cheap retreat, then HP."""
+    n = min(n, pm.JUNK_MAX - b.count(lambda e: e['name'].lower() in c.junk))
+    rank = lambda nm: (-pm.ability_role(c.junk[nm][0].get("abilities"), c.types)[1], int(c.junk[nm][0].get("retreat") or 0), -_hp(c.junk[nm][0]), nm)   # noqa: E731
+    got = 0
+    for nm in sorted(c.junk, key=rank):
+        if got >= n:
+            break
+        for e in sorted(c.junk[nm], key=lambda e: (-_hp(e), e["stack_id"])):
+            got += b.add(e, n - got)
+            if got >= n:
+                break
     return got
 
 
@@ -295,7 +347,7 @@ def _plans(c: Cards, kind: str, val: str | None, tkey: frozenset, noise: Callabl
              "balanced": evo or themed}
     out: list[dict] = []
     for arch, chains in pools.items():
-        scored = sorted(((c.chain_score(ch) + noise(f"{sorted(tkey)}|{arch}|{'>'.join(ch)}"), ch) for ch in chains), key=lambda x: (-x[0], x[1]))
+        scored = sorted(((c.chain_score(ch, arch) + noise(f"{sorted(tkey)}|{arch}|{'>'.join(ch)}"), ch) for ch in chains), key=lambda x: (-x[0], x[1]))
         out += [{"arch": arch, "main": ch, "score": sc, "types": tkey, "cards": c} for sc, ch in scored[:2]]
     return out
 
@@ -305,7 +357,7 @@ def _dual_plan(c: Cards, a: str, kind: str, val: str | None, tkey: frozenset, no
     top = lambda ch: _type_of(c.top(ch))                                                    # noqa: E731
     mains = [ch for ch in _theme_chains(c, kind, val) if _complete(c, ch) and top(ch) == a]
     seconds = [ch for ch in c.chains if _complete(c, ch) and top(ch) in c.types and top(ch) != a]
-    key = lambda ch: (-(c.chain_score(ch) + noise(f"{sorted(tkey)}|dual|{'>'.join(ch)}")), ch)   # noqa: E731
+    key = lambda ch: (-(c.chain_score(ch, "dual") + noise(f"{sorted(tkey)}|dual|{'>'.join(ch)}")), ch)   # noqa: E731
     if not mains or not seconds:
         return None
     main = min(mains, key=key)
@@ -313,7 +365,7 @@ def _dual_plan(c: Cards, a: str, kind: str, val: str | None, tkey: frozenset, no
     if second is None:
         return None
     return {"arch": "dual", "main": main, "second": second, "types": tkey, "cards": c,
-            "score": c.chain_score(main) + c.chain_score(second) / 2 + noise(f"{sorted(tkey)}|dual|{'>'.join(main)}")}
+            "score": c.chain_score(main, "dual") + c.chain_score(second, "dual") / 2 + noise(f"{sorted(tkey)}|dual|{'>'.join(main)}")}
 
 
 def _select(plans: list[dict], count: int) -> list[dict]:
@@ -343,21 +395,24 @@ def _select(plans: list[dict], count: int) -> list[dict]:
 
 
 def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extra: int, evaluate: Evaluate, meta: dict, avoid: set[str],
-           noise: Callable[[str], float]) -> dict | None:
+           noise: Callable[[str], float], junk: int = 0) -> dict | None:
     arch = ARCH[plan["arch"]]
     b = _Build(c.power)
     main = plan["main"]
     _add_chain(b, c, main, p_want)
     pref = [ch for ch in c.chains if ch != main and c.root(ch) != c.root(main)]
+    mcards = [c.by_name[n][0] for n in main]
+    sctx = {"evo_search": c.evo_search, "types": c.types}
+    syn = lambda ch: pm.synergy(mcards, [c.by_name[n][0] for n in ch], sctx)                  # noqa: E731
     forced = plan.get("second")
     if forced:
         _add_chain(b, c, forced, p_want - b.count(is_pokemon))
         pref = [ch for ch in pref if c.root(ch) != c.root(forced)]
     if plan["arch"] == "beatdown":
         pref = [ch for ch in pref if len(ch) == 1] or pref
-        order = lambda ch: (bool(set(ch) & avoid), -noise("|".join(ch)))                      # noqa: E731
+        order = lambda ch: (bool(set(ch) & avoid), -syn(ch), -noise("|".join(ch)))            # noqa: E731
     else:   # evolution lines support evolution lines; cards an earlier candidate already used come last
-        order = lambda ch: (bool(set(ch) & avoid), len(ch) < 2, -noise("|".join(ch)))         # noqa: E731
+        order = lambda ch: (bool(set(ch) & avoid), len(ch) < 2, -syn(ch), -noise("|".join(ch)))   # noqa: E731
     pref.sort(key=order)             # stable: the score order stays inside a group
     lines = 1 + (1 if forced else 0)
     for ch in pref:
@@ -372,7 +427,9 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     if extra and not room:
         return None                    # the Pokémon range is full: more Basics would only duplicate a variant
     if extra:
-        _fill_basics(b, c, min(extra, room), avoid)
+        _fill_basics(b, c, min(extra, room), avoid, plan["arch"])
+    if junk:
+        _fill_junk(b, c, min(junk, max(0, 20 - b.count(is_pokemon))))
     mons = b.entries()
     p = b.count(is_pokemon)
     budget = min(max(DECK_SIZE - p - e_try, BOUNDS["T"][0]), BOUNDS["T"][1])
@@ -382,7 +439,7 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     deck = {**meta, "energy": energy}
     ents = b.entries()
     return {"deck": deck, "entries": ents, "report": evaluate(deck, ents), "roles": picked["roles"], "dead": picked["dead"],
-            "left_out": picked["left_out"], "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try}
+            "left_out": picked["left_out"], "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try, "p_want": p_want, "junk": junk}
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -394,6 +451,20 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     a = _best_attack(t, c.types, c.cap)
     line = f"{' → '.join(c.by_name[n][0]['name'] for n in main)} ({cnt})"
     out.append(f"Main line {line}" + (f": {a['name']} {_damage(a)} damage for {len(a.get('cost') or [])} energy" if a and _damage(a) else ""))
+    if a and (notes := pm.attack_notes(a)):
+        out.append(f"{a['name']}: {', '.join(notes)} (counted in the line score)")
+    role, val = pm.ability_role(t.get("abilities"), c.types)
+    if val > 0:
+        out.append(f"{t['name']} has a {role} Ability")
+    wk = pm.weakness_penalty(t.get("weaknesses"), c.top_types, c.types)
+    if wk:
+        out.append(f"{t['name']} is weak to {next(w['type'] for w in t['weaknesses'] if w.get('type'))}, "
+                   f"{'the most common' if wk == pm.WEAK_TOP else 'a common'} type in your pool")
+    if pm.retreat_penalty(t.get("retreat"), c.switch_ok):
+        out.append(f"{t['name']} has retreat cost {t['retreat']}")
+    jk = {e["name"]: sum(x["quantity"] for x in ents if x["name"] == e["name"]) for e in ents if e["name"].lower() in c.junk}
+    if jk:
+        out.append("Junk Basics only for opening odds: " + ", ".join(f"{n} x{q}" for n, q in jk.items()))
     if plan.get("second"):
         s2 = plan["second"]
         out.append(f"Second type line {' → '.join(c.by_name[n][0]['name'] for n in s2)} ({'-'.join(str(sum(e['quantity'] for e in ents if e['name'].lower() == n)) for n in s2)})")
@@ -430,6 +501,18 @@ def one_card_away(pool: list[dict], kind: str, val: str | None, limit: int = 10)
     return sorted(got.values(), key=lambda h: (-h["copies"], h["name"]))[:limit]
 
 
+def _env(pool: list[dict]) -> dict:
+    """Pool facts the Pokémon choice needs from the Trainers: 3 or more switch cards waive retreat costs, evolution search lifts synergy."""
+    switch, evo = 0, False
+    for e in pool:
+        if e.get("supertype") != "Trainer" or e["quantity"] <= 0:
+            continue
+        fx = tr.parse(e).fx
+        switch += e["quantity"] if fx.get("switch", 0) > 0 else 0
+        evo = evo or fx.get("search_evo", 0) > 0 or e["name"] == "Rare Candy"
+    return {"switch_ok": switch >= 3, "evo_search": evo}
+
+
 def propose(pool: list[dict], theme: str | None, level: str, power: str, count: int, evaluate: Evaluate, seed: int = 0) -> dict:
     """Up to `count` candidates + the single-copy clashes between them + plain-language notes + one-card-away hints.
     No type theme: the top 3 supplied types are all considered, so candidates differ in colour, shape and main line."""
@@ -439,10 +522,11 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
     mons = [e for e in pool if is_pokemon(e) and e["quantity"] > 0]
     hints = one_card_away(pool, kind, val)
     cache: dict[frozenset, Cards] = {}
+    env = _env(pool)
 
     def cards_for(ts: frozenset) -> Cards:
         if ts not in cache:
-            cache[ts] = Cards(pool, set(ts), level, power)
+            cache[ts] = Cards(pool, set(ts), level, power, env)
         return cache[ts]
     nothing = {"candidates": [], "clashes": [], "hints": hints,
                "notes": notes + [f"No playable Basic-led line matches '{theme or 'any'}' at {level} / {power} in the free cards"]}
@@ -502,6 +586,14 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
             break
         if best_c is None:
             continue
+        gate = lambda cd: (cd["report"].get("playtest") or {}).get("p_basic_opening", 0) >= BASIC_GATE      # noqa: E731
+        if not gate(best_c) and c.junk:     # junk Basics (Skwovet...) only when the odds need them, 2 copies at most
+            for jn in (pm.JUNK_MAX, 1):
+                meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
+                alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], best_c["extra"], evaluate, meta, avoid, noise, junk=jn)
+                if alt is not None and _score(alt["report"]) > _score(best_c["report"]):
+                    best_c = alt
+                    break
         avoid |= {e["name"].lower() for e in best_c["entries"] if is_pokemon(e)}
         avoid |= {f"t:{e['name']}" for e in best_c["entries"] if e["supertype"] == "Trainer"}
         best_c["archetype"] = plan["arch"]
