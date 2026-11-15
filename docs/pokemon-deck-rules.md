@@ -118,7 +118,7 @@ User feedback: generation "sticks to one deck": almost always one colour, few ev
 - **Variation:** `seed` (default 0 = no noise, deterministic). A seed > 0 adds a per-plan noise (up to 2 score points, derived from `seed` + plan key, so the same seed gives the same decks); the page's Regenerate button sends a new seed.
 - **All cards view:** per candidate "See all cards" shows Pokémon, Trainer, Energy sections, one tile per distinct card with ×N; Basic energy tiles use the newest English Basic <Type> Energy image of the catalog (text tile when none).
 
-## 12. Proposals v4 (2026-11-15; D1 BUILT 2026-11-15 on `feat/proposer-v4a`, D2-D4 still outlines)
+## 12. Proposals v4 (2026-11-15; D1 BUILT 2026-11-15 on `feat/proposer-v4a`, D2 rules agreed 2026-11-15 (12.11), D3-D4 still outlines)
 Trigger: real proposals (intermediate / mid and advanced / strong on the real pool) had `Rusted Shield` x2 in all six decks with no Zamazenta V, `Mega Signal` x4 without a Mega ex, the same 26 Trainers in every candidate, 12 mostly weak Supporters (Katy, Roxanne, Ilima, Kamado...), no Boss's Orders and a self-harming Stadium (Gravity Mountain with Stage 2 lines). User answers: better parser + a curated override file (no AI), best cards available (never dead filler), play style derived from the archetype, all four areas in slices D1 to D4. This section is D1 in detail (built, see 12.10); D2 to D4 are outlined and get their own detail with the user before they are built.
 
 ### 12.1 Slices
@@ -155,7 +155,7 @@ Each Trainer is parsed from `effect_text` into three parts; a curated file `app/
 - **Never filler:** a card is added only if it has a live role. Leftover slots go to the best remaining live cards; if fewer than 20 Trainers have a live role the deck gets fewer Trainers and the difference goes to Basics / energy (never to junk), and the candidate says so ("only 14 Trainers had a use in this deck").
 - **Pool-size honesty:** what was left out and why is returned per candidate (`left_out: [{name, reason}]`), shown in the page as "Not used and why" (examples: "Rusted Shield: needs Zamazenta V", "Mega Signal: needs a Mega Evolution ex", "Gravity Mountain: hurts your Stage 2 lines").
 
-### 12.5 Trainer plan per archetype and draw quality (D2, outline)
+### 12.5 Trainer plan per archetype and draw quality (D2, outline; agreed numbers in 12.11)
 | Archetype | Core (draw / search) | Gust | Switch | Accel / recovery | Tool / stadium |
 | --- | --- | --- | --- | --- | --- |
 | Evolution engine | 9-11 incl. Evolution search, Rare Candy when a Stage 2 line exists | 1-2 | 2-3 | 1-2 | 1-2 live tools, 0-1 stadium |
@@ -190,3 +190,19 @@ Hard rules (section 1), the 8b report, the 8c odds gate (Basic opening >= 90%), 
 - **Not built (stays for D2/D3):** retreat-cost aware tools (the deck entries carry no retreat data, so Rescue Board / Air Balloon count as generic tools); Supporter caps and draw-quality ordering (12.5): weak-but-live Supporters (Kamado, Kofu, Youngster, Surfer, Shauntal) can still fill a slot; Lake Acuity style symmetric effects.
 - **Tests:** `tests/test_deck_trainers.py` (golden cards from `tests/fixtures/trainers.json`, real texts; Professor's Research and Iono hand-written), Hypothesis property test, rules-file validation. `hypothesis` is a dev dependency (`pyproject.toml`, and in the pytest command in CLAUDE.md).
 - **UI:** each candidate has a collapsible "Not used and why (N)" list (`left_out: [{name, reason}]`).
+
+### 12.11 D2 rules, agreed with the user (2026-11-15, before any code)
+- **Supporters:** total 8-10 per deck (Evolution engine 10, Basic beatdown 8, Balanced 9; a ceiling, a thin pool gets fewer, never filler). Hard caps inside `pick`: at most 2 shuffle-hand draws, 1 turn-ending, 1 conditional. Coin-flip and guess cards stay out (weak / dead as in D1). Copies per name stay 3 (4 for the best search Item).
+- **Per-archetype budgets (ceilings, midpoint of 12.5):**
+  | Archetype | core (draw / search / setup) | gust | switch | accel | recover | tool | stadium |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Evolution engine | 10 (+ Rare Candy / evolution search inside it) | 2 | 3 | 1 | 1 | 2 | 1 |
+  | Basic beatdown | 8 (Basic search inside it) | 2 | 2 | 3 | 2 | 2 (damage boost first) | 0 |
+  | Balanced / two-type | 9 | 2 | 3 | 1 | 1 | 2 | 1 |
+  `heal` keeps 1 slot. The candidate's shape picks the table row, so the three candidates stop sharing one Trainer list.
+- **Unconditional draw first:** within the core budget, rank puts unconditional draw (Professor's Research, Lillie's Determination, Iono-type) and Arven-type search ahead of anything with a penalty. Items 14-18 overall; the best search Item (Ultra Ball / Poffin / Night Stretcher class by score) up to 4 copies, other cards 1-2 unless their role is core.
+- **Discard-hand draws are weak:** new penalty `discard_hand` (draw that discards the hand or pays with it: Kamado, Kofu, Youngster, Surfer, Shauntal) so they fall under the 1.0 floor and appear in "Not used and why". One curated override per card where the parser cannot see it.
+- **Retreat data:** deck entries carry `retreat` (cost count) so Rescue Board / Air Balloon-type Tools are live only with Pokémon of retreat 2 or more, and take copies = number of such Pokémon (max 2); with none they are left out ("no Pokémon with a retreat cost of 2 or more").
+- **Hints (second kind):** when a role budget the archetype wants (core / gust / switch) ends with empty slots and the catalog holds a known staple the user does not own (Boss's Orders, Ultra Ball, Switch, Nest Ball...), the candidate returns a hint `{kind: "trainer", name, role}` and the page shows it with the wishlist button, like the Pokémon one-card-away hints.
+- **Tests:** golden per archetype budget (each row's ceilings respected, rows differ), Supporter caps, discard-hand cards left out, retreat tools, determinism (same seed = same output), Hypothesis property: no deck breaks the Supporter / budget caps and every Trainer keeps a live target.
+- **Not in D2:** Pokémon choice (D3), Special Energy and acceleration sizing (D4).
