@@ -31,7 +31,7 @@ async def test_unknown_card_404_and_unique_key(db):
     await setup(db, owned=False)
     await wishlist.add(db, WishIn(card_id=CID))
     with pytest.raises(DuplicateKeyError):
-        await db.wishlist.insert_one({"wish_key": wishlist.make_wish_key(CID, None, None), "card_id": CID})
+        await db.wishlist.insert_one({"game": "pokemon", "wish_key": wishlist.make_wish_key(CID, None, None), "card_id": CID})
 
 
 async def test_graded_want_without_graded_price_is_not_priced(db):

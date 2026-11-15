@@ -14,7 +14,7 @@ from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
 from app.services.pricing import store_scraped_points, tracked_card_ids
 from app.services.sales import store_chart_seed, store_sales
-from app.services.snapshots import take_snapshot
+from app.services.snapshots import evaluate_alerts_all, take_all
 
 log = logging.getLogger(__name__)
 
@@ -281,9 +281,9 @@ async def _after_run(db, owned_ok: bool, since: datetime, stats: dict):
     else evaluate alerts directly so wishlist target alerts fire without waiting. Never fails the run."""
     try:
         if owned_ok:
-            await take_snapshot(db)
+            await take_all(db)
         else:
-            await alerts.evaluate(db)
+            await evaluate_alerts_all(db)
         stats["alerts_fired"] = await db.alert_events.count_documents({"type": "alert", "fired_at": {"$gte": since}})
     except Exception:  # noqa: BLE001
         log.exception("post-fetch snapshot/alert evaluation failed")

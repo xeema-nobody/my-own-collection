@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
+from app.game import current, gf
+from app.config import enabled_games
 from app.db.models import CollectionIn, DeckCardIn
 from app.services import collection as collection_svc
 from app.services import collection_query as cq
@@ -33,12 +35,12 @@ async def add(db, i: DeckCardIn) -> dict:
     now = datetime.now(timezone.utc)
     key = make_key(i.card_id, i.variant, i.language)
     await db.deck_cards.update_one(
-        {"stack_key": key},
+        gf(stack_key=key),
         {"$inc": {"quantity": i.quantity}, "$set": {"updated_at": now},
-         "$setOnInsert": {"stack_key": key, "card_id": i.card_id, "variant": i.variant, "language": i.language,
+         "$setOnInsert": {"game": current(), "stack_key": key, "card_id": i.card_id, "variant": i.variant, "language": i.language,
                           "condition": None, "grading": None, "notes": i.notes, "created_at": now}},
         upsert=True)
-    return out(await db.deck_cards.find_one({"stack_key": key}))
+    return out(await db.deck_cards.find_one(gf(stack_key=key)))
 
 
 async def bulk_add(db, items: list[DeckCardIn]) -> dict:
@@ -62,7 +64,7 @@ async def bulk_add(db, items: list[DeckCardIn]) -> dict:
 
 async def reserved_map(db, exclude_deck: str | None = None) -> dict[str, int]:
     """Copies of each stack locked by decks ({stack_id: copies}); `exclude_deck` leaves one deck out (its own edit)."""
-    match = {"_id": {"$ne": ObjectId(exclude_deck)}} if exclude_deck else {}
+    match = gf(**({"_id": {"$ne": ObjectId(exclude_deck)}} if exclude_deck else {}))
     return {r["_id"]: r["n"] async for r in db.decks.aggregate([
         {"$match": match}, {"$unwind": "$cards"}, {"$group": {"_id": "$cards.stack_id", "n": {"$sum": "$cards.quantity"}}}])}
 
@@ -77,7 +79,7 @@ async def counts_for_set(db, set_id: str) -> dict[str, int]:
     """Copies already in Deck cards per card of one set ({card_id: copies})."""
     ids = await db.cards.distinct("_id", {"set.id": set_id})
     return {r["_id"]: r["n"] async for r in db.deck_cards.aggregate([
-        {"$match": {"card_id": {"$in": ids}}}, {"$group": {"_id": "$card_id", "n": {"$sum": "$quantity"}}}])}
+        {"$match": gf(card_id={"$in": ids})}, {"$group": {"_id": "$card_id", "n": {"$sum": "$quantity"}}}])}
 
 
 def out(d: dict) -> dict:
@@ -89,7 +91,7 @@ def out(d: dict) -> dict:
 
 async def valuate(db) -> list[dict]:
     """Deck stacks valued like raw copies (same resolver as the collection, own rows, never cached with it)."""
-    return await collection_svc.valuate_items(db, await db.deck_cards.find({}).to_list(None))
+    return await collection_svc.valuate_items(db, await db.deck_cards.find(gf()).to_list(None))
 
 
 def pool_value(rows: list[dict]) -> dict:
@@ -104,7 +106,7 @@ async def list_items(db, q: cq.Query, supertype: str | None = None, copies_min: 
     held = await reserved_map(db)
     decks = {}
     if held:
-        async for d in db.decks.find({}, {"name": 1, "cards": 1}):
+        async for d in db.decks.find(gf(), {"name": 1, "cards": 1}):
             for c in d.get("cards") or []:
                 decks.setdefault(c["stack_id"], []).append({"id": str(d["_id"]), "name": d["name"], "quantity": c["quantity"]})
     if reservation == "free":
@@ -163,13 +165,15 @@ async def remove(db, id_: str, quantity: int | None = None) -> dict:
 
 async def _log_move(db, direction: str, it: dict, qty: int, extra: dict) -> None:
     await db.deck_moves.insert_one({
-        "at": datetime.now(timezone.utc), "direction": direction, "card_id": it["card_id"], "variant": it.get("variant"),
+        "game": current(), "at": datetime.now(timezone.utc), "direction": direction, "card_id": it["card_id"], "variant": it.get("variant"),
         "language": it.get("language"), "quantity": qty, **extra})
 
 
 async def move_to_deck(db, item_id: str, quantity: int) -> dict:
     """Collection stack -> Deck cards. Raw cards only; condition, cost and photos stay in the log / are dropped by the
     user's choice. The log row is written first and the source is decremented last, so a crash duplicates, never loses."""
+    if not enabled_games()[current()].get("decks"):
+        raise HTTPException(404, "not available for this game")
     it = await db.collection_items.find_one({"_id": collection_svc.oid(item_id)})
     if not it:
         raise HTTPException(404, "item not found")
@@ -214,7 +218,7 @@ async def move_to_collection(db, id_: str, quantity: int, condition: str) -> dic
 
 async def recent_moves(db, limit: int = 50) -> list[dict]:
     out_ = []
-    async for m in db.deck_moves.find().sort("at", -1).limit(limit):
+    async for m in db.deck_moves.find(gf()).sort("at", -1).limit(limit):
         m["id"] = str(m.pop("_id"))
         m["at"] = m["at"].isoformat()
         out_.append(m)

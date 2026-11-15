@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
+from app.game import current, gf
 from app.db.models import AlertIn, WishIn, WishPatch
 from app.services import alerts
 from app.services.collection import oid, valuate_wishlist
@@ -62,12 +63,12 @@ async def add(db, body: WishIn) -> dict:
         if f in body.model_fields_set:
             sets[f] = getattr(body, f)
     await db.wishlist.update_one(
-        {"wish_key": key},
-        {"$set": sets, "$setOnInsert": {"wish_key": key, "card_id": body.card_id, "variant": body.variant,
+        gf(wish_key=key),
+        {"$set": sets, "$setOnInsert": {"game": current(), "wish_key": key, "card_id": body.card_id, "variant": body.variant,
                                         "grading": body.grading.model_dump() if body.grading else None,
                                         "created_at": now}},
         upsert=True)
-    w = await db.wishlist.find_one({"wish_key": key})
+    w = await db.wishlist.find_one(gf(wish_key=key))
     await sync_alert(db, w)
     return await _one(db, w)
 
@@ -78,7 +79,7 @@ async def _one(db, w: dict) -> dict:
 
 async def list_(db, card_id: str | None = None) -> list[dict]:
     vals = {v["item"]["_id"]: v for v in await valuate_wishlist(db)}
-    flt = {"card_id": card_id} if card_id else {}
+    flt = gf(**({"card_id": card_id} if card_id else {}))
     return [_out(w, vals.get(w["_id"])) async for w in db.wishlist.find(flt).sort("created_at", -1)]
 
 
@@ -86,10 +87,10 @@ async def patch(db, id_: str, body: WishPatch) -> dict:
     upd = body.model_dump(exclude_unset=True)
     if upd:
         upd["updated_at"] = datetime.now(timezone.utc)
-        r = await db.wishlist.update_one({"_id": oid(id_)}, {"$set": upd})
+        r = await db.wishlist.update_one(gf(_id=oid(id_)), {"$set": upd})
         if not r.matched_count:
             raise HTTPException(404, "wishlist entry not found")
-    w = await db.wishlist.find_one({"_id": oid(id_)})
+    w = await db.wishlist.find_one(gf(_id=oid(id_)))
     if not w:
         raise HTTPException(404, "wishlist entry not found")
     await sync_alert(db, w)
@@ -97,7 +98,7 @@ async def patch(db, id_: str, body: WishPatch) -> dict:
 
 
 async def remove(db, id_: str) -> None:
-    r = await db.wishlist.delete_one({"_id": oid(id_)})
+    r = await db.wishlist.delete_one(gf(_id=oid(id_)))
     if not r.deleted_count:
         raise HTTPException(404, "wishlist entry not found")
     await db.alerts.delete_many({"scope": "wish", "wish_id": id_})   # rules of a gone entry would never evaluate

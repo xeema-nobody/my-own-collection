@@ -30,7 +30,8 @@ def _item_row(d: dict) -> dict:
 
 
 async def export_items(db) -> list[dict]:
-    return [_item_row(d) async for d in db.collection_items.find().sort("created_at", 1)]
+    from app.services.collection import in_game
+    return [_item_row(d) for d in await in_game(db, [d async for d in db.collection_items.find().sort("created_at", 1)])]
 
 
 def to_json(items: list[dict]) -> str:

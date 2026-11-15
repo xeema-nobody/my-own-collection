@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
+from app.game import gf
 from app.db.models import BulkSaleIn, StackSaleIn
 from app.services import valuation_cache
-from app.services.collection import oid
+from app.services.collection import in_game, oid
 from app.services.pricing import get_rates
 
 
@@ -71,7 +72,7 @@ async def bulk_set(db, body: BulkSaleIn) -> dict:
 async def report(db) -> dict:
     """Ready / listed (by platform) now, and sold totals from the exit history. Realised profit and
     average days listed only count sales where they are known (never counted as 0)."""
-    items = [i async for i in db.collection_items.find({"sale.status": {"$in": ["ready", "listed", "reserved", "withdrawn"]}})]
+    items = await in_game(db, [i async for i in db.collection_items.find({"sale.status": {"$in": ["ready", "listed", "reserved", "withdrawn"]}})])
     by_status: dict[str, dict] = {}
     platforms: dict[str, dict] = {}
     for it in items:
@@ -85,7 +86,7 @@ async def report(db) -> dict:
                 p["stacks"] += 1
                 p["cards"] += it["quantity"]
                 p["value"] += (l.get("asking_base") or 0) * it["quantity"]
-    sold = [x async for x in db.collection_exits.find({"reason": "sold"})]
+    sold = [x async for x in db.collection_exits.find(gf(reason="sold"))]
     rev = sum((x.get("price") or 0) * x["quantity"] for x in sold if x.get("currency", "EUR") == "EUR")
     known = [x["realised"] for x in sold if x.get("realised") is not None]
     days = [x["listed_days"] for x in sold if x.get("listed_days") is not None]

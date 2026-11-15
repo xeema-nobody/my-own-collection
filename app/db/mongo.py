@@ -5,7 +5,7 @@ from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import OperationFailure
 
 from app.config import settings
-from app.db import migrate_prices_v2, migrate_sealed_v1
+from app.db import migrate_game_v1, migrate_prices_v2, migrate_sealed_v1
 from app.services import jobs
 
 _client: AsyncIOMotorClient | None = None
@@ -30,8 +30,19 @@ def get_db() -> AsyncIOMotorDatabase:
     return _db
 
 
+async def _replace_unique(coll, old: str, keys: list, name: str) -> None:
+    """Swap a single-field unique index for its (game, ...) version: build the new one, then drop the old."""
+    await coll.create_index(keys, unique=True, name=name)
+    try:
+        await coll.drop_index(old)
+    except OperationFailure:  # already gone (fresh database or a previous boot)
+        pass
+
+
 async def init_indexes() -> None:
     db = get_db()
+    # Backfill `game` first: the (game, key) unique indexes below must see every document with one.
+    await migrate_game_v1.migrate(db)
     # Search is a regex over `search_text`; the old text index was never queried (15 MB at 20k cards).
     try:
         await db.cards.drop_index("cards_text")
@@ -50,19 +61,26 @@ async def init_indexes() -> None:
     )
     await db.collection_items.create_index([("card_id", ASCENDING)])
     # Deck cards inventory (Step 8a): one stack per card/variant/language, never part of the collection value.
-    await db.deck_cards.create_index([("stack_key", ASCENDING)], unique=True)
+    await _replace_unique(db.deck_cards, "stack_key_1", [("game", 1), ("stack_key", 1)], "deck_cards_game_stack_key")
     await db.deck_cards.create_index([("card_id", ASCENDING)])
     await db.deck_moves.create_index([("at", DESCENDING)])
     await db.deck_listings.create_index([("state", ASCENDING), ("created_at", ASCENDING)])
     await db.deck_listings.create_index([("deck_ids", ASCENDING)])
     await db.deck_exits.create_index([("created_at", ASCENDING)])
     await db.decks.create_index([("cards.stack_id", ASCENDING)])   # reservation lookups (Step 8b)
-    await db.publish_queue.create_index([("state", ASCENDING), ("created_at", ASCENDING)])
+    await db.publish_queue.create_index([("game", 1), ("state", ASCENDING), ("created_at", ASCENDING)])
+    await db.decks.create_index([("game", 1), ("updated_at", DESCENDING)])
+    await db.deck_exits.create_index([("game", 1), ("created_at", DESCENDING)])
+    await db.collection_exits.create_index([("game", 1), ("created_at", DESCENDING)])
+    await db.openings.create_index([("game", 1), ("created_at", DESCENDING)])
+    await db.alerts.create_index([("game", 1), ("enabled", 1)])
+    await db.alert_events.create_index([("game", 1), ("read", 1), ("fired_at", -1)])
+    await db.scan_sessions.create_index([("game", 1), ("status", 1)])
     await db.cards.create_index([("kind", ASCENDING)], sparse=True)
     await db.photos.create_index([("stack_id", ASCENDING), ("order", ASCENDING)])
     await db.collection_edits.create_index([("item_id", ASCENDING), ("at", DESCENDING)])
     await db.list_presets.create_index([("scope", ASCENDING), ("name", ASCENDING)], unique=True)
-    await db.wishlist.create_index([("wish_key", ASCENDING)], unique=True)
+    await _replace_unique(db.wishlist, "wish_key_1", [("game", 1), ("wish_key", 1)], "wishlist_game_wish_key")
     await db.wishlist.create_index([("card_id", ASCENDING)])
     # Rows must carry observed_on (and old index gone) before the v2 unique key can build.
     await migrate_prices_v2.migrate(db)
@@ -78,7 +96,7 @@ async def init_indexes() -> None:
         partialFilterExpression={"listing_id": {"$type": "string"}})
     await db.product_matches.create_index([("card_id", 1)])
     await db.fetch_log.create_index([("card_id", 1)])
-    await db.collection_snapshots.create_index([("date", ASCENDING)], unique=True)
+    await _replace_unique(db.collection_snapshots, "date_1", [("game", 1), ("date", 1)], "snapshots_game_date")
     await db.alerts.create_index([("enabled", 1)])
     await db.alert_events.create_index([("read", 1), ("fired_at", -1)])
     # System items dedupe on `key` (e.g. one 'fetch skipped' per day); rule events carry no key.

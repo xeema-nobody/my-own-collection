@@ -10,6 +10,7 @@ from bson import ObjectId
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
+from app.game import current
 from app.config import settings
 from app.db.models import RepriceConfirmIn, StackSaleIn
 from app.services import collection as svc
@@ -31,7 +32,7 @@ def suggested(market: int | None, markup_pct: int | None = None) -> int | None:
 
 
 async def _listed(db) -> list[dict]:
-    return await db.collection_items.find({"sale.status": "listed"}).to_list(None)
+    return await svc.in_game(db, await db.collection_items.find({"sale.status": "listed"}).to_list(None))
 
 
 async def _last_comps(db, item: dict, rates: dict, since: datetime | None = None, limit: int = 1) -> list[dict]:
@@ -104,7 +105,7 @@ async def confirm(db, body: RepriceConfirmIn) -> dict:
 
 async def _event(db, key: str, text: str, item: dict, etype: str, now: datetime, **extra) -> bool:
     try:
-        await db.alert_events.insert_one({"type": etype, "key": key, "rule": text, "name": extra.pop("name", None),
+        await db.alert_events.insert_one({"game": current(), "type": etype, "key": key, "rule": text, "name": extra.pop("name", None),
                                           "card_id": item["card_id"], "item_id": str(item["_id"]),
                                           "fired_at": now, "read": False, **extra})
     except DuplicateKeyError:

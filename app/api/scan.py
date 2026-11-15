@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app.api.deps import ensure_idle, get_db, spawn
+from app.api.deps import get_game, ensure_idle, get_db, spawn
 from app.config import settings
 from app.db.models import CollectionIn, DeckCardIn, ScanSessionIn
 from app.providers.ocr import ImageError, OcrUnavailable, get_ocr
@@ -9,7 +9,7 @@ from app.security import require_laptop
 from app.services import scan as svc
 from app.services.refresh import price_new_tracked
 
-router = APIRouter(prefix="/api/scan", tags=["scan"])
+router = APIRouter(prefix="/api/scan", tags=["scan"], dependencies=[Depends(get_game)])
 
 
 @router.get("/me")

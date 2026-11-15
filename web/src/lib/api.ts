@@ -27,6 +27,13 @@ export type RepriceRow = {
   last_sold: { price: number; currency: string | null; price_base: number | null; source: string | null; sold_at: string | null; condition_unknown: boolean } | null };
 export type RepriceTable = { markup_pct: number; threshold_pct: number; rows: RepriceRow[] };
 
+// Game selector (Step 8f C): every request carries the active game. Set by GameProvider; "pokemon" until then.
+let activeGame = "pokemon";
+export const setApiGame = (g: string) => { activeGame = g; };
+export const getApiGame = () => activeGame;
+export type GameInfo = { id: string; label: string; decks: boolean };
+export type GamesResponse = { default: string; games: GameInfo[] };
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -34,7 +41,7 @@ export class ApiError extends Error {
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(BASE + path, {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
+    headers: { "content-type": "application/json", "X-Moc-Game": activeGame, ...(init?.headers || {}) },
   });
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
@@ -203,6 +210,7 @@ const candBody = (p: DeckProposal) => ({ name: p.name, level: p.level, power: p.
   cards: p.cards.map((c) => ({ stack_id: c.stack_id, quantity: c.quantity })) });
 
 export const api = {
+  games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
   priceHistory: (id: string, p: { source?: string[]; kind?: string; grade_key?: string; days?: number } = {}) =>
@@ -227,9 +235,9 @@ export const api = {
   presets: (scope: PresetScope) => req<Preset[]>("/api/collection/presets" + qs({ scope })),
   savePreset: (b: { name: string; scope: PresetScope; query: Record<string, string> }) => req<Preset>("/api/collection/presets", post(b)),
   deletePreset: (id: string) => req<void>(`/api/collection/presets/${id}`, { method: "DELETE" }),
-  exportCollectionUrl: (format: "json" | "csv") => `${BASE}/api/collection/export?format=${format}`,
+  exportCollectionUrl: (format: "json" | "csv") => `${BASE}/api/collection/export${qs({ format, game: activeGame })}`,
   importCollection: async (file: File, format: "json" | "csv", mode: "set" | "add") => {
-    const r = await fetch(`${BASE}/api/collection/import${qs({ format, mode })}`, { method: "POST", body: file });
+    const r = await fetch(`${BASE}/api/collection/import${qs({ format, mode })}`, { method: "POST", body: file, headers: { "X-Moc-Game": activeGame } });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(typeof body.detail === "string" ? body.detail : r.statusText, r.status);
     return body as { created: number; updated: number; errors: { row: number; error: string }[] };
@@ -255,7 +263,7 @@ export const api = {
   listingPack: (b: { ids: string[]; platform: "vinted" | "cardmarket"; strategy: PackStrategy; pct: number }) =>
     req<ListingPack>("/api/collection/listing-pack", post(b)),
   listingPackCsvUrl: (ids: string[], strategy: PackStrategy, pct: number) =>
-    `${BASE}/api/collection/listing-pack.csv${qs({ ids: ids.join(","), strategy, pct })}`,
+    `${BASE}/api/collection/listing-pack.csv${qs({ ids: ids.join(","), strategy, pct, game: activeGame })}`,
   publishConfirm: (items: PublishRow[]) => req<PublishConfirmResult>("/api/publish/confirm", post({ items })),
   publishQueue: (states?: PublishState[], itemId?: string) => req<PublishEntry[]>(`/api/publish/queue${qs({ state: states, item_id: itemId })}`),
   publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${itemId}/remove`, { method: "POST" }),

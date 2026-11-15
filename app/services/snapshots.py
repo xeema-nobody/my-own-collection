@@ -2,6 +2,8 @@ import logging
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from app.config import DEFAULT_GAME, enabled_games
+from app.game import current, gf, use_game
 from app.config import settings
 from app.services import acquisition, alerts, reprice, sealed
 from app.services.collection import source_ids, valuate
@@ -36,7 +38,7 @@ async def take_snapshot(db) -> dict:
             by_tcg[v["card"]["tcg"]] += v["value"]
     cs = acquisition.cost_stats(vals)
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    doc = {"date": date, "base_currency": settings.base_currency, "totals_by_source": totals, "weak_by_source": weak,
+    doc = {"game": current(), "date": date, "base_currency": settings.base_currency, "totals_by_source": totals, "weak_by_source": weak,
            "total_value": sum(v["value"] or 0 for v in vals), "value_kind_breakdown": dict(by_kind),
            "estimated_count": sum(1 for v in vals if v["estimated"]),
            "total_cost": cs["cost"], "total_cost_ex_pulled": cs["cost_ex_pulled"],
@@ -48,10 +50,25 @@ async def take_snapshot(db) -> dict:
            "sealed_value": (await sealed.summary(db))["value"],
            "breakdowns": {"by_set": dict(by_set), "by_rarity": dict(by_rarity), "by_tcg": dict(by_tcg)},
            "taken_at": datetime.now(timezone.utc)}
-    await db.collection_snapshots.update_one({"date": date}, {"$set": doc}, upsert=True)
+    await db.collection_snapshots.update_one(gf(date=date), {"$set": doc}, upsert=True)
     try:
         await alerts.evaluate(db, vals)
     except Exception:  # noqa: BLE001 - alerts must never break a snapshot
         log.exception("alert evaluation failed")
     await reprice.evaluate(db)   # listed stacks: price moves + sold comps (never raises)
     return doc
+
+
+async def take_all(db) -> dict:
+    """Background callers have no request: one snapshot per enabled game. Returns the default game's document."""
+    docs = {}
+    for g in enabled_games():
+        with use_game(g):
+            docs[g] = await take_snapshot(db)
+    return docs[DEFAULT_GAME]
+
+
+async def evaluate_alerts_all(db) -> None:
+    for g in enabled_games():
+        with use_game(g):
+            await alerts.evaluate(db)

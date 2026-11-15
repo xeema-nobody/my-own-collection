@@ -13,6 +13,7 @@ from bson import ObjectId
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
+from app.game import current, gf, stamp
 from app.config import settings
 from app.db.models import AlertIn, AlertPatch
 from app.services.collection import is_sealed, oid, valuate, valuate_wishlist
@@ -101,7 +102,7 @@ def _event(rule: dict, m: dict, now: datetime) -> dict:
 
 async def evaluate(db, vals: list[dict] | None = None) -> int:
     """Check every enabled rule; returns how many events were raised. Pass `vals` to reuse a valuation."""
-    rules = await db.alerts.find({"enabled": True}).to_list(None)
+    rules = await db.alerts.find(gf(enabled=True)).to_list(None)
     if not rules:
         return 0
     now = datetime.now(timezone.utc)
@@ -133,7 +134,7 @@ async def evaluate(db, vals: list[dict] | None = None) -> int:
                 continue
             r = await db.alerts.update_one({"_id": rule["_id"], "triggered": False}, {"$set": {**upd, "triggered": True}})
             if r.modified_count == 1:
-                await db.alert_events.insert_one(_event(rule, m, now))
+                await db.alert_events.insert_one(stamp(_event(rule, m, now), rule.get("game")))
                 fired += 1
             else:
                 await db.alerts.update_one({"_id": rule["_id"]}, {"$set": upd})
@@ -154,8 +155,8 @@ async def prune_events(db, now: datetime | None = None, keep_days: int | None = 
 async def notify_system(db, key: str, text: str) -> bool:
     """Inbox item for an operational problem; `key` dedupes (e.g. 'fetch_skipped:2026-10-28')."""
     try:
-        await db.alert_events.insert_one({"type": "system", "key": key, "rule": text, "name": None, "card_id": None,
-                                          "fired_at": datetime.now(timezone.utc), "read": False})
+        await db.alert_events.insert_one(stamp({"type": "system", "key": key, "rule": text, "name": None, "card_id": None,
+                                          "fired_at": datetime.now(timezone.utc), "read": False}))
     except DuplicateKeyError:
         return False
     return True
@@ -189,14 +190,14 @@ async def _label(db, body: AlertIn) -> tuple[str | None, str | None]:
 
 async def create(db, body: AlertIn) -> dict:
     label, card_id = await _label(db, body)
-    doc = {**body.model_dump(), "card_id": card_id, "label": label, "triggered": False, "last_value": None,
+    doc = {"game": current(), **body.model_dump(), "card_id": card_id, "label": label, "triggered": False, "last_value": None,
            "last_pct": None, "last_eval": None, "created_at": datetime.now(timezone.utc)}
     r = await db.alerts.insert_one(doc)
     return _out({**doc, "_id": r.inserted_id})
 
 
 async def list_rules(db) -> list[dict]:
-    return [_out(d) async for d in db.alerts.find().sort("created_at", -1)]
+    return [_out(d) async for d in db.alerts.find(gf()).sort("created_at", -1)]
 
 
 async def patch(db, id_: str, body: AlertPatch) -> dict:
@@ -226,16 +227,16 @@ def _event_out(d: dict) -> dict:
 
 
 async def events(db, unread: bool = False, limit: int = 100) -> list[dict]:
-    flt = {"read": False} if unread else {}
+    flt = gf(**({"read": False} if unread else {}))
     return [_event_out(d) async for d in db.alert_events.find(flt).sort("fired_at", -1).limit(limit)]
 
 
 async def unread_count(db) -> int:
-    return await db.alert_events.count_documents({"read": False})
+    return await db.alert_events.count_documents(gf(read=False))
 
 
 async def mark_read(db, ids: list[str] | None = None) -> int:
-    flt: dict = {"read": False}
+    flt: dict = gf(read=False)
     if ids is not None:
         flt["_id"] = {"$in": [ObjectId(i) for i in ids if ObjectId.is_valid(i)]}
     return (await db.alert_events.update_many(flt, {"$set": {"read": True}})).modified_count

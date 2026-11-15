@@ -5,7 +5,7 @@ from app.db.mongo import get_db
 from app.services.catalog_provider import get_catalog, get_ja_catalog
 from app.services import jobs
 from app.services.pricing import get_rates, store_card_prices, tracked_card_ids
-from app.services.snapshots import take_snapshot
+from app.services.snapshots import take_all
 
 log = logging.getLogger(__name__)
 SCOPES = ("tracked", "collection", "wishlist")   # all of them write only tracked cards
@@ -58,7 +58,7 @@ async def refresh_prices(scope: str = "tracked", sets: list[str] | None = None, 
                 log.warning("refresh set %s failed: %s", sid, e)
                 stats["errors"] += 1
         if scope != DECK_SCOPE:
-            await take_snapshot(db)
+            await take_all(db)
         await jobs.finish(db, job, "ok" if not stats["errors"] else "partial", stats)
     except Exception as e:  # noqa: BLE001
         await jobs.finish(db, job, "error", stats, str(e))

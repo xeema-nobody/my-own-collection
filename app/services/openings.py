@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
+from app.game import current, gf
 from app.config import settings
 from app.db.models import CollectionIn, OpenIn, PullIn
 from app.services import collection as coll
@@ -69,7 +70,7 @@ async def open_product(db, item_id: str, body: OpenIn) -> dict:
     qty = min(body.quantity, it["quantity"])
     now = datetime.now(timezone.utc)
     day = (body.date or now.date()).isoformat()
-    op = {"_id": ObjectId(), "card_id": it["card_id"], "name": card.get("name") or it["card_id"], "quantity": qty,
+    op = {"_id": ObjectId(), "game": current(), "card_id": it["card_id"], "name": card.get("name") or it["card_id"], "quantity": qty,
           "date": day, "note": body.note, "extras": body.extras,
           "acquired": it.get("acquired"),  # cost snapshot of the opened units (informational, no allocation)
           "pulls": [], "created_at": now}
@@ -96,7 +97,7 @@ async def get(db, opening_id: str) -> dict:
 
 
 async def list_openings(db, limit: int = 100) -> list[dict]:
-    return await _list(db, [o async for o in db.openings.find().sort("created_at", -1).limit(limit)])
+    return await _list(db, [o async for o in db.openings.find(gf()).sort("created_at", -1).limit(limit)])
 
 
 async def _list(db, ops: list[dict]) -> list[dict]:
@@ -119,7 +120,7 @@ def _ratio(a: int | None, b: int | None) -> float | None:
 async def report(db) -> dict:
     """Opening ROI (roadmap Step 7 slice 3, decisions.md 'Opening result report'). Read-only.
     Pull value = today's market value of the pulled copies; unpriced pulls are counted, never valued 0."""
-    ops = [o async for o in db.openings.find().sort("created_at", -1)]
+    ops = [o async for o in db.openings.find(gf()).sort("created_at", -1)]
     rates = await get_rates(db)
     box_ids = list({o["card_id"] for o in ops})
     boxes = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": box_ids}}, {"language": 1, "name": 1})}
@@ -179,8 +180,8 @@ async def report(db) -> dict:
         p["units"] += v["item"]["quantity"]
         p["value"] += v["value"] or 0
         p["cost"] += v["cost"] or 0
-    sealed_ids = [c["_id"] async for c in db.cards.find({"kind": "sealed"}, {"_id": 1})]
-    async for e in db.collection_exits.find({"reason": "sold", "card_id": {"$in": sealed_ids}}):
+    sealed_ids = [c["_id"] async for c in db.cards.find({"kind": "sealed", "tcg": current()}, {"_id": 1})]
+    async for e in db.collection_exits.find(gf(reason="sold", card_id={"$in": sealed_ids})):
         s = prod(e["card_id"], None)["sold"]
         r = rates.get(e.get("currency", "EUR"))
         s["units"] += e["quantity"]

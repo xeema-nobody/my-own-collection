@@ -2,13 +2,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import ensure_idle, get_db, spawn
+from app.api.deps import decks_game, ensure_idle, get_db, spawn
 from app.db.models import CandPlaytest, DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart, ProposalAccept, ProposeIn
 from app.security import require_laptop
 from app.services import decks as svc
 
 # Laptop only: nothing here is in the phone allowlist.
-router = APIRouter(prefix="/api/decks", tags=["decks"], dependencies=[Depends(require_laptop)])
+router = APIRouter(prefix="/api/decks", tags=["decks"], dependencies=[Depends(require_laptop), Depends(decks_game)])
 
 
 @router.get("")

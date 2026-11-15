@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
+from app.game import current, gf
 from app.db.models import DeckListingIn, DeckListingPatch, DeckSaleSettings, DeckSellIn
 from app.services import decks as decks_svc
 from app.services import photos as photos_svc
@@ -125,7 +126,7 @@ async def _deck_facts(db, deck_id: str) -> dict:
 
 
 async def _busy(db, deck_ids: list[str], exclude: str | None = None) -> None:
-    q: dict = {"deck_ids": {"$in": deck_ids}, "state": {"$in": list(OPEN)}}
+    q: dict = gf(deck_ids={"$in": deck_ids}, state={"$in": list(OPEN)})
     if exclude:
         q["_id"] = {"$ne": oid(exclude)}
     other = await db.deck_listings.find_one(q, {"_id": 1})
@@ -139,7 +140,7 @@ async def draft(db, kind: str, deck_ids: list[str], level: str | None, discount:
     if kind == "mystery":
         if level is None:
             raise HTTPException(422, "mystery listing needs a level")
-        pool = [d async for d in db.decks.find({"random_eligible": True, "level": level})]
+        pool = [d async for d in db.decks.find(gf(random_eligible=True, level=level))]
         vals = []
         for d in pool:
             try:
@@ -176,7 +177,7 @@ async def create(db, i: DeckListingIn) -> dict:
     if i.deck_ids:
         await _busy(db, i.deck_ids)
     now = datetime.now(timezone.utc)
-    doc = {"kind": i.kind, "deck_ids": i.deck_ids, "level": i.level, "discount_pct": i.discount_pct, "title": g["title"],
+    doc = {"game": current(), "kind": i.kind, "deck_ids": i.deck_ids, "level": i.level, "discount_pct": i.discount_pct, "title": g["title"],
            "description": g["description"], "price": g["price"], "currency": "EUR", "category": DEFAULT_CATEGORY,
            "parcel": "medium", "condition": "Good", "state": "draft", "url": None, "created_at": now, "updated_at": now}
     doc["_id"] = (await db.deck_listings.insert_one(doc)).inserted_id
@@ -192,7 +193,7 @@ async def get(db, id_: str) -> dict:
 
 
 async def list_all(db, states: list[str] | None = None) -> list[dict]:
-    q = {"state": {"$in": states}} if states else {}
+    q = gf(**({"state": {"$in": states}} if states else {}))
     return [await get(db, str(d["_id"])) async for d in db.deck_listings.find(q, {"_id": 1}).sort("created_at", -1)]
 
 
@@ -241,13 +242,13 @@ def realised(price: int, fees: int | None, shipping: int | None) -> int:
 
 
 async def _pick_mystery(db, d: dict, deck_id: str | None) -> str:
-    q = {"random_eligible": True, "level": d["level"]}
+    q = gf(random_eligible=True, level=d["level"])
     pool = [str(x["_id"]) async for x in db.decks.find(q, {"_id": 1})]
     if deck_id:
         if deck_id not in pool:
             raise HTTPException(422, "that deck is not random-eligible at this level")
         return deck_id
-    busy = {i for x in await db.deck_listings.find({"state": {"$in": list(OPEN)}}, {"deck_ids": 1}).to_list(None) for i in x["deck_ids"]}
+    busy = {i for x in await db.deck_listings.find(gf(state={"$in": list(OPEN)}), {"deck_ids": 1}).to_list(None) for i in x["deck_ids"]}
     free = [i for i in pool if i not in busy]
     if not free:
         raise HTTPException(409, "no random-eligible deck of this level is available")
@@ -279,7 +280,7 @@ async def sell(db, id_: str, b: DeckSellIn) -> dict:
     now = datetime.now(timezone.utc)
     day = (b.date or now.date()).isoformat()
     await db.deck_exits.insert_one({
-        "listing_id": id_, "kind": d["kind"], "title": d["title"], "decks": snaps, "price": b.price, "currency": b.currency,
+        "game": current(), "listing_id": id_, "kind": d["kind"], "title": d["title"], "decks": snaps, "price": b.price, "currency": b.currency,
         "fees": b.fees, "shipping_paid": b.shipping_paid, "realised": realised(b.price, b.fees, b.shipping_paid),
         "platform": b.platform, "date": day, "note": b.note, "created_at": now})
     await db.decks.delete_many({"_id": {"$in": [decks_svc.oid(i) for i in ids]}})
@@ -298,7 +299,7 @@ async def sell(db, id_: str, b: DeckSellIn) -> dict:
 
 async def exits(db, limit: int = 100) -> list[dict]:
     out = []
-    async for e in db.deck_exits.find().sort("created_at", -1).limit(limit):
+    async for e in db.deck_exits.find(gf()).sort("created_at", -1).limit(limit):
         e["id"] = str(e.pop("_id"))
         e["created_at"] = e["created_at"].isoformat()
         out.append(e)

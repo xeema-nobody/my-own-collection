@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Query
+from fastapi import Depends, APIRouter, Query
 from pydantic import BaseModel
 
-from app.api.deps import get_db
+from app.api.deps import get_game, get_db
 from app.db.models import AlertIn, AlertPatch
 from app.services import alerts as svc
 
-router = APIRouter(prefix="/api/alerts", tags=["alerts"])
+router = APIRouter(prefix="/api/alerts", tags=["alerts"], dependencies=[Depends(get_game)])
 
 
 class ReadIn(BaseModel):

@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from statistics import mean
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import Depends, APIRouter, HTTPException, Query
 
 from app.services import valuation_cache
-from app.api.deps import clean, ensure_idle, get_db, spawn
+from app.game import current
+from app.api.deps import get_game, clean, ensure_idle, get_db, spawn
 from app.config import settings
 from app.db.models import CardFetchIn, MatchIn, SaleIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
@@ -17,7 +18,7 @@ from app.services.price_matrix import build_matrix, value_of
 from app.services.search import build_query, exclude_sealed, find_page
 from app.services.sets import language_filter, sets_with_stats
 
-router = APIRouter(prefix="/api", tags=["cards"])
+router = APIRouter(prefix="/api", tags=["cards"], dependencies=[Depends(get_game)])
 
 
 @router.get("/cards")
@@ -27,6 +28,7 @@ async def search_cards(q: str | None = None, tcg: str | None = None, set: str | 
                        price_max: int | None = None, has_price: bool | None = None, owned: bool = False, sort: str = "release", language: str | None = None,
                        page: int = Query(1, ge=1), page_size: int = Query(40, ge=1, le=100)):
     db = get_db()
+    tcg = tcg or current()
     owned_ids = await db.collection_items.distinct("card_id") if owned else None
     flt = exclude_sealed(build_query(q, tcg, set, type, rarity, supertype, price_min, price_max, has_price, owned_ids, language))
     total = await db.cards.count_documents(flt)
@@ -180,6 +182,7 @@ async def clear_match(card_id: str, source: str):
 @router.get("/sets")
 async def sets(tcg: str | None = None, with_stats: bool = False, language: str | None = None):
     """English sets by default; `language=ja` Japanese only, `language=all` both (Search set filter)."""
+    tcg = tcg or current()
     if with_stats:
         return [clean(s) for s in await sets_with_stats(get_db(), tcg, language)]
     flt = {**language_filter(language), **({"tcg": tcg} if tcg else {})}
@@ -189,7 +192,8 @@ async def sets(tcg: str | None = None, with_stats: bool = False, language: str |
 @router.get("/filters")
 async def filters(tcg: str | None = None):
     db = get_db()
-    f = {"tcg": tcg} if tcg else {}
+    tcg = tcg or current()
+    f = {"tcg": tcg}
     return {
         "types": sorted(await db.cards.distinct("types", f)),
         "rarities": sorted(r for r in await db.cards.distinct("rarity", f) if r),

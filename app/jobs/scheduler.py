@@ -13,7 +13,7 @@ from app.services import alerts, jobs
 from app.services.catalog_import import import_catalog
 from app.services.price_fetch import fetch_prices, stalest_owned
 from app.services.refresh import refresh_prices
-from app.services.snapshots import take_snapshot
+from app.services.snapshots import take_all
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ async def _fetch(trigger: str):
 
 
 async def _snapshot(trigger: str):
-    await take_snapshot(get_db())
+    await take_all(get_db())
 
 
 async def _catalog(trigger: str):
