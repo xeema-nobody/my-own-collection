@@ -44,6 +44,17 @@ describe("ProposeDecks", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ card_id: "pokemon:sv1-9" });
   });
 
+  it("offers a missing staple Trainer on the wishlist", async () => {
+    const hints = [{ kind: "trainer", name: "Boss's Orders", needs: "Boss's Orders", role: "gust", copies: 0, type: null, card_id: "pokemon:sv1-172" }];
+    const fn = mockApi({ "POST /api/decks/proposals": { candidates: [cand(1)], clashes: [], notes: [], hints }, "POST /api/wishlist": { id: "w2" }, "/api/decks": [] });
+    renderPage(<ProposeDecks onAccepted={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    expect(await screen.findByText(/in your pool \(gust slot empty\)/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add Boss's Orders to wishlist" }));
+    const call = fn.mock.calls.find(([u, i]) => String(u).endsWith("/api/wishlist") && (i as RequestInit)?.method === "POST")!;
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ card_id: "pokemon:sv1-172" });
+  });
+
   it("lists the Trainers left out with the reason", async () => {
     const withLeft = { ...cand(1), left_out: [{ name: "Rusted Shield", reason: "needs Zamazenta V" }, { name: "Gravity Mountain", reason: "hurts your Stage 2 lines (-30 HP)" }] };
     mockApi({ "POST /api/decks/proposals": { candidates: [withLeft, cand(2)], clashes: [], notes: [] }, "/api/decks": [] });

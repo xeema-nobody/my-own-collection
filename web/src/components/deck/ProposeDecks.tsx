@@ -48,10 +48,10 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
       {out && out.candidates.length === 0 && <p className="text-sm">No candidates.</p>}
       {out && !!out.hints?.length && (
         <div aria-label="One card away" className="rounded border border-line p-2 text-sm">
-          <b>One card away</b> <span className="text-xs text-muted">(you own the evolution but not the card it evolves from)</span>
+          <b>One card away</b> <span className="text-xs text-muted">(an evolution without its pre-evolution, or a Trainer the deck would use)</span>
           <ul className="mt-1 space-y-1">{out.hints.map((h) => (
             <li key={h.name} className="flex flex-wrap items-center gap-2 text-xs">
-              <span>{h.name} ({h.copies}) needs <b>{h.needs}</b></span>
+              {h.kind === "trainer" ? <span>No <b>{h.name}</b> in your pool ({h.role} slot empty)</span> : <span>{h.name} ({h.copies}) needs <b>{h.needs}</b></span>}
               {h.card_id && <Button size="sm" variant="secondary" disabled={wished[h.needs] || wish.isPending} onClick={() => wish.mutate(h)}>{wished[h.needs] ? "On wishlist" : `Add ${h.needs} to wishlist`}</Button>}
             </li>))}</ul>
           {wish.error && <p role="alert" className="text-sm text-danger">{(wish.error as Error).message}</p>}

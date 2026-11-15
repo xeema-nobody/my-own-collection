@@ -118,7 +118,7 @@ User feedback: generation "sticks to one deck": almost always one colour, few ev
 - **Variation:** `seed` (default 0 = no noise, deterministic). A seed > 0 adds a per-plan noise (up to 2 score points, derived from `seed` + plan key, so the same seed gives the same decks); the page's Regenerate button sends a new seed.
 - **All cards view:** per candidate "See all cards" shows Pokémon, Trainer, Energy sections, one tile per distinct card with ×N; Basic energy tiles use the newest English Basic <Type> Energy image of the catalog (text tile when none).
 
-## 12. Proposals v4 (2026-11-15; D1 BUILT 2026-11-15 on `feat/proposer-v4a`, D2 rules agreed 2026-11-15 (12.11), D3-D4 still outlines)
+## 12. Proposals v4 (2026-11-15; D1 BUILT 2026-11-15 on `feat/proposer-v4a`, D2 BUILT 2026-11-15 on `feat/proposer-v4b` (12.11, 12.12), D3-D4 still outlines)
 Trigger: real proposals (intermediate / mid and advanced / strong on the real pool) had `Rusted Shield` x2 in all six decks with no Zamazenta V, `Mega Signal` x4 without a Mega ex, the same 26 Trainers in every candidate, 12 mostly weak Supporters (Katy, Roxanne, Ilima, Kamado...), no Boss's Orders and a self-harming Stadium (Gravity Mountain with Stage 2 lines). User answers: better parser + a curated override file (no AI), best cards available (never dead filler), play style derived from the archetype, all four areas in slices D1 to D4. This section is D1 in detail (built, see 12.10); D2 to D4 are outlined and get their own detail with the user before they are built.
 
 ### 12.1 Slices
@@ -206,3 +206,16 @@ Hard rules (section 1), the 8b report, the 8c odds gate (Basic opening >= 90%), 
 - **Hints (second kind):** when a role budget the archetype wants (core / gust / switch) ends with empty slots and the catalog holds a known staple the user does not own (Boss's Orders, Ultra Ball, Switch, Nest Ball...), the candidate returns a hint `{kind: "trainer", name, role}` and the page shows it with the wishlist button, like the Pokémon one-card-away hints.
 - **Tests:** golden per archetype budget (each row's ceilings respected, rows differ), Supporter caps, discard-hand cards left out, retreat tools, determinism (same seed = same output), Hypothesis property: no deck breaks the Supporter / budget caps and every Trainer keeps a live target.
 - **Not in D2:** Pokémon choice (D3), Special Energy and acceleration sizing (D4).
+
+### 12.12 D2 as built (deviations from 12.11)
+- **Code:** `deck_trainers.PLANS` (per archetype, `plan_for`: the two-type engine plans as balanced), `SUPPORTER_CAPS`, `ITEM_MAX`, `STAPLES`, `role_hints`; `pick` reads `ctx["plan"]` (no more `core_bonus` / `has_evo`). Deck entries carry `retreat` (`decks._entry`).
+- **Caps count distinct cards:** at most 2 different shuffle-hand Supporters, 1 turn-ending, 1 conditional (3 copies each stay allowed, so 3 Iono is fine). Supporter total 10 / 8 / 9 counts copies.
+- **Reserved draw Supporters (`sup_core` 4 / 3 / 4):** draw / search Supporters are placed first so Items never crowd them out of the core slots.
+- **Spill:** role slots are ceilings, but when they leave Trainer slots empty and live cards remain, the best remaining live cards fill them (reported as "other"), caps still apply. Without it a Basic-heavy pool with few gust / accel cards went to 30 energy. A pool with too few live cards still gets fewer Trainers ("Only N Trainers").
+- **Items:** 2 copies each, 4 for the best search Item (ties by name), sizing cards by their targets (Poffin), 18 Item cards at most. The 14-18 floor is not enforced (the real pool lands at 14-17).
+- **Weak:** `discard_hand` penalty (6): "discard the other cards" (Kamado), "on the bottom of your deck" (Kofu), a shuffle-hand draw of 5 or fewer (Youngster); curated overrides for Surfer (switch + draw to 5) and Shauntal (coin: half a gust, half a switch). Real pool: Amarys, Kamado, Kofu, Youngster, Surfer, Shauntal are in "Not used and why".
+- **Retreat tools:** parsed target `retreat>=2` (no `retreat` data = 0, so the tool is left out: "needs a Pokémon with a retreat cost of 2 or more"); copies = number of such Pokémon, 2 at most.
+- **Hints:** `kind: "pokemon" | "trainer"`; trainer hints `{kind, name, needs, role, copies: 0}` for a staple (Boss's Orders gust, Professor's Research and Ultra Ball core, Switch switch) the pool lacks while its role slot ends unfilled; merged by name over the candidates; the page shows "No X in your pool (gust slot empty)" with the wishlist button.
+- **Beatdown:** a Tool / Item with a damage-boost effect ranks +1.
+- **Tests:** `test_deck_trainers.py` +16 (plans, caps, weak Supporters, reserved Supporters, Items, retreat, hints, Hypothesis caps), `Kamado / Kofu / Youngster / Surfer / Shauntal` real texts in `tests/fixtures/trainers.json`; vitest +1.
+

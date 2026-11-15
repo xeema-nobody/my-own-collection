@@ -21,11 +21,11 @@ def tcard(name, qty=4, sid=None):
             "abilities": [], "quantity": qty, "value": None, "has_data": True, "image": None, "set": "S", "number": "9"}
 
 
-def pk(name, qty=4, sub=("Basic",), types=("Water",), frm=None, hp=60, ab=()):
+def pk(name, qty=4, sub=("Basic",), types=("Water",), frm=None, hp=60, ab=(), retreat=1):
     return {"stack_id": f"p:{name}", "card_id": f"c:{name}", "name": name, "supertype": "Pokémon", "subtypes": list(sub), "types": list(types),
             "evolves_from": frm, "attacks": [{"name": "A", "cost": [types[0]], "damage": "30", "effect": None}], "abilities": [{"name": a} for a in ab],
             "quantity": qty, "value": None, "has_data": True, "image": None, "set": "S", "number": "1", "hp": str(hp),
-            "regulation_mark": "G", "trainer_type": None, "effect_text": None}
+            "regulation_mark": "G", "trainer_type": None, "effect_text": None, "retreat": retreat}
 
 
 def view(*mons, types=("Water",)):
@@ -158,14 +158,14 @@ def test_copies_owned_only_break_ties():
     v = view(*WATER)
     pool = [tcard("Ultra Ball", 1), tcard("Great Ball", 4), tcard("Switch", 4), tcard("Boss's Orders", 1)]
     b = dp._Build("strong")
-    tr.pick(b, pool, {"view": v, "has_evo": True, "core_bonus": 0, "types": {"Water"}}, 20, "strong")
+    tr.pick(b, pool, {"view": v, "plan": "evolution", "types": {"Water"}}, 20, "strong")
     assert b.names["Ultra Ball"] >= 1                                          # 1 owned copy still beats 4 copies of a weaker card
 
 
 # ---- pick: left_out, thin pool, determinism ---------------------------------------------------------------------------
-def pick(pool, v, budget=22):
+def pick(pool, v, budget=22, plan="evolution"):
     b = dp._Build("strong")
-    out = tr.pick(b, pool, {"view": v, "has_evo": True, "core_bonus": 0, "types": set(v.types)}, budget, "strong")
+    out = tr.pick(b, pool, {"view": v, "plan": plan, "types": set(v.types)}, budget, "strong")
     return b, out
 
 
@@ -201,6 +201,16 @@ ALL_TRAINERS = [tcard(n, 3) for n in FIX]
 
 def trainers_of(c):
     return [e for e in c["entries"] if e["supertype"] == "Trainer"]
+
+
+def assert_caps(c):
+    """Supporter total and the distinct-card caps of the candidate's plan (12.11)."""
+    plan = tr.PLANS[tr.plan_for(c["archetype"])]
+    sup = [e for e in trainers_of(c) if tr.kind(e) == "Supporter"]
+    assert sum(e["quantity"] for e in sup) <= plan["supporters"]
+    for pen, cap in tr.SUPPORTER_CAPS.items():
+        assert sum(1 for e in sup if pen in tr.parse(e).penalties) <= cap, pen
+    assert sum(e["quantity"] for e in trainers_of(c) if tr.kind(e) == "Item") <= tr.ITEM_MAX
 
 
 def assert_all_live(c):
@@ -261,6 +271,7 @@ def test_property_every_trainer_has_a_live_target(mons, trainers, theme, power):
     pool = [MON_POOL[i] for i in mons] + [tcard(n, 3) for n in trainers]
     for c in dp.propose(pool, theme, "advanced", power, 3, ev)["candidates"]:
         assert_all_live(c)
+        assert_caps(c)
 
 
 # ---- trainer_rules.json -----------------------------------------------------------------------------------------------
@@ -279,3 +290,97 @@ def test_rules_file_loads_and_is_valid():
 def test_rules_validation_rejects_unknown_names(bad):
     with pytest.raises(ValueError):
         tr.validate_rules(bad)
+
+
+# ---- D2: Supporter caps, archetype plans, draw quality (12.11) -------------------------------------------------------
+def custom(name, text, k="Supporter", qty=3):
+    return {**tcard("Boss's Orders", qty, sid=f"t:{name}"), "name": name, "card_id": f"c:{name}", "effect_text": text, "trainer_type": k, "subtypes": [k]}
+
+
+def count_kind(b, pool, k):
+    return sum(b.names[e["name"]] for e in pool if e["name"] in b.names and tr.kind(e) == k)
+
+
+@pytest.mark.parametrize("name", ["Kamado", "Kofu", "Youngster", "Surfer", "Shauntal"])
+def test_discard_hand_and_coin_supporters_are_weak(name):
+    assert tr.weak_reason(tcard(name), view(*WATER)), name
+
+
+def test_supporter_total_follows_the_plan():
+    pool = [custom(f"S{i}", "Draw 3 cards.") for i in range(14)]
+    for arch, n in (("evolution", 10), ("beatdown", 8), ("balanced", 9)):
+        b, _ = pick(pool, view(*WATER), plan=arch)
+        assert count_kind(b, pool, "Supporter") == n == tr.PLANS[arch]["supporters"], arch
+
+
+def test_supporter_distinct_caps():
+    pool = ([custom(f"Sh{i}", "Shuffle your hand into your deck. Then, draw 7 cards.") for i in range(4)]
+            + [custom(f"En{i}", "Draw 7 cards. Your turn ends.") for i in range(3)]
+            + [custom(f"Co{i}", "You can use this card only if you have no Pokémon Tool in play. Draw 7 cards.") for i in range(3)])
+    b, _ = pick(pool, view(*WATER))
+    got = lambda pre: sum(1 for n in b.names if n.startswith(pre))                # noqa: E731
+    assert got("Sh") <= 2 and got("En") <= 1 and got("Co") <= 1
+
+
+def test_unconditional_draw_comes_before_penalised_draw():
+    pool = [custom("Plain", "Draw 3 cards."), custom("Shuf", "Shuffle your hand into your deck. Then, draw 7 cards.")]
+    b, _ = pick(pool, view(*WATER), budget=3)
+    assert b.names["Plain"] == 3 and "Shuf" not in b.names
+
+
+def test_plans_differ_and_respect_ceilings():
+    pool = [tcard(n, 3) for n in FIX if tr.parse(tcard(n)).known]
+    roles = {}
+    for arch in ("evolution", "beatdown", "balanced"):
+        b, out = pick(pool, view(*WATER), plan=arch)
+        for slot, cap in tr.PLANS[arch].items():
+            if slot in ("supporters", "sup_core"):
+                continue
+            assert out["roles"][slot] <= cap, (arch, slot)
+        roles[arch] = dict(b.names)
+    assert roles["evolution"] != roles["beatdown"] and roles["beatdown"] != roles["balanced"]
+
+
+def test_items_copies_best_search_four_others_two():
+    pool = [tcard(n, 4) for n in ("Ultra Ball", "Great Ball", "Poké Pad", "Dusk Ball", "Switch", "Night Stretcher")]
+    b, _ = pick(pool, view(*WATER))
+    four = [n for n in b.names if b.names[n] == 4]
+    assert len(four) == 1 and four[0] in ("Ultra Ball", "Dusk Ball", "Poké Pad")          # the best search (ties by name)
+    assert all(b.names[n] <= 2 for n in b.names if n != four[0])
+    assert sum(b.names.values()) <= tr.ITEM_MAX
+
+
+@pytest.mark.parametrize("name", ["Rescue Board", "Air Balloon"])
+def test_retreat_tools_need_a_pokemon_with_retreat_two(name):
+    low = view(pk("A", 4, retreat=1), pk("B", 4, retreat=0))
+    none = view(pk("A", 4, retreat=None))
+    two = view(pk("A", 4, retreat=1), pk("Heavy", 1, retreat=2), pk("Heavier", 1, retreat=3))
+    assert live(name, low) == 0 and "retreat cost of 2" in why_dead(name, low)
+    assert live(name, none) == 0
+    assert live(name, two) == 2
+    assert tr.max_copies(tcard(name), two) == 2
+    assert tr.max_copies(tcard(name), view(pk("Heavy", 1, retreat=2))) == 1
+
+
+def test_trainer_hints_when_a_staple_is_missing_and_not_when_owned():
+    pool = [tcard("Ultra Ball", 4), tcard("Switch", 4), tcard("Professor's Research", 3)]
+    _, out = pick(pool, view(*WATER))
+    assert {"name": "Boss's Orders", "needs": "Boss's Orders", "role": "gust", "kind": "trainer", "copies": 0, "type": None} in out["hints"]
+    _, out = pick(pool + [tcard("Boss's Orders", 3)], view(*WATER))
+    assert not any(h["name"] == "Boss's Orders" for h in out["hints"])
+    assert out["hints"] == pick(pool + [tcard("Boss's Orders", 3)], view(*WATER))[1]["hints"]
+
+
+def test_propose_trainer_hints_merge_with_pokemon_hints():
+    pool = water_pool() + [tcard("Ultra Ball", 4), tcard("Switch", 4)]
+    out = dp.propose(pool, "Water", "advanced", "strong", 3, ev)
+    kinds = [h.get("kind") for h in out["hints"]]
+    assert "trainer" in kinds and len({h["name"] for h in out["hints"]}) == len(out["hints"])
+
+
+def test_three_candidates_have_different_trainer_shapes_and_caps():
+    out = dp.propose(water_pool() + ALL_TRAINERS, "Water", "advanced", "strong", 3, ev)
+    sets = [frozenset((e["name"], e["quantity"]) for e in trainers_of(c)) for c in out["candidates"]]
+    assert len(set(sets)) == len(sets)
+    for c in out["candidates"]:
+        assert_caps(c)

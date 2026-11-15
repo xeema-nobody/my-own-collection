@@ -109,5 +109,23 @@
     "effects": {
       "search_trainer": 4.0
     }
+  },
+  "Surfer": {
+    "effects": {
+      "switch": 3.0,
+      "draw": 1.5
+    },
+    "penalties": [
+      "discard_hand"
+    ]
+  },
+  "Shauntal": {
+    "effects": {
+      "switch": 1.0,
+      "gust": 1.0
+    },
+    "penalties": [
+      "coin"
+    ]
   }
 }
