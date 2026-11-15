@@ -1,13 +1,95 @@
 {
- "_note": "HAND-WRITTEN from the printed card texts (the user's catalog had no effect_text for its Special Energy when D4 was agreed, 2026-11-15). Replace with real texts after Settings > Catalog > Deck data. 'Burden Energy' is invented, to test a harmful clause.",
- "Double Turbo Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C}{C} Energy. The attacks of the Pokémon this card is attached to do 20 less damage to your opponent's Active Pokémon (before applying Weakness and Resistance)."},
- "Jet Energy": {"subtypes": ["Special"], "types": [], "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy. When you attach this card from your hand to 1 of your Benched Pokémon, switch that Pokémon with your Active Pokémon."},
- "Mist Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C} Energy. Prevent all effects of attacks used by your opponent's Pokémon done to the Pokémon this card is attached to. (Existing effects are not removed. Damage is not an effect.)"},
- "Prism Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C} Energy. If the Pokémon this card is attached to is a Basic Pokémon, this card provides every type of Energy but provides only 1 Energy at a time."},
- "Growing Grass Energy": {"subtypes": ["Special"], "types": ["Grass"], "effect_text": "As long as this card is attached to a Pokémon, it provides {G} Energy. The {G} Pokémon this card is attached to gets +20 HP."},
- "Wash Water Energy": {"subtypes": ["Special"], "types": ["Water"], "effect_text": "As long as this card is attached to a Pokémon, it provides {W} Energy. The {W} Pokémon this card is attached to can't be affected by Special Conditions."},
- "Gift Energy": {"subtypes": ["Special"], "types": [], "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy. If the Pokémon this card is attached to is Knocked Out by damage from an attack from your opponent's Pokémon, draw cards until you have 7 cards in your hand."},
- "Burden Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C}{C} Energy. Put 2 damage counters on the Pokémon this card is attached to."},
- "Legacy Energy": {"subtypes": ["Special", "ACE SPEC"], "types": [], "effect_text": "This card provides every type of Energy but provides only 1 Energy at a time."},
- "No Text Energy": {"subtypes": ["Special"], "types": [], "effect_text": null}
+ "_note": "REAL texts (the user's catalog, read 2026-11-15) for Prism, Gift, Growing Grass, Wash Water, Team Rocket's, Spiky, Boomerang. HAND-WRITTEN from the printed card: Double Turbo, Jet, Mist, Legacy (not owned). 'Burden Energy' is invented, to test a harmful clause.",
+ "Double Turbo Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "This card provides {C}{C} Energy. The attacks of the Pokémon this card is attached to do 20 less damage to your opponent's Active Pokémon (before applying Weakness and Resistance)."
+ },
+ "Jet Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy. When you attach this card from your hand to 1 of your Benched Pokémon, switch that Pokémon with your Active Pokémon."
+ },
+ "Mist Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "This card provides {C} Energy. Prevent all effects of attacks used by your opponent's Pokémon done to the Pokémon this card is attached to. (Existing effects are not removed. Damage is not an effect.)"
+ },
+ "Prism Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy.\n\nIf this card is attached to a Basic Pokémon, this card provides every type of Energy but provides only 1 Energy at a time."
+ },
+ "Growing Grass Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides {G} Energy.\nThe {G} Pokémon this card is attached to gets +20 HP."
+ },
+ "Wash Water Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides Water Energy.\n\nPrevent all effects of attacks from your opponent's Pokémon done to the Water Pokémon this card is attached to. (Existing effects are not removed. Damage is not an effect.)"
+ },
+ "Gift Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides Colorless Energy.\nIf the Pokémon this card is attached to is Knocked Out by damage from an attack from your opponent's Pokémon, draw cards until you have 7 cards in your hand."
+ },
+ "Burden Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "This card provides {C}{C} Energy. Put 2 damage counters on the Pokémon this card is attached to."
+ },
+ "Legacy Energy": {
+  "subtypes": [
+   "Special",
+   "ACE SPEC"
+  ],
+  "types": [],
+  "effect_text": "This card provides every type of Energy but provides only 1 Energy at a time."
+ },
+ "No Text Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": null
+ },
+ "Team Rocket's Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "This card can only be attached to a Team Rocket's Pokémon. If this card is attached to anything other than a Team Rocket's Pokémon, discard this card.\n\nAs long as this card is attached to a Pokémon, it provides 2 in any combination of {P} Energy and {D} Energy."
+ },
+ "Spiky Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy.\n\nIf the Pokémon this card is attached to is in the Active Spot and is damaged by an attack from your opponent's Pokémon (even if this Pokémon is Knocked Out), put 2 damage counters on the Attacking Pokémon."
+ },
+ "Boomerang Energy": {
+  "subtypes": [
+   "Special"
+  ],
+  "types": [],
+  "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy.\n\nIf this card is discarded by an effect of an attack used by the Pokémon this card is attached to, attach this card from your discard pile to that Pokémon after attacking."
+ }
 }

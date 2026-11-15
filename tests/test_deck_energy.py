@@ -56,6 +56,17 @@ def test_parse_provides_units_rainbow_and_restriction():
     assert de.parse(en("Growing Grass Energy")).units == ("Grass",)
 
 
+def test_real_texts_word_types_owner_only_combo_and_beneficial_damage_counters():
+    assert de.parse(en("Gift Energy")).units == ("Colorless",)
+    assert de.parse(en("Wash Water Energy")).units == ("Water",)
+    tr_ = de.parse(en("Team Rocket's Energy"))
+    assert set(tr_.units) == {"Psychic", "Darkness"} and tr_.restriction == "owner:Team Rocket"
+    ok, why = de.live(en("Team Rocket's Energy"), view(mon("a", "Cubone", 4, types=("Psychic",), cost=("Psychic",)), types=("Psychic",)))
+    assert not ok and "Team Rocket" in why
+    assert de.parse(en("Spiky Energy")).harm is None        # the damage counters go on the ATTACKER
+    assert de.parse(en("Boomerang Energy")).units == ("Colorless",)
+
+
 def test_type_falls_back_to_the_card_types_when_text_names_no_energy():
     e = {**en("Wash Water Energy"), "effect_text": "Heal 10 damage from the Pokémon this card is attached to."}
     assert de.parse(e).units == ("Water",)
@@ -110,12 +121,14 @@ def test_accel_floor_message_and_pass():
 
 
 def test_accel_cut_one_per_card_max_two_never_below_ten():
-    pool = [trainer("Electric Generator", 4), trainer("Misty's Vitality", 4)]
+    pool = [trainer("Electric Generator", 1), trainer("Misty's Vitality", 4)]
     v = view(mon("a", "Pika", 4, types=("Lightning",), cost=("Lightning",)), types=("Lightning",))
     assert de.accel_cut(pool, v, {"Lightning": 12}, "beatdown", 14) == 1        # Generator only: Misty's needs Water
     assert de.accel_cut(pool, v, {"Lightning": 12}, "beatdown", 10) == 0        # already at the minimum
     assert de.accel_cut(pool, v, {"Lightning": 5}, "beatdown", 14) == 0         # floor not met
     assert de.accel_cut([], v, {"Lightning": 12}, "beatdown", 14) == 0
+    assert de.accel_cut([trainer("Electric Generator", 4)], v, {"Lightning": 12}, "beatdown", 14) == 2        # 4 copies: capped at 2
+    assert de.accel_cut([trainer("Electric Generator", 4)], v, {"Lightning": 12}, "evolution", 14) == 1       # the plan has 1 accel slot
 
 
 def test_pick_leaves_out_accel_without_floor():

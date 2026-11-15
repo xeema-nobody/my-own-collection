@@ -357,7 +357,7 @@ export const api = {
   deckDissolve: (id: string) => req<{ deleted: boolean }>(`/api/decks/${id}`, { method: "DELETE" }),
   deckSetCards: (id: string, cards: { stack_id: string; quantity: number }[]) =>
     req<DeckFull>(`/api/decks/${id}/cards`, { method: "PUT", body: JSON.stringify({ cards }) }),
-  deckPropose: (b: { theme?: string; level: DeckLevel; power: DeckPower; count: number; seed?: number }) => req<ProposalsOut>("/api/decks/proposals", post(b)),
+  deckPropose: (b: { theme?: string; level: DeckLevel; power: DeckPower; count: number; seed?: number; special_energy?: boolean }) => req<ProposalsOut>("/api/decks/proposals", post(b)),
   deckProposalAccept: (p: DeckProposal) => req<DeckFull>("/api/decks/proposals/accept", post(candBody(p))),
   candPlaytestStart: (c: DeckProposal, seed?: number) => req<{ state: PlaytestState; cards: PlaytestCard[] }>("/api/decks/proposals/playtest/start", post({ candidate: candBody(c), seed })),
   candPlaytestAct: (c: DeckProposal, state: PlaytestState, action: PlaytestAction, slot?: number) =>

@@ -287,7 +287,7 @@ async def propose(db, i: ProposeIn) -> dict:
     """Candidate decks from the FREE cards (read only). Each candidate carries its own report + odds; clashes list the
     stacks several candidates want more copies of than are free. Nothing is stored until `accept`."""
     pool = await _free_pool(db, await _rows_by_stack(db))
-    out = await asyncio.to_thread(deck_proposals.propose, pool, i.theme, i.level, i.power, i.count, _analyse, i.seed)
+    out = await asyncio.to_thread(deck_proposals.propose, pool, i.theme, i.level, i.power, i.count, _analyse, i.seed, i.special_energy)
     cands = []
     for c in out["candidates"]:
         rep, ents = c["report"], c["entries"]
