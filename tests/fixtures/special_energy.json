@@ -1,0 +1,13 @@
+{
+ "_note": "HAND-WRITTEN from the printed card texts (the user's catalog had no effect_text for its Special Energy when D4 was agreed, 2026-11-15). Replace with real texts after Settings > Catalog > Deck data. 'Burden Energy' is invented, to test a harmful clause.",
+ "Double Turbo Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C}{C} Energy. The attacks of the Pokémon this card is attached to do 20 less damage to your opponent's Active Pokémon (before applying Weakness and Resistance)."},
+ "Jet Energy": {"subtypes": ["Special"], "types": [], "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy. When you attach this card from your hand to 1 of your Benched Pokémon, switch that Pokémon with your Active Pokémon."},
+ "Mist Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C} Energy. Prevent all effects of attacks used by your opponent's Pokémon done to the Pokémon this card is attached to. (Existing effects are not removed. Damage is not an effect.)"},
+ "Prism Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C} Energy. If the Pokémon this card is attached to is a Basic Pokémon, this card provides every type of Energy but provides only 1 Energy at a time."},
+ "Growing Grass Energy": {"subtypes": ["Special"], "types": ["Grass"], "effect_text": "As long as this card is attached to a Pokémon, it provides {G} Energy. The {G} Pokémon this card is attached to gets +20 HP."},
+ "Wash Water Energy": {"subtypes": ["Special"], "types": ["Water"], "effect_text": "As long as this card is attached to a Pokémon, it provides {W} Energy. The {W} Pokémon this card is attached to can't be affected by Special Conditions."},
+ "Gift Energy": {"subtypes": ["Special"], "types": [], "effect_text": "As long as this card is attached to a Pokémon, it provides {C} Energy. If the Pokémon this card is attached to is Knocked Out by damage from an attack from your opponent's Pokémon, draw cards until you have 7 cards in your hand."},
+ "Burden Energy": {"subtypes": ["Special"], "types": [], "effect_text": "This card provides {C}{C} Energy. Put 2 damage counters on the Pokémon this card is attached to."},
+ "Legacy Energy": {"subtypes": ["Special", "ACE SPEC"], "types": [], "effect_text": "This card provides every type of Energy but provides only 1 Energy at a time."},
+ "No Text Energy": {"subtypes": ["Special"], "types": [], "effect_text": null}
+}
