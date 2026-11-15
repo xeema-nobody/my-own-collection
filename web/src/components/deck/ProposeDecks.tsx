@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckLevel, type DeckPower, type DeckProposal, type PlaytestStats, type ProposalHint, type ProposalsOut } from "../../lib/api";
 import DeckCardsView from "./DeckCardsView";
 import Playtest from "./Playtest";
-import { Badge, Button, Field, Input, Select } from "../ui";
+import { Badge, Button, Checkbox, Field, Input, Select } from "../ui";
 
 const LEVELS: DeckLevel[] = ["beginner", "intermediate", "advanced"];
 const POWERS: DeckPower[] = ["casual", "mid", "strong"];
@@ -16,9 +16,10 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
   const [level, setLevel] = useState<DeckLevel>("beginner");
   const [power, setPower] = useState<DeckPower>("casual");
   const [count, setCount] = useState("3");
+  const [special, setSpecial] = useState(true);
   const [open, setOpen] = useState<number | null>(null);
   const [all, setAll] = useState<number | null>(null);
-  const run = useMutation({ mutationFn: (seed?: number) => api.deckPropose({ theme: theme.trim() || undefined, level, power, count: Number(count), seed }) });
+  const run = useMutation({ mutationFn: (seed?: number) => api.deckPropose({ theme: theme.trim() || undefined, level, power, count: Number(count), seed, special_energy: special }) });
   const accept = useMutation({ mutationFn: (p: DeckProposal) => api.deckProposalAccept(p),
     onSuccess: (d) => { qc.invalidateQueries({ queryKey: ["decks"] }); qc.invalidateQueries({ queryKey: ["deck-cards"] }); onAccepted(d.id); } });
   const [tryIdx, setTryIdx] = useState<number | null>(null);
@@ -35,11 +36,12 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
   return (
     <section aria-label="Propose decks" className="space-y-3 rounded border border-line p-3">
       <p className="text-sm text-muted">Builds candidates from your <b>free</b> Deck cards. Nothing is created or reserved until you accept one.</p>
-      <form className="grid items-end gap-3 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); reset(); run.mutate(undefined); }}>
+      <form className="grid items-end gap-3 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); reset(); run.mutate(undefined); }}>
         <Field label="Theme (type, Pokémon or keyword)"><Input aria-label="Theme" placeholder="e.g. Fire, Charizard, VMAX" value={theme} onChange={(e) => setTheme(e.target.value)} /></Field>
         <Field label="Level"><Select aria-label="Proposal level" value={level} onChange={(v) => setLevel(v as DeckLevel)} options={LEVELS.map((v) => ({ value: v, label: v }))} /></Field>
         <Field label="Power"><Select aria-label="Proposal power" value={power} onChange={(v) => setPower(v as DeckPower)} options={POWERS.map((v) => ({ value: v, label: v }))} /></Field>
         <Field label="Candidates"><Select aria-label="Candidates" value={count} onChange={setCount} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} /></Field>
+        <Checkbox label="Use Special Energy" checked={special} onChange={(e) => setSpecial(e.target.checked)} />
         <Button type="submit" disabled={run.isPending}>{run.isPending ? "Proposing…" : "Propose"}</Button>
       </form>
       {out && <Button size="sm" variant="secondary" disabled={run.isPending} onClick={() => { reset(); run.mutate(1 + Math.floor(Math.random() * 2 ** 30)); }}>Regenerate</Button>}

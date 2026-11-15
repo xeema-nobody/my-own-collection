@@ -415,6 +415,7 @@ class ProposeIn(BaseModel):
     power: DeckPower = "casual"
     count: int = Field(default=3, ge=1, le=4)
     seed: int = Field(default=0, ge=0, le=2**31, description="0 = plain ranking; another value gives other, repeatable decks (Regenerate)")
+    special_energy: bool = Field(default=True, description="use owned Special Energy cards (8f D4)")
 
 
 class ProposalAccept(BaseModel):

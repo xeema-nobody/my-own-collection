@@ -12,6 +12,7 @@ from typing import Callable
 
 from app.db.models import ENERGY_TYPES
 from app.services import deck_pokemon as pm
+from app.services import deck_energy as de
 from app.services import deck_trainers as tr
 from app.services.deck_rules import DECK_SIZE, ONE_COPY, RULE_BOX, is_pokemon, stage
 
@@ -323,6 +324,13 @@ def _split_energy(mons: list[dict], total: int, types: set[str]) -> dict[str, in
     return out
 
 
+def _basic_split(mons: list[dict], total: int, types: set[str], special: list[dict], floors: dict[str, int]) -> dict[str, int]:
+    """Basic energy per type once the Special Energy cards (each one card, credited to the types it provides) are counted in."""
+    n = sum(e["quantity"] for e in special)
+    base = _split_energy(mons, total + n, types)
+    return de.size(base, total, de.credit(special, types), floors)
+
+
 def _score(rep: dict) -> tuple:
     pt = rep.get("playtest") or {}
     odds = 0.5 * pt.get("p_basic_opening", 0) + 0.5 * pt.get("p_energy_turn2", 0)
@@ -395,7 +403,7 @@ def _select(plans: list[dict], count: int) -> list[dict]:
 
 
 def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extra: int, evaluate: Evaluate, meta: dict, avoid: set[str],
-           noise: Callable[[str], float], junk: int = 0) -> dict | None:
+           noise: Callable[[str], float], junk: int = 0, special: bool = True) -> dict | None:
     arch = ARCH[plan["arch"]]
     b = _Build(c.power)
     main = plan["main"]
@@ -432,14 +440,32 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         _fill_junk(b, c, min(junk, max(0, 20 - b.count(is_pokemon))))
     mons = b.entries()
     p = b.count(is_pokemon)
-    budget = min(max(DECK_SIZE - p - e_try, BOUNDS["T"][0]), BOUNDS["T"][1])
-    ctx = {"view": tr.DeckView([e for e in mons if is_pokemon(e)], c.types), "plan": plan["arch"], "avoid": {a[2:] for a in avoid if a.startswith("t:")}}
+    pmons = [e for e in mons if is_pokemon(e)]
+    view = tr.DeckView(pmons, c.types)
+    # D4 (12.15): Special Energy first (they are part of the energy total), then accel sizing, then the Trainers
+    left_sp: list[dict] = []
+    taken = 0
+    if special:
+        need = len({t for m in pmons for a in m.get("attacks") or [] for t in a.get("cost") or [] if t in c.types} or {0}) * de.MIN_BASIC
+        sp = de.pick_special(b, pool, view, plan["arch"], e_try - need)
+        taken, left_sp = sp["taken"], sp["left_out"]
+    spec = [e for e in b.entries() if e["supertype"] == "Energy"]
+    est = _basic_split(pmons, e_try - taken, c.types, spec, {})
+    cut = de.accel_cut(pool, view, est, plan["arch"], e_try)
+    budget = min(max(DECK_SIZE - p - e_try + cut, BOUNDS["T"][0]), BOUNDS["T"][1])
+    est = _basic_split(pmons, e_try - taken - cut, c.types, spec, {})
+    ctx = {"view": view, "plan": plan["arch"], "avoid": {a[2:] for a in avoid if a.startswith("t:")}, "accel_check": lambda e: de.accel_reason(e, est)}
     picked = tr.pick(b, pool, ctx, budget, c.power)
-    energy = _split_energy(b.entries(), DECK_SIZE - b.count(), c.types)
+    floors = {}
+    for e in b.entries():
+        if e["supertype"] == "Trainer" and "accel" in tr.parse(e).fx and (need_t := de.accel_types(e)):
+            floors[max(sorted(need_t & c.types) or sorted(need_t), key=lambda t: est.get(t, 0))] = de.ACCEL_FLOOR
+    spec = [e for e in b.entries() if e["supertype"] == "Energy"]
+    energy = _basic_split([e for e in b.entries() if is_pokemon(e)], DECK_SIZE - b.count(), c.types, spec, floors)
     deck = {**meta, "energy": energy}
     ents = b.entries()
     return {"deck": deck, "entries": ents, "report": evaluate(deck, ents), "roles": picked["roles"], "dead": picked["dead"],
-            "left_out": picked["left_out"], "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try, "p_want": p_want, "junk": junk}
+            "left_out": sorted(picked["left_out"] + left_sp, key=lambda x: x["name"]), "special": dict(sum((Counter({e["name"]: e["quantity"]}) for e in spec), Counter())), "cut": cut, "floors": floors, "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try, "p_want": p_want, "junk": junk}
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -482,7 +508,12 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     if ts < BOUNDS["T"][0]:
         out.append(f"Only {ts} Trainers had a use in this deck: the other slots are Basic energy, not filler")
     en = cand["deck"]["energy"]
+    if cand.get("special"):
+        out.append(f"{sum(cand['special'].values())} Special Energy: " + ", ".join(f"{n} x{q}" for n, q in cand["special"].items()))
     out.append(f"{sum(en.values())} Basic energy: " + ", ".join(f"{n} {t}" for t, n in en.items()))
+    if cand.get("floors"):
+        out.append("Acceleration cards need " + ", ".join(f"{de.ACCEL_FLOOR} Basic {t}" for t in cand["floors"]) + " energy" +
+                   (f"; {cand['cut']} fewer energy card(s) because of them" if cand.get("cut") else ""))
     return out
 
 
@@ -513,7 +544,7 @@ def _env(pool: list[dict]) -> dict:
     return {"switch_ok": switch >= 3, "evo_search": evo}
 
 
-def propose(pool: list[dict], theme: str | None, level: str, power: str, count: int, evaluate: Evaluate, seed: int = 0) -> dict:
+def propose(pool: list[dict], theme: str | None, level: str, power: str, count: int, evaluate: Evaluate, seed: int = 0, special: bool = True) -> dict:
     """Up to `count` candidates + the single-copy clashes between them + plain-language notes + one-card-away hints.
     No type theme: the top 3 supplied types are all considered, so candidates differ in colour, shape and main line."""
     notes: list[str] = []
@@ -574,7 +605,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         for p_want, extra in arch["p"]:
             for e_try in arch["e"]:
                 meta = {"name": f"{label} · {arch['label']} · {c.by_name[plan['main'][-1]][0]['name']}", "level": level, "power": power, "theme": theme or label}
-                cand = _build(plan, c, pool, e_try, p_want, extra, evaluate, meta, avoid, noise)
+                cand = _build(plan, c, pool, e_try, p_want, extra, evaluate, meta, avoid, noise, special=special)
                 if cand is None:
                     continue
                 if best_c is None or _score(cand["report"]) > _score(best_c["report"]):
@@ -590,7 +621,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         if not gate(best_c) and c.junk:     # junk Basics (Skwovet...) only when the odds need them, 2 copies at most
             for jn in (pm.JUNK_MAX, 1):
                 meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
-                alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], best_c["extra"], evaluate, meta, avoid, noise, junk=jn)
+                alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], best_c["extra"], evaluate, meta, avoid, noise, junk=jn, special=special)
                 if alt is not None and _score(alt["report"]) > _score(best_c["report"]):
                     best_c = alt
                     break

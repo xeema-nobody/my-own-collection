@@ -418,12 +418,14 @@ def role_hints(owned: set[str], left: dict) -> list[dict]:
 
 def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     """Add up to `budget` Trainer cards to the running deck `b` (it enforces copies, 4-by-name, ACE SPEC, ...), live cards only.
-    ctx: {view: DeckView, plan: archetype key (PLANS; default balanced), avoid (names an earlier candidate used)}.
+    ctx: {view: DeckView, plan: archetype key (PLANS; default balanced), avoid (names an earlier candidate used),
+    accel_check: optional callable(card) -> why-not or None (D4: an accel card needs 8 Basic energy of its type)}.
     Slots per role, Supporter total / distinct-card caps and Item copies follow the plan (12.11).
     Returns {"roles": Counter per role, "dead": [(name, why)], "left_out": [{name, reason}], "hints": [...]}: fewer than `budget`
     when the pool has too few cards with a use here."""
     view: DeckView = ctx["view"]
     avoid: set[str] = ctx.get("avoid") or set()
+    accel_check = ctx.get("accel_check")
     plan_key = plan_for(ctx.get("plan"))
     plan = PLANS[plan_key]
     cands, left_out = [], {}
@@ -440,6 +442,9 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
         weak = weak_reason(e, view)
         if weak:
             left_out.setdefault(e["name"], weak)
+            continue
+        if accel_check and "accel" in parse(e).fx and (why := accel_check(e)):     # D4: not enough Basic energy of its type
+            left_out.setdefault(e["name"], why)
             continue
         cands.append(e)
     cands.sort(key=lambda e: _rank(e, view, avoid, plan_key))

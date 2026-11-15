@@ -120,4 +120,16 @@ describe("ProposeDecks polish", () => {
     expect(bodies[0].seed ?? 0).toBe(0);
     expect(bodies[1].seed).toBeGreaterThan(0);
   });
+
+  it("sends the Special Energy switch (default on) with the request", async () => {
+    const fn = mockApi({ "POST /api/decks/proposals": { candidates: [cand(1)], clashes: [], notes: [] }, "/api/decks": [] });
+    renderPage(<ProposeDecks onAccepted={() => {}} />);
+    const box = screen.getByLabelText("Use Special Energy");
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    await screen.findByLabelText("Candidate 1");
+    const call = fn.mock.calls.find(([u, i]) => String(u).endsWith("/api/decks/proposals") && (i as RequestInit)?.method === "POST")!;
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ special_energy: false });
+  });
 });
