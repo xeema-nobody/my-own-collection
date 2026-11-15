@@ -1,10 +1,19 @@
-"""Trainer choice for proposed decks (Step 8f B). Pure, offline: roles come from `trainer_type` + the card's effect text.
+"""Trainer choice for proposed decks (Step 8f B, D1 of proposals v4). Pure, offline.
 
-`classify` gives the roles a Trainer plays, `dead_reason` says why a Trainer cannot work in THIS deck (it needs an
-owner's Pokémon, an energy type, the Lost Zone, a Rule Box Pokémon... the deck does not have), `pick` fills the Trainer
-slots by role budget: draw / search first, then switch, recovery, acceleration, healing, tool, stadium, filler."""
+Each Trainer is read into a `Rule` from its `effect_text`: what the deck must contain (`requires`), what the card acts on
+(`targets`, e.g. the holder of a Tool), what it does (`effects`: role -> value) and what makes it worse (`penalties`).
+`app/services/trainer_rules.json` (hand-checked, keyed by exact card name) overrides any field the parser gets wrong.
+`live_targets` resolves a card against the deck's Pokémon (0 = dead, with a reason), `max_copies` sizes it by its targets,
+`score` ranks by usefulness (copies owned only break ties), `pick` fills the slots by role budget with live cards only and
+reports `left_out` [{name, reason}]. Rules: docs/pokemon-deck-rules.md section 12."""
+import json
 import re
 from collections import Counter
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from app.services.deck_rules import RULE_BOX, stage
 
 TRAINER_MAX = {"Supporter": 3, "Item": 4, "Pokémon Tool": 2, "Stadium": 2}   # copies per name
 KIND_MAX = {"Pokémon Tool": 2, "Stadium": 2}                                  # total cards of the kind
@@ -12,9 +21,155 @@ SYMBOLS = {"G": "Grass", "R": "Fire", "W": "Water", "L": "Lightning", "P": "Psyc
            "M": "Metal", "N": "Dragon", "Y": "Fairy"}
 TYPE_WORDS = "Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal|Dragon|Fairy"
 OWNER = re.compile(r"((?:Team Rocket|[A-Z][A-Za-zé\.\-]*))'s Pokémon")
-RULE_BOX_NEED = re.compile(r"Pokémon (?:ex|V|VSTAR|VMAX|GX)\b|Rule Box|Tera\b|Ancient\b|Future\b")
-# role -> slots in a deck (draw and search share the "core" budget)
-BUDGET = {"core": 8, "switch": 3, "recover": 2, "accel": 2, "heal": 1, "tool": 2, "stadium": 1}
+HOLDER = re.compile(r"\b[Tt]he (Pokémon(?: (?:VMAX|VSTAR|V|ex|GX))?|[A-Z][\w'’\.&\-]*(?: [\w'’\.&\-]+){0,3}?) (?:this card is attached to|that this card)")
+ROLES = {"draw", "search_evo", "search_pokemon", "search_energy", "search_trainer", "switch", "gust", "recover", "accel", "heal",
+         "tool", "stadium", "damage_boost", "disruption", "setup"}
+CORE = ("draw", "search_evo", "search_pokemon", "search_energy", "search_trainer", "setup")
+PENALTY = {"coin": 3.0, "ends_turn": 6.0, "shuffle_hand": 1.0, "conditional": 5.0, "timing": 3.0, "prize": 3.0}
+PRED_HEADS = {"any", "basic", "evolution", "stage2", "no_rule_box", "rule_box", "mega_ex", "colorless_ability", "never",
+              "basic_hp<=", "named:", "namecontains:", "sub:", "owner:", "type:"}
+FIELDS = {"requires", "targets", "effects", "penalties", "anti", "dead", "sizing"}
+# role -> slots in a deck (draw / search / setup share the "core" budget)
+BUDGET = {"core": 8, "switch": 3, "gust": 2, "recover": 2, "accel": 2, "heal": 1, "tool": 2, "stadium": 1}
+SLOT_ORDER = ("switch", "gust", "recover", "accel", "heal", "tool", "stadium")
+DEFAULT_TIERS = [[1, 1], [3, 2], [5, 3], [8, 4]]    # copies by number of live targets for a narrow search card
+FLOOR = 1.0                                          # a card scoring below this has no good use here
+AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
+
+
+# ---- predicates over the deck's Pokémon ---------------------------------------------------------------------------------
+def _rule_box(e: dict) -> bool:
+    return bool(set(e.get("subtypes") or []) & RULE_BOX) or e["name"].endswith(" ex") or "ex" in (e.get("subtypes") or [])
+
+
+def _hp(e: dict) -> int:
+    m = re.search(r"\d+", str(e.get("hp") or ""))
+    return int(m.group()) if m else 0
+
+
+def _one(pred: str, e: dict) -> bool:
+    if pred == "any":
+        return True
+    if pred == "basic":
+        return stage(e) == 0
+    if pred == "evolution":
+        return bool(stage(e))
+    if pred == "stage2":
+        return stage(e) == 2
+    if pred == "no_rule_box":
+        return not _rule_box(e)
+    if pred == "rule_box":
+        return _rule_box(e)
+    if pred == "mega_ex":
+        return e["name"].startswith("Mega ") and _rule_box(e)
+    if pred == "colorless_ability":
+        return "Colorless" in (e.get("types") or []) and bool(e.get("abilities"))
+    if pred == "never":
+        return False
+    head, _, val = pred.partition(":")
+    if pred.startswith("basic_hp<="):
+        return stage(e) == 0 and 0 < _hp(e) <= int(pred[len("basic_hp<="):])
+    if head == "named":
+        return e["name"].lower() == val.lower()
+    if head == "namecontains":
+        return any(w.lower() in e["name"].lower() for w in val.split("|"))
+    if head == "sub":
+        if val == "ex":
+            return e["name"].endswith(" ex") or "ex" in (e.get("subtypes") or []) or "EX" in (e.get("subtypes") or [])
+        if val == "Mega":
+            return "MEGA" in (e.get("subtypes") or []) or e["name"].startswith("Mega ")
+        return val in (e.get("subtypes") or [])
+    if head == "owner":
+        return e["name"].startswith(f"{val}'s ")
+    if head == "type":
+        return val in (e.get("types") or [])
+    raise ValueError(f"unknown predicate {pred!r}")
+
+
+def _valid_pred(pred: str) -> bool:
+    return all(any(t == h or (h.endswith((":", "<=")) and t.startswith(h)) for h in PRED_HEADS) for t in pred.split("+"))
+
+
+def matches(pred: str, e: dict) -> bool:
+    return all(_one(t, e) for t in pred.split("+"))
+
+
+class DeckView:
+    """The deck's Pokémon (entries with `quantity`) and its energy types, for resolving what a Trainer can act on."""
+
+    def __init__(self, mons: list[dict], types: set[str]):
+        self.mons, self.types = [m for m in mons if m.get("quantity", 0) > 0], set(types)
+
+    def count(self, pred: str) -> int:
+        return sum(m["quantity"] for m in self.mons if matches(pred, m))
+
+    def count_any(self, preds: list[str]) -> int:
+        return sum(m["quantity"] for m in self.mons if any(matches(p, m) for p in preds))
+
+
+def describe(pred: str) -> str:
+    """Plain words for 'needs ...' in a left-out reason."""
+    parts = []
+    for t in pred.split("+"):
+        head, _, val = t.partition(":")
+        parts.append({"basic": "a Basic Pokémon", "evolution": "an Evolution Pokémon", "stage2": "a Stage 2 line", "no_rule_box": "a Pokémon without a Rule Box",
+                      "rule_box": "a Rule Box Pokémon", "mega_ex": "a Mega Evolution ex", "never": "something the deck cannot do on purpose",
+                      "colorless_ability": "a Colorless Pokémon with an Ability", "any": "a Pokémon"}.get(t)
+                     or (f"a Basic Pokémon with {t[len('basic_hp<='):]} HP or less" if t.startswith("basic_hp<=") else None)
+                     or (f"{val}" if head == "named" else f"a Pokémon with {val.replace('|', ' or ')} in its name" if head == "namecontains"
+                         else f"a {val} Pokémon" if head in ("sub", "type") else f"{val}'s Pokémon" if head == "owner" else t))
+    if len(parts) == 2 and parts[1] == "a Pokémon without a Rule Box":
+        return f"{parts[0]} without a Rule Box"
+    if len(parts) == 2 and parts[1].startswith("a Pokémon with "):
+        return parts[0] + parts[1][len("a Pokémon"):]
+    return " ".join(parts)
+
+
+# ---- rules: parser + curated overrides ----------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Rule:
+    requires: tuple = ()
+    targets: tuple = ()
+    effects: tuple = ()          # ((role, value), ...)
+    penalties: tuple = ()
+    anti: tuple = ()             # ((pred, why), ...)
+    dead: str | None = None
+    sizing: tuple | None = None  # (count preds, tiers)
+    known: bool = True           # False = no effect text at all (no deck data)
+    extra: dict = field(default_factory=dict, hash=False, compare=False)
+
+    @property
+    def fx(self) -> dict[str, float]:
+        return dict(self.effects)
+
+
+def validate_rules(rules: dict) -> dict:
+    """Unknown field / role / predicate / penalty names raise ValueError (the suite fails, so a typo never ships silently)."""
+    for name, r in rules.items():
+        if name.startswith("_"):
+            continue
+        if not isinstance(r, dict) or set(r) - FIELDS:
+            raise ValueError(f"{name}: unknown field(s) {sorted(set(r) - FIELDS) if isinstance(r, dict) else r}")
+        for p in [*r.get("requires", []), *r.get("targets", []), *(a.get("if", "") for a in r.get("anti", [])),
+                  *((r.get("sizing") or {}).get("count", []))]:
+            if not _valid_pred(p):
+                raise ValueError(f"{name}: unknown predicate {p!r}")
+        if set(r.get("effects", {})) - ROLES:
+            raise ValueError(f"{name}: unknown role(s) {sorted(set(r['effects']) - ROLES)}")
+        if set(r.get("penalties", [])) - set(PENALTY):
+            raise ValueError(f"{name}: unknown penalty {sorted(set(r['penalties']) - set(PENALTY))}")
+        for a in r.get("anti", []):
+            if not a.get("if") or not a.get("why"):
+                raise ValueError(f"{name}: anti needs 'if' and 'why'")
+        s = r.get("sizing")
+        if s is not None and (not s.get("count") or not s.get("tiers")):
+            raise ValueError(f"{name}: sizing needs count and tiers")
+    return rules
+
+
+@lru_cache(maxsize=1)
+def load_rules() -> dict:
+    return validate_rules(json.loads((Path(__file__).with_name("trainer_rules.json")).read_text(encoding="utf-8")))
 
 
 def kind(e: dict) -> str:
@@ -29,106 +184,255 @@ def _text(e: dict) -> str:
     return (e.get("effect_text") or "").replace("\n", " ")
 
 
-def classify(e: dict) -> dict[str, float]:
-    """role -> value (higher = better). A card can have several; no data (no text) = {} (treated as filler)."""
-    t, low, k = _text(e), _text(e).lower(), kind(e)
-    out: dict[str, float] = {}
+def _holder(g: str) -> str:
+    if g == "Pokémon":
+        return "any"
+    if g.startswith("Pokémon "):
+        return f"sub:{g[8:]}"
+    return f"named:{g}"
+
+
+def _parse(name: str, k: str, t: str) -> Rule:
+    low = t.lower().replace("’", "'")
+    req: list[str] = []
+    tgt: list[str] = []
+    fx: dict[str, float] = {}
+    pen: list[str] = []
+    dead = None
+    sizing = None
+    if not t:
+        return Rule(known=False, effects=(("tool", 2.0),) if k == "Pokémon Tool" else (("stadium", 1.0),) if k == "Stadium" else ())
+    # what it acts on / needs
+    if k == "Pokémon Tool":
+        m = HOLDER.search(t)
+        tgt.append(_holder(m.group(1)) if m else "any")
+        fx["tool"] = 2.0
+    if k == "Stadium":
+        fx["stadium"] = 1.0
+    if "lost zone" in low:
+        req.append("never")
+    if "guess" in low:
+        dead = "a guessing game, not a plan"
+    for owner in OWNER.findall(t):
+        req.append(f"owner:{owner}")
+    sub_need = re.findall(r"\byour (?:Benched |Active )?(?:\{.\} )?Pokémon (ex|V|VSTAR|VMAX|GX)\b", t) + \
+        re.findall(r"\b(?:your|for|up to \d+) (Ancient|Future|Tera) (?:Pokémon|cards?)\b", t)
+    for s in sub_need:
+        req.append(f"sub:{s}")
+    own = re.sub(r"(?:your )?opponent.s (?:Active |Benched )?(?:\{.\}|\w+) Pokémon", "", t)    # their types are no need of ours
+    for s in re.findall(r"\{([GRWLPFDMNY])\}", own):
+        req.append(f"type:{SYMBOLS[s]}")
+    for ty in re.findall(rf"\b({TYPE_WORDS}) (?:Pokémon|Energy)\b", own):
+        req.append(f"type:{ty}")
+    # effects
     m = re.search(r"draws? (\d+) cards?", low)
     if m or "draw cards until" in low or "draw a card" in low or re.search(r"\bdraws? (up to )?\d+\b", low):
-        out["draw"] = float(m.group(1)) if m else 3.0
+        fx["draw"] = min(float(m.group(1)), 7.0) if m else 3.0
     if "search your deck for" in low:
-        if "evolution pokémon" in low:
-            out["search_evo"] = 5.0
-        elif "basic energy" in low or "energy card" in low:
-            out["search_energy"] = 3.0
-        elif "pokémon" in low:
-            out["search_pokemon"] = 4.0
+        obj = low.split("search your deck for", 1)[1][:140]
+        no_rb = "don't have a rule box" in obj or "doesn't have a rule box" in obj
+        if "mega evolution pokémon ex" in obj:
+            fx["search_pokemon"] = 4.0
+            req.append("mega_ex")
+        elif "evolution pokémon" in obj and "basic pokémon" in obj:
+            fx["search_pokemon"] = 4.0
+        elif "evolution pokémon" in obj:
+            fx["search_evo"] = 5.0
+            req.append("evolution+no_rule_box" if no_rb else "evolution")
+        elif re.search(r"basic pokémon with (\d+) hp or less", obj):
+            fx["search_pokemon"] = 4.0
+            req.append(f"basic_hp<={re.search(r'basic pokémon with (\d+) hp', obj).group(1)}")
+        elif "energy" in obj:
+            fx["search_energy"] = 3.0
+        elif "item card" in obj or "supporter" in obj or "trainer" in obj or "tool card" in obj:
+            fx["search_trainer"] = 4.0
+        elif "pokémon" in obj:
+            fx["search_pokemon"] = 4.0
+            if no_rb:
+                req.append("no_rule_box")
         else:
-            out["search_other"] = 1.5
+            fx["search_trainer"] = 1.5
+    elif re.search(r"look at the (?:top|bottom) \d+ cards of your deck", low) and "you may reveal a pokémon" in low:
+        fx["search_pokemon"] = 3.5
+    if "stage 2 card in your hand" in low and "evolve" in low:
+        fx["setup"] = 5.0
+        req.append("stage2")
     if re.search(r"switch (your|1 of your) active|switch out", low):
-        out["switch"] = 3.0
+        fx["switch"] = 3.0
+    if re.search(r"switch (?:in )?1 of your opponent.s benched", low):
+        fx["gust"] = 4.5
+    elif re.search(r"your opponent switches|discard an energy from 1 of your opponent", low):
+        fx["disruption"] = 3.0
     if "discard pile" in low and ("into your hand" in low or "to your hand" in low):
-        out["recover"] = 2.0
+        fx["recover"] = 2.0
     if re.search(r"attach .{0,40}energy", low):
-        out["accel"] = 3.0
+        fx["accel"] = 3.0
     if re.search(r"heal \d+ damage", low):
-        out["heal"] = 1.0
-    if k == "Pokémon Tool":
-        out["tool"] = 2.0
-    if k == "Stadium":
-        out["stadium"] = 1.0
-    if "supporter" == k.lower() and not out:
-        out["other"] = 0.5
-    return out
+        fx["heal"] = 1.0
+    # penalties
+    if re.search(r"flips? (?:a|\d+) coins?", low):
+        pen.append("coin")
+        if "draw" in fx:
+            fx["draw"] = fx["draw"] / 2
+    if re.search(r"(?:your|their) turn ends", low):
+        pen.append("ends_turn")
+    if re.search(r"shuffles? (?:their|your) hand", low):
+        pen.append("shuffle_hand")
+    if "you can use this card only if" in low:
+        pen.append("conditional")
+    if "knocked out during your opponent's last turn" in low:
+        pen.append("timing")
+    if "prize cards remaining" in low or "prize cards left" in low:
+        pen.append("prize")
+    # sizing: a narrow search card scales with the targets it can fetch
+    if req and any(r in fx for r in ("search_evo", "search_pokemon", "setup")):
+        narrow = [r for r in req if r.split(":")[0].split("+")[0] in ("evolution", "stage2", "mega_ex", "basic_hp<=") or r.startswith("basic_hp<=")]
+        if narrow:
+            sizing = (tuple(narrow[:1]), tuple(map(tuple, DEFAULT_TIERS)))
+    return Rule(tuple(dict.fromkeys(req)), tuple(tgt), tuple(fx.items()), tuple(dict.fromkeys(pen)), (), dead, sizing)
 
 
-def dead_reason(e: dict, ctx: dict) -> str | None:
-    """None when the Trainer can work in the deck described by `ctx` {types, names, subtypes, has_evo}."""
-    t = _text(e)
-    if not t:
+@lru_cache(maxsize=4096)
+def _rule(name: str, k: str, text: str) -> Rule:
+    r = _parse(name, k, text)
+    o = load_rules().get(name)
+    if not o:
+        return r
+    sz = o.get("sizing")
+    return Rule(tuple(o["requires"]) if "requires" in o else r.requires, tuple(o["targets"]) if "targets" in o else r.targets,
+                tuple(o["effects"].items()) if "effects" in o else r.effects, tuple(o["penalties"]) if "penalties" in o else r.penalties,
+                tuple((a["if"], a["why"]) for a in o.get("anti", [])) or r.anti, o.get("dead", r.dead),
+                (tuple(sz["count"]), tuple(map(tuple, sz["tiers"]))) if sz else r.sizing, r.known)
+
+
+def parse(e: dict) -> Rule:
+    return _rule(e["name"], kind(e), _text(e))
+
+
+# ---- live targets, sizing, score ------------------------------------------------------------------------------------------
+def live_targets(e: dict, view: DeckView) -> tuple[int, str | None]:
+    """(copies in the deck the card can act on, None) or (0, why it is dead here). Cards with no text count as 1 (unknown)."""
+    r = parse(e)
+    if r.dead:
+        return 0, r.dead
+    if not view.mons:
+        return 0, "the deck has no Pokémon"
+    for req in r.requires:
+        if req == "never":
+            return 0, "needs the Lost Zone or a state the deck cannot make on purpose"
+        if view.count(req) == 0:
+            return 0, f"needs {describe(req)}"
+    for pred, why in r.anti:
+        if view.count(pred) > 0:
+            return 0, why
+    if r.targets:
+        n = view.count_any(list(r.targets))
+        return (n, None) if n else (0, f"needs {' or '.join(describe(t) for t in r.targets)}")
+    if r.sizing:
+        n = view.count_any(list(r.sizing[0]))
+        return (n, None) if n else (0, f"needs {describe(r.sizing[0][0])}")
+    return sum(m["quantity"] for m in view.mons), None
+
+
+def max_copies(e: dict, view: DeckView) -> int:
+    """Copies the deck can use: a Tool never exceeds its holders, a narrow search scales with its targets, 0 when dead."""
+    n, _ = live_targets(e, view)
+    if n <= 0:
+        return 0
+    r, base = parse(e), TRAINER_MAX[kind(e)]
+    if r.sizing:
+        c = view.count_any(list(r.sizing[0]))
+        base = min(base, max((cp for lo, cp in r.sizing[1] if c >= lo), default=0))
+    if kind(e) == "Pokémon Tool" and r.targets:
+        base = min(base, n)
+    return base
+
+
+def score(e: dict, view: DeckView) -> float:
+    """Usefulness: best core role + a fifth of the other roles + a small live-target bonus - penalties (coin, ends turn...)."""
+    r = parse(e)
+    fx = r.fx
+    if not r.known:
+        return FLOOR                       # no text = no data: admitted last, never preferred
+    core = max((fx[k] for k in CORE if k in fx), default=0.0)
+    rest = sum(v for k, v in fx.items() if k not in CORE)
+    n, _ = live_targets(e, view)
+    narrow = bool(r.targets or r.sizing)
+    return round(core + (0.2 if core else 1.0) * rest + (min(n, 6) * 0.1 if narrow else 0) - sum(PENALTY[p] for p in r.penalties), 3)
+
+
+def weak_reason(e: dict, view: DeckView) -> str | None:
+    """Why a live card is still not worth a slot (its penalties outweigh what it does), None when it is fine."""
+    if score(e, view) >= FLOOR:
         return None
-    low = t.lower()
-    if "lost zone" in low:
-        return "needs the Lost Zone"
-    if "guess" in low:
-        return "a guessing game, not a plan"
-    for owner in OWNER.findall(t):
-        if not any(n.startswith(f"{owner}'s ") for n in ctx["names"]):
-            return f"needs {owner}'s Pokémon"
-    mentioned = {SYMBOLS[s] for s in re.findall(r"\{([GRWLPFDMNY])\}", t)} | set(re.findall(rf"\b({TYPE_WORDS}) (?:Pokémon|Energy)\b", t))
-    if mentioned and not mentioned & ctx["types"]:
-        return f"needs {'/'.join(sorted(mentioned))} cards"
-    if RULE_BOX_NEED.search(t) and "don't have a rule box" not in low and "that don't have a rule box" not in low:
-        if not ctx["subtypes"] & {"ex", "EX", "V", "VSTAR", "VMAX", "GX", "MEGA", "Radiant"}:
-            return "needs a Rule Box Pokémon"
-    if "evolution pokémon" in low and "search your deck for" in low and not ctx["has_evo"]:
-        return "searches Evolutions, the deck has none"
-    return None
+    r = parse(e)
+    why = {"coin": "coin flip", "ends_turn": "ends your turn", "shuffle_hand": "shuffles your hand away", "conditional": "can only be used under a condition",
+           "timing": "needs a specific turn state", "prize": "depends on the Prize count"}
+    if r.penalties:
+        return "weak: " + ", ".join(why[p] for p in r.penalties)
+    return "weak: no useful effect in this deck"
 
 
-def _rank(e: dict, roles: dict[str, float]) -> tuple:
-    core = max(roles.get("draw", 0), roles.get("search_evo", 0), roles.get("search_pokemon", 0), roles.get("search_energy", 0), 0)
-    return (-core, -sum(roles.values()), -e["quantity"], e["name"], e["stack_id"])
+def _slot(roles_of: dict) -> str | None:
+    if any(r in roles_of for r in CORE):
+        return "core"
+    return next((r for r in SLOT_ORDER if r in roles_of), None)
+
+
+def _rank(e: dict, view: DeckView, avoid: set[str]) -> tuple:
+    s = score(e, view) - (AVOID_STEP if e["name"] in avoid else 0)
+    return (-s, -e["quantity"], e["name"], e["stack_id"])
 
 
 def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
-    """Add up to `budget` Trainer cards to the running deck `b` (it enforces copies, 4-by-name, ACE SPEC, ...).
-    Returns {"roles": Counter of cards per role, "dead": names skipped as unplayable here}."""
-    cands, dead = [], []
+    """Add up to `budget` Trainer cards to the running deck `b` (it enforces copies, 4-by-name, ACE SPEC, ...), live cards only.
+    ctx: {view: DeckView, has_evo, core_bonus, avoid (names an earlier candidate used)}.
+    Returns {"roles": Counter per role, "dead": [(name, why)], "left_out": [{name, reason}]}: fewer than `budget` when the
+    pool has too few cards with a use here."""
+    view: DeckView = ctx["view"]
+    avoid: set[str] = ctx.get("avoid") or set()
+    cands, left_out = [], {}
     for e in pool:
         if e.get("supertype") != "Trainer" or e["quantity"] <= 0:
             continue
-        why = dead_reason(e, ctx)
-        if why:
-            dead.append((e["name"], why))
+        if not parse(e).known:
+            left_out.setdefault(e["name"], "no card text yet, so its use is unknown (Settings > Catalog > Deck data)")
             continue
-        cands.append((e, classify(e)))
-    cands.sort(key=lambda c: _rank(*c))
+        n, why = live_targets(e, view)
+        if n <= 0:
+            left_out.setdefault(e["name"], why or "no live use")
+            continue
+        weak = weak_reason(e, view)
+        if weak:
+            left_out.setdefault(e["name"], weak)
+            continue
+        cands.append(e)
+    cands.sort(key=lambda e: _rank(e, view, avoid))
     roles: Counter = Counter()
     left = {"core": BUDGET["core"] + (1 if ctx.get("has_evo") else 0) + ctx.get("core_bonus", 0), **{k: v for k, v in BUDGET.items() if k != "core"}}
 
     def take(e, rolekey, n):
-        got = b.add(e, min(n, TRAINER_MAX[kind(e)] - b.names[e["name"]]), kind(e))
+        got = b.add(e, min(n, max_copies(e, view) - b.names[e["name"]]), kind(e))
         if got:
             roles[rolekey] += got
         return got
 
-    def slot(roles_of: dict) -> str | None:
-        if any(r in roles_of for r in ("draw", "search_evo", "search_pokemon", "search_energy")):
-            return "core"
-        return next((r for r in ("switch", "recover", "accel", "heal", "tool", "stadium") if r in roles_of), None)
-
-    for e, r in cands:    # role budgets first
+    for e in cands:      # role budgets first
         if budget <= 0:
             break
-        s = slot(r)
+        s = _slot(parse(e).fx)
         if s and left[s] > 0:
             got = take(e, s, min(TRAINER_MAX[kind(e)], left[s], budget))
             left[s] -= got
             budget -= got
-    for e, r in cands:    # then filler: anything playable, best first
+    for e in cands:      # then the best remaining live cards
         if budget <= 0:
             break
         if e["quantity"] - b.qty[e["stack_id"]] > 0:
-            budget -= take(e, slot(r) or "other", min(TRAINER_MAX[kind(e)], budget))
-    return {"roles": roles, "dead": dead}
+            budget -= take(e, _slot(parse(e).fx) or "other", min(TRAINER_MAX[kind(e)], budget))
+    used = set(b.names)
+    for e in cands:
+        if e["name"] not in used:
+            left_out.setdefault(e["name"], "outranked: every slot of its role went to better cards")
+    return {"roles": roles, "dead": sorted(left_out.items()),
+            "left_out": [{"name": n, "reason": w} for n, w in sorted(left_out.items()) if not w.startswith("outranked")]}

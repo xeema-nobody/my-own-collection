@@ -294,7 +294,7 @@ async def propose(db, i: ProposeIn) -> dict:
         cands.append({**c["deck"], "total": rep["counts"]["total"], "ready": rep["ready"], "verdict": rep["verdict"],
                       "errors": rep["errors"], "warnings": rep["warnings"], "weak": rep["weak"], "playtest": rep["playtest"],
                       "suggested_level": rep["suggested_level"], "suggested_power": rep["suggested_power"], "estimate": estimate(ents),
-                      "archetype": c.get("archetype"), "why": c.get("why") or [],
+                      "archetype": c.get("archetype"), "why": c.get("why") or [], "left_out": c.get("left_out") or [],
                       "cards": [{k: e[k] for k in ("stack_id", "card_id", "name", "supertype", "quantity", "value", "image", "set", "number")} for e in ents]})
     used = sorted({t for c in cands for t in c["energy"]})
     return {"candidates": cands, "clashes": out["clashes"], "notes": out["notes"], "hints": await _hint_cards(db, out.get("hints") or []),

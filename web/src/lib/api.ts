@@ -192,7 +192,7 @@ export type ProposalCard = { stack_id: string; card_id: string; name: string; su
 export type DeckProposal = { name: string; level: DeckLevel; power: DeckPower; theme: string | null; energy: Record<string, number>; total: number; ready: boolean;
   verdict: string; errors: DeckMsg[]; warnings: DeckMsg[]; weak: { name: string; why: string }[]; playtest: PlaytestStats | null;
   suggested_level: DeckLevel; suggested_power: DeckPower; estimate: DeckEstimate; cards: ProposalCard[];
-  archetype?: "evolution" | "beatdown" | "balanced" | "dual" | null; why?: string[] };
+  archetype?: "evolution" | "beatdown" | "balanced" | "dual" | null; why?: string[]; left_out?: { name: string; reason: string }[] };
 export type ProposalClash = { stack_id: string; name: string; free: number; wanted: Record<string, number> };
 export type ProposalHint = { name: string; needs: string; copies: number; type: string | null; card_id: string | null };
 export type ProposalsOut = { candidates: DeckProposal[]; clashes: ProposalClash[]; notes: string[]; hints?: ProposalHint[]; energy_images?: Record<string, string | null> };

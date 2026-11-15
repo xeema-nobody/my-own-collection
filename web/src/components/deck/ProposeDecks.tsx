@@ -84,6 +84,11 @@ export default function ProposeDecks({ onAccepted }: { onAccepted: (id: string) 
             <ul aria-label={`Why candidate ${i + 1}`} className="list-disc space-y-0.5 pl-5 text-xs">
               {p.why.map((w, k) => <li key={k} className={k === 0 ? "font-medium list-none -ml-5" : ""}>{w}</li>)}</ul>)}
           <p className="text-sm">{p.verdict}</p>
+          {!!p.left_out?.length && (
+            <details aria-label={`Not used and why ${i + 1}`} className="rounded border border-line p-2 text-xs">
+              <summary className="cursor-pointer text-muted">Not used and why ({p.left_out.length})</summary>
+              <ul className="mt-1 max-h-40 space-y-0.5 overflow-auto">{p.left_out.map((l) => <li key={l.name}><b>{l.name}</b>: <span className="text-muted">{l.reason}</span></li>)}</ul>
+            </details>)}
           <div className="rounded border border-line p-2 text-xs" aria-label={`Basic energy to add ${i + 1}`}>
             <b>Basic energy to add: {Object.values(p.energy).reduce((a, n) => a + n, 0)}</b> <span className="text-muted">(virtual, not taken from Deck cards)</span>
             <div className="mt-1 flex flex-wrap gap-1.5">{Object.entries(p.energy).map(([t, n]) => <Badge key={t}>{n} {t}</Badge>)}</div>
