@@ -117,3 +117,65 @@ User feedback: generation "sticks to one deck": almost always one colour, few ev
 - **Trainers:** the engine shape gets +2 search/draw slots (evolution search first); everything else as 10.2.
 - **Variation:** `seed` (default 0 = no noise, deterministic). A seed > 0 adds a per-plan noise (up to 2 score points, derived from `seed` + plan key, so the same seed gives the same decks); the page's Regenerate button sends a new seed.
 - **All cards view:** per candidate "See all cards" shows Pokémon, Trainer, Energy sections, one tile per distinct card with ×N; Basic energy tiles use the newest English Basic <Type> Energy image of the catalog (text tile when none).
+
+## 12. Proposals v4 (2026-11-15, DRAFT for the user's review; nothing built yet)
+Trigger: real proposals (intermediate / mid and advanced / strong on the real pool) had `Rusted Shield` x2 in all six decks with no Zamazenta V, `Mega Signal` x4 without a Mega ex, the same 26 Trainers in every candidate, 12 mostly weak Supporters (Katy, Roxanne, Ilima, Kamado...), no Boss's Orders and a self-harming Stadium (Gravity Mountain with Stage 2 lines). User answers: better parser + a curated override file (no AI), best cards available (never dead filler), play style derived from the archetype, all four areas in slices D1 to D4. This section is D1 in detail; D2 to D4 are outlined and get their own detail before they are built.
+
+### 12.1 Slices
+- **D1 Trainer relevance:** requirements, live targets, anti-synergy, ranking by usefulness, "left out and why".
+- **D2 Archetype plans and draw quality:** per-shape Trainer budgets, Supporter caps, unconditional draw first.
+- **D3 Pokémon choice:** attack effects, Abilities, retreat / weakness / Prize cost, lines that share a plan, no junk Basics.
+- **D4 Special Energy and acceleration:** owned Special Energy, accel cards, energy count sized around them.
+
+### 12.2 Reading a Trainer (D1)
+Each Trainer is parsed from `effect_text` into three parts; a curated file `app/services/trainer_rules.json` (keyed by exact card name, hand-checked) overrides the parser where the text is ambiguous.
+- **requires** (the deck must contain it, else the card is dead and never chosen):
+  - a named Pokémon: "The **Zamazenta V** this card is attached to", "Pikachu ex", "Zacian V", "'Espeon' or 'Umbreon' in its name", "Hisuian" in the name;
+  - a subtype: Pokémon V / VSTAR / VMAX / ex / Mega / Tera / Ancient / Future / Radiant (VMAX needs a VMAX, a V is not enough);
+  - an owner: Team Rocket's / N's / Marnie's / Arven's / Hop's... Pokémon (all of the owner's Pokémon needed for an "all in play" card such as Anthea & Concordia);
+  - a type: `{F} Pokémon`, `{W} Energy`, "Dragon Pokémon" as a target (an attack bonus against a type is a bonus, not a requirement);
+  - a stage / kind: Evolution, Stage 2 (Rare Candy), Basic with 70 HP or less (Buddy-Buddy Poffin), Fossil Pokémon (Fossil Items), a Pokémon without a Rule Box;
+  - a zone or state the deck cannot produce on purpose: Lost Zone count, "Wyndon Stadium in play", "Prize cards remaining" counts, "your Pokémon were Knocked Out last turn" (timing cards stay allowed but ranked low, see 12.4).
+- **targets:** the Pokémon the card acts on (the holder of a Tool, the Pokémon searched or healed). Targets are resolved against the deck's Pokémon: `live_targets` = number of copies that match. `live_targets = 0` = dead.
+- **effect:** roles with a value: draw, search_pokemon / search_evo / search_energy / search_trainer, switch (own), gust (Boss's Orders type), recover, accel, heal, tool, stadium, damage_boost, disruption, setup (Rare Candy, evolution search).
+
+### 12.3 Live use and sizing (D1)
+- **Tools:** a Tool needs a live holder: either generic (Rescue Board, Air Balloon, Defiance Vest: any Pokémon) or its named / subtype / type target present. A generic Tool is only worth a slot when the deck has an attacker or a Pokémon that needs the effect (retreat tools for 2+ energy retreat Pokémon). A Tool never takes more copies than it has live targets (Rusted Shield with 0 Zamazenta V = 0 copies; with 1 copy of Zamazenta V = 1 copy).
+- **Search cards scale with their targets:** Poffin counts the deck's Basics with 70 HP or less (< 4 = at most 1 copy; >= 6 = up to 3); Arezu / Jacq / Brock's Scouting / Timer Ball count Evolutions (no Rule Box for Arezu); Rare Candy needs a Stage 2 line and counts its Stage 2 copies; Mega Signal needs a Mega ex; Fossil Items need their evolution; "Search for a Supporter / Trainer" cards need that many support targets; Great Ball / Ultra Ball / Poké Pad / Dusk Ball are generic and always live.
+- **Energy cards and accel:** `search_energy` / `accel` for a type need that type; Electric Generator needs {L} Pokémon, Misty's Vitality needs {W}, Melony needs {W} + V.
+- **Stadiums:** a Stadium is live when it helps (its target or effect applies to the deck) and not when it hurts the deck.
+
+### 12.4 Anti-synergy, rank and ties (D1)
+- **Hurts the deck itself (dead or heavy penalty):**
+  - Gravity Mountain (-30 HP to every Stage 2, yours too) when the deck has Stage 2 Pokémon;
+  - Nighttime Mine when the deck has Tera Pokémon; Team Rocket's Watchtower when {C} Pokémon with Abilities are in the deck;
+  - Dark Bell and Lake Acuity style symmetric effects when the deck's own colours are the target;
+  - Repel / Crushing Hammer / Pokémon Catcher are coin or one-sided disruption: allowed, ranked below equivalent unconditional cards (Boss's Orders beats Pokémon Catcher and Shauntal).
+- **Rank by value, not by copies owned:** rank = role value + live-target bonus + archetype fit (12.5, D2) - penalties for coin flips, guesses, "ends your turn", opponent-prize conditions and own-prize conditions. Copies owned only break exact ties.
+- **Never filler:** a card is added only if it has a live role. Leftover slots go to the best remaining live cards; if fewer than 20 Trainers have a live role the deck gets fewer Trainers and the difference goes to Basics / energy (never to junk), and the candidate says so ("only 14 Trainers had a use in this deck").
+- **Pool-size honesty:** what was left out and why is returned per candidate (`left_out: [{name, reason}]`), shown in the page as "Not used and why" (examples: "Rusted Shield: needs Zamazenta V", "Mega Signal: needs a Mega Evolution ex", "Gravity Mountain: hurts your Stage 2 lines").
+
+### 12.5 Trainer plan per archetype and draw quality (D2, outline)
+| Archetype | Core (draw / search) | Gust | Switch | Accel / recovery | Tool / stadium |
+| --- | --- | --- | --- | --- | --- |
+| Evolution engine | 9-11 incl. Evolution search, Rare Candy when a Stage 2 line exists | 1-2 | 2-3 | 1-2 | 1-2 live tools, 0-1 stadium |
+| Basic beatdown | 7-9 incl. Basic search | 2 | 2 | accel 2-4, energy recovery 1-2 | damage-boost Tools / Items on the main attacker |
+| Balanced / two-type | 8-10 | 1-2 | 2-3 | 1-2 | 1-2 |
+- **Supporters:** 8-10 total (the game allows one per turn). At most 2 "shuffle hand" draws, at most 1 turn-ending one (Katy, Kamado), at most 1 conditional one (Roxanne, Acerola's Mischief, Mela, Team Rocket's Archer); coin-flip or guess cards only as a last resort.
+- **Unconditional draw first:** Professor's Research, Lillie's Determination / Lillie, Iono-type shuffle draws, Arven-type search; Items 14-18 (Ultra Ball, Great Ball, Poffin, Night Stretcher, Switch...), 3-4 copies of the best search, 1-2 of the rest.
+- **Candidates differ by shape**, so the three decks stop sharing one Trainer list.
+
+### 12.6 Pokémon choice (D3, outline)
+Count attack effect text (self-damage, discard energy, "can't attack next turn", bench damage, status), Abilities (draw, accel, damage) with a value, retreat cost, weakness against the deck's likely opponents (the common types in the pool as a proxy), Prize liability (ex / V / VMAX gives 2 / 3 Prizes: fine for power mid / strong, penalised at casual), and line synergy (lines of the same type, shared support cards, shared evolution search). A Basic with no useful attack or Ability is not filler (Skwovet x4, Wo-Chien) unless the deck needs Basics for the opening odds, and then the best Basics by role are used.
+
+### 12.7 Special Energy and acceleration (D4, outline)
+Owned Special Energy cards join the energy pool (Double Turbo, Jet, Mist, Boomerang-type); a type that is accelerated (Electric Generator, Misty's Vitality, Melony, Professor Sada's Vitality, N's PP Up) needs enough of that Basic energy and fewer copies overall; Basic energy count stays 10-16 total including Special Energy. Special Energy with a harmful clause for the deck is dead (e.g. "Prism" types the deck does not have).
+
+### 12.8 Tests and data (D1)
+- Real-card fixtures from the user's pool under `tests/fixtures/trainers.json` (name, kind, `effect_text`), including: Rusted Shield, Rusted Sword, Light Ball, Moon & Sun Badge, Farewell Bell, Box of Disaster, Mega Signal, Poffin, Arezu, Jacq, Rare Candy, Gravity Mountain, Nighttime Mine, Team Rocket's Watchtower, Katy, Roxanne, Ilima, Tyme, Pokémon Catcher, Crushing Hammer, Electric Generator.
+- Golden tests: Rusted Shield with no Zamazenta V is dead; with 1 Zamazenta V it takes at most 1 copy; Mega Signal needs a Mega ex; Gravity Mountain dead with Stage 2 lines; Poffin copies follow the count of low-HP Basics; no candidate contains a card with `live_targets = 0`; a thin pool yields fewer Trainers with the explanatory line; same input = same output.
+- Property test (Hypothesis): for any deck the proposer returns, every Trainer has at least one live target.
+- The curated file is data-only (JSON), validated on load (unknown role names fail the test suite).
+
+### 12.9 Not changed
+Hard rules (section 1), the 8b report, the 8c odds gate (Basic opening >= 90%), seeds and Regenerate, the "see all cards" view, one-card-away hints. Hints get a second kind in D2: "add Boss's Orders / Ultra Ball" when the pool lacks a role the archetype wants (wishlist button, like the Pokémon hints).
