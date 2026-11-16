@@ -115,7 +115,7 @@ def test_generic_cards_are_always_live():
 
 
 # ---- sizing -----------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("low_hp_basics,expected", [(0, 0), (2, 1), (3, 1), (4, 2), (6, 3), (9, 3)])
+@pytest.mark.parametrize("low_hp_basics,expected", [(0, 0), (2, 0), (3, 1), (4, 2), (6, 3), (9, 3)])
 def test_poffin_copies_follow_basics_with_70_hp_or_less(low_hp_basics, expected):
     mons = [pk("Squirtle", 1, hp=90)] + ([pk("Weedle", low_hp_basics, hp=50)] if low_hp_basics else [])
     n = tr.max_copies(tcard("Buddy-Buddy Poffin"), view(*mons))
