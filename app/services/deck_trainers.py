@@ -48,6 +48,7 @@ def plan_for(arch: str | None) -> str:
 
 DEFAULT_TIERS = [[1, 1], [3, 2], [5, 3], [8, 4]]    # copies by number of live targets for a narrow search card
 FLOOR = 1.0                                          # a card scoring below this has no good use here
+MIN_BASIC_SEARCH = 3                                 # a Basic-fetching search card (Poffin) needs this many matching copies (12.19 F4)
 MIN_TARGETS = 2                                      # narrow subtype / type / Mega requirements need this many matching copies (12.17)
 AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
 
@@ -363,7 +364,11 @@ def live_targets(e: dict, view: DeckView) -> tuple[int, str | None]:
         return (n, None) if n else (0, f"needs {' or '.join(describe(t) for t in r.targets)}")
     if r.sizing:
         n = view.count_any(list(r.sizing[0]))
-        return (n, None) if n else (0, f"needs {describe(r.sizing[0][0])}")
+        if not n:
+            return 0, f"needs {describe(r.sizing[0][0])}"
+        if n < MIN_BASIC_SEARCH and r.sizing[0][0].startswith("basic"):
+            return 0, f"needs {MIN_BASIC_SEARCH} or more matching Pokémon (has {n})"
+        return n, None
     if r.requires:
         return min(view.count(q) for q in r.requires), None        # copies the card can act on, not every Pokémon
     return sum(m["quantity"] for m in view.mons), None

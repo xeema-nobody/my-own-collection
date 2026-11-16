@@ -9,7 +9,7 @@ from collections import Counter
 DECK_SIZE = 60
 RULE_BOX = {"EX", "GX", "V", "VMAX", "VSTAR", "MEGA", "BREAK", "Radiant", "V-UNION", "Prism Star"}
 ONE_COPY = {"ACE SPEC": "ACE SPEC cards", "Radiant": "Radiant Pokémon"}   # max 1 in the whole deck
-RANGES = {"pokemon": (12, 20), "trainer": (20, 30), "energy": (8, 16)}
+RANGES = {"pokemon": (12, 22), "trainer": (20, 30), "energy": (8, 16)}
 MIN_ENERGY_PER_TYPE = 4
 BASIC_WARN, BASIC_INFO, ENERGY_T2_WARN = 0.80, 0.90, 0.70   # Monte-Carlo opening thresholds (8c)
 
