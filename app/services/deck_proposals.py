@@ -639,6 +639,13 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
             "left_out": sorted(picked["left_out"] + left_sp, key=lambda x: x["name"]), "special": dict(sum((Counter({e["name"]: e["quantity"]}) for e in spec), Counter())), "cut": cut, "floors": floors, "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try, "p_want": p_want, "junk": junk}
 
 
+def odds_note(p_open: float | None) -> str | None:
+    """Why-list line when the Basic opening misses the gate; rounded down so a miss never reads 90% (12.23 H6)."""
+    if p_open is None or p_open >= BASIC_GATE:
+        return None
+    return f"Basic opening {int(p_open * 100 + 1e-9)}% (target {round(BASIC_GATE * 100)}%): too few Basics for these lines"
+
+
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     ents = cand["entries"]
     out = [ARCH[plan["arch"]]["label"]]
@@ -681,8 +688,8 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     basics = sum(e["quantity"] for e in mons if stage(e) == 0)
     out.append(f"{sum(e['quantity'] for e in mons)} Pokémon, {basics} of them Basic")
     p_open = (cand["report"].get("playtest") or {}).get("p_basic_opening")
-    if p_open is not None and p_open < BASIC_GATE:
-        out.append(f"Basic opening {round(p_open * 100)}% (target {round(BASIC_GATE * 100)}%): too few Basics for these lines")
+    if note := odds_note(p_open):
+        out.append(note)
     r = cand["roles"]
     ts = sum(r.values())
     sup = sum(e["quantity"] for e in ents if e["supertype"] == "Trainer" and tr.kind(e) == "Supporter")

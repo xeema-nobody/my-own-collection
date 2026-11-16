@@ -12,6 +12,7 @@ RULE_BOX = {"EX", "GX", "V", "VMAX", "VSTAR", "MEGA", "BREAK", "Radiant", "V-UNI
 # attack effects (12.13)
 SELF_DAMAGE_DIV, SELF_DAMAGE_CAP = 3.0, 0.4          # penalty = damage to itself / 3, at most 40 % of the damage
 DISCARD_STEP, DISCARD_FLOOR = 0.25, 0.25             # x(1 - 25 % per discarded energy), never below 25 %
+CANT_NAMED, BENCH_SELF_HIT = 0.7, 3                  # "can't use <this attack>" next turn (you alternate); own Benched Pokémon hit by an attack (12.23 H3 / H4)
 CANT_ATTACK = 0.6                                    # "can't attack next turn" -40 %
 COIN = 0.7                                           # coin flip -30 %
 BENCH_ONE, BENCH_MANY = 1.15, 1.25
@@ -41,7 +42,11 @@ WEIGHTS = {
 WEIGHTS["dual"] = dict(WEIGHTS["balanced"])
 
 _STATUS = re.compile(r"your opponent's active pok[eé]mon is now ([^.]*)\.")
-_DISCARD = re.compile(r"discard (an?|all|\d+)(?: basic)?(?: \{\w\})? energy[^.]*? from this pok[eé]mon")
+_DISCARD = re.compile(r"discard (an?|all|\d+)(?: basic)?(?: \{\w\})? energy[^.]*? from this pok[eé]mon|"
+                      r"(?:put|shuffle) (an?|all|\d+)(?: basic)?(?: \{\w\})? energy[^.]*? attached to this pok[eé]mon (?:into your hand|into your deck)")
+_BENCH_SELF = re.compile(r"does (\d+) damage to each of your benched")
+_CANT_ATTACKS = re.compile(r"this pok[eé]mon can't (?:attack|use attacks)")
+_CANT_NAMED = re.compile(r"this pok[eé]mon can't use (?!attacks)")
 _SELF = re.compile(r"also does (\d+) damage to itself")
 _NOTHING = re.compile(r"this attack does nothing")
 _CHAIN = re.compile(r"can use this attack only if this pok[eé]mon used .{1,40} during your last turn")
@@ -74,10 +79,16 @@ def attack_value(a: dict, floor_text: float = 0.0) -> float:
     v = _base(a, floor_text)
     d = _DISCARD.search(low)
     if d:
-        n = {"a": 1, "an": 1, "all": 3}.get(d.group(1)) or int(d.group(1))
+        g = d.group(1) or d.group(2)
+        n = {"a": 1, "an": 1, "all": 3}.get(g) or int(g)
         v *= max(DISCARD_FLOOR, 1 - DISCARD_STEP * n)
-    if "this pokémon can't attack" in low or "this pokemon can't attack" in low:
+    if _CANT_ATTACKS.search(low):
         v *= CANT_ATTACK
+    elif _CANT_NAMED.search(low):
+        v *= CANT_NAMED
+    b = _BENCH_SELF.search(low)
+    if b:
+        v -= min(int(b.group(1)) * BENCH_SELF_HIT / SELF_DAMAGE_DIV, SELF_DAMAGE_CAP * _base(a, floor_text))
     if "damage to each of your opponent's" in low:
         v *= BENCH_MANY
     elif re.search(r"damage to \d+ of your opponent's benched", low):
@@ -105,8 +116,10 @@ def attack_notes(a: dict) -> list[str]:
         out.append("damage to itself")
     if _DISCARD.search(low):
         out.append("discards its own Energy")
-    if "this pokémon can't attack" in low or "this pokemon can't attack" in low:
+    if _CANT_ATTACKS.search(low) or _CANT_NAMED.search(low):
         out.append("can't attack next turn")
+    if _BENCH_SELF.search(low):
+        out.append("damages your own Bench")
     if "flip a coin" in low:
         out.append("coin flip")
     if "damage to each of your opponent's" in low or re.search(r"damage to \d+ of your opponent's benched", low):
