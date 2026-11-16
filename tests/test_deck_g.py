@@ -67,7 +67,7 @@ def test_strong_main_attack_is_not_flagged():
 
 # ---- G4 weak filler Basics ----------------------------------------------------------------------------------------------
 def weak_pool():
-    return [good(f"b{i}", f"Mon{i}", 4) for i in range(4)] + [fire_card(f"w{i}", f"Weak{i}", 4, 20, 2) for i in range(5)]
+    return [good(f"b{i}", f"Mon{i}", 4) for i in range(4)] + [fire_card(f"w{i}", f"Weak{i}", 4, 30, 2) for i in range(5)]
 
 
 def test_weak_basic_is_not_filler_even_with_copies():
