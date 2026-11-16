@@ -20,6 +20,9 @@ MID_RULE_BOX = 3
 REACH = {"beginner": 3, "intermediate": 3, "advanced": 5}      # most energy an attack may cost for the level
 BASIC_GATE = 0.90                                                # P(Basic in the opening 7) a candidate aims for
 BOUNDS = {"T": (20, 26)}
+POKEMON_MAX = 20                                                 # 12.19 F1: the odds repair may go to REPAIR_MAX_P Pokémon and REPAIR_MIN_T Trainers
+REPAIR_MAX_P, REPAIR_MIN_T = 22, 22
+ENERGY_MAX = 16                                                  # Basic + Special energy never above this (12.19 F5)
 ARCH = {   # label, (Pokémon target, extra Basics) options in preference order, energy tries (Trainers take what is left, 20-26)
     "evolution": {"label": "Evolution engine", "p": ((16, 0), (18, 0), (16, 3), (14, 4)), "e": (12, 14), "lines": 3},
     "beatdown": {"label": "Basic beatdown", "p": ((18, 0), (20, 0), (16, 3)), "e": (14, 16), "lines": 0},
@@ -147,6 +150,10 @@ class Cards:
         self._raw = self._chains(evolved)
         self.chains = sorted(self._raw, key=lambda c: (-self.chain_score(c), c))
 
+    def filler_ok(self, name: str) -> bool:
+        """A plain Basic may stand alone (12.19 F3): 2+ copies owned, or a real attacker / valued Ability."""
+        return self.avail(name) >= 2 or pm.real_attacker(self.by_name[name][0], self.types, self.cap)
+
     def avail(self, name: str) -> int:
         return min(4, sum(e["quantity"] for e in self.by_name.get(name, [])))
 
@@ -180,7 +187,7 @@ class Cards:
             if pm.is_junk(self.by_name[nm][0], self.types, False):
                 self.junk.setdefault(nm, []).extend(self.by_name.pop(nm))
         self.plain_evolving = {n for n, v in self.by_name.items() if stage(v[0]) == 0 and n in evolved and n not in self._roots}
-        return out + [[n] for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots]
+        return out + [[n] for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots and self.filler_ok(n)]
 
     def top(self, chain: list[str]) -> dict:
         return self.by_name[chain[-1]][0]
@@ -332,8 +339,8 @@ def _add_chain(b: _Build, c: Cards, chain: list[str], limit: int) -> int:
 
 def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
     """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never."""
-    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n)),
-                    key=lambda n: (n in avoid, -c.chain_score([n], arch), n))
+    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.filler_ok(n)),
+                    key=lambda n: (n in avoid, c.avail(n) < 2, -c.chain_score([n], arch), n))
     got = 0
     for n in basics:
         if got >= extra:
@@ -381,7 +388,7 @@ def _line_issues(b: _Build, c: Cards) -> dict[str, str]:
     return out
 
 
-def _repair(b: _Build, c: Cards, avoid: set[str], arch: str) -> dict[str, str]:
+def _repair(b: _Build, c: Cards, avoid: set[str], arch: str, pmax: int = POKEMON_MAX) -> dict[str, str]:
     """Drop the offending cards (and what they orphan), refill with plain Basics up to the old Pokémon count, return what is still wrong."""
     before = b.count(is_pokemon)
     for _ in range(4):
@@ -390,7 +397,7 @@ def _repair(b: _Build, c: Cards, avoid: set[str], arch: str) -> dict[str, str]:
             break
         for n in bad:
             b.drop(n)
-    _fill_basics(b, c, max(0, min(before, 20) - b.count(is_pokemon)), avoid, arch)
+    _fill_basics(b, c, max(0, min(before, pmax) - b.count(is_pokemon)), avoid, arch)
     return _line_issues(b, c)
 
 
@@ -495,8 +502,9 @@ def _select(plans: list[dict], count: int) -> list[dict]:
 
 
 def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extra: int, evaluate: Evaluate, meta: dict, avoid: set[str],
-           noise: Callable[[str], float], junk: int = 0, special: bool = True, drops: list | None = None) -> dict | None:
+           noise: Callable[[str], float], junk: int = 0, special: bool = True, drops: list | None = None, repair: bool = False) -> dict | None:
     arch = ARCH[plan["arch"]]
+    pmax, tmin = (REPAIR_MAX_P, REPAIR_MIN_T) if repair else (POKEMON_MAX, BOUNDS["T"][0])
     b = _Build(c.power)
     main = plan["main"]
     _add_chain(b, c, main, p_want)
@@ -522,15 +530,15 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         if len(ch) >= 2:
             lines += 1
         _add_chain(b, c, ch, p_want - b.count(is_pokemon))
-    room = max(0, 20 - b.count(is_pokemon))
+    room = max(0, pmax - b.count(is_pokemon))
     if extra and not room:
         return None                    # the Pokémon range is full: more Basics would only duplicate a variant
     if extra:
         _fill_basics(b, c, min(extra, room), avoid, plan["arch"])
     if junk:
-        _fill_junk(b, c, min(junk, max(0, 20 - b.count(is_pokemon))))
+        _fill_junk(b, c, min(junk, max(0, pmax - b.count(is_pokemon))))
     if _line_issues(b, c):                 # final guard (12.17): repair, else drop the candidate and say why
-        left = _repair(b, c, avoid, plan["arch"])
+        left = _repair(b, c, avoid, plan["arch"], pmax)
         if left:
             if drops is not None:
                 drops.append("; ".join(sorted(left.values())))
@@ -549,7 +557,7 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     est = _basic_split(pmons, e_try - taken, c.types, spec, {})
     cut = de.accel_cut(pool, view, est, plan["arch"], e_try)
-    budget = min(max(DECK_SIZE - p - e_try + cut, BOUNDS["T"][0]), BOUNDS["T"][1])
+    budget = min(max(DECK_SIZE - p - e_try + cut, tmin), BOUNDS["T"][1])
     est = _basic_split(pmons, e_try - taken - cut, c.types, spec, {})
     ctx = {"view": view, "plan": plan["arch"], "avoid": {a[2:] for a in avoid if a.startswith("t:")}, "accel_check": lambda e: de.accel_reason(e, est)}
     picked = tr.pick(b, pool, ctx, budget, c.power)
@@ -562,6 +570,9 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         if drops is not None:
             drops.append("Trainer without a live target: " + ", ".join(sorted(dead_t)))
         return None
+    over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
+    if over > 0:        # Trainers ran short: more plain Basics, not energy above the 8-16 range (12.19 F5)
+        _fill_basics(b, c, min(over, max(0, pmax - b.count(is_pokemon))), avoid, plan["arch"])
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     energy = _basic_split([e for e in b.entries() if is_pokemon(e)], DECK_SIZE - b.count(), c.types, spec, floors)
     deck = {**meta, "energy": energy}
@@ -606,6 +617,9 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
         out.append("Plain attackers (their evolutions cannot be used here): " + ", ".join(plain))
     basics = sum(e["quantity"] for e in mons if stage(e) == 0)
     out.append(f"{sum(e['quantity'] for e in mons)} Pokémon, {basics} of them Basic")
+    p_open = (cand["report"].get("playtest") or {}).get("p_basic_opening")
+    if p_open is not None and p_open < BASIC_GATE:
+        out.append(f"Basic opening {round(p_open * 100)}% (target {round(BASIC_GATE * 100)}%): too few Basics for these lines")
     r = cand["roles"]
     ts = sum(r.values())
     sup = sum(e["quantity"] for e in ents if e["supertype"] == "Trainer" and tr.kind(e) == "Supporter")
@@ -730,6 +744,16 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 notes.append(f"{ARCH[plan['arch']]['label']} candidate dropped: {drops[0]}")
             continue
         gate = lambda cd: (cd["report"].get("playtest") or {}).get("p_basic_opening", 0) >= BASIC_GATE      # noqa: E731
+        if best_c["report"].get("playtest") and not gate(best_c):     # 12.19 F1: more plain Basics (up to REPAIR_MAX_P Pokémon) until the odds reach the gate, kept only when better
+            for ex in range(best_c["extra"] + 1, REPAIR_MAX_P - best_c["p_want"] + 1):
+                meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
+                alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], ex, evaluate, meta, avoid, noise, special=special, repair=True)
+                if alt is None:
+                    break
+                if _score(alt["report"]) > _score(best_c["report"]):
+                    best_c = alt
+                if gate(alt):
+                    break
         if not gate(best_c) and c.junk:     # junk Basics (Skwovet...) only when the odds need them, 2 copies at most
             for jn in (pm.JUNK_MAX, 1):
                 meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}

@@ -16,6 +16,8 @@ CANT_ATTACK = 0.6                                    # "can't attack next turn" 
 COIN = 0.7                                           # coin flip -30 %
 BENCH_ONE, BENCH_MANY = 1.15, 1.25
 STATUS, STATUS_PARALYZED, DRAW_SEARCH = 10.0, 15.0, 5.0
+COND_NOTHING, COND_CHAIN = 0.0, 0.5                  # "... this attack does nothing" (12.19 F2); "only if this Pokémon used X last turn"
+SINGLE_MIN_VALUE = 40.0                              # a one-copy Basic needs an attack worth this (or a valued Ability) to be filler (12.19 F3)
 # Abilities
 ABILITY = {"draw": 3, "accel": 3, "damage": 2, "switch": 1, "heal": 1, "passive": 1}
 ABILITY_COST = -1                                    # "discard ... in order to use": it still counts, a little less
@@ -39,6 +41,8 @@ WEIGHTS["dual"] = dict(WEIGHTS["balanced"])
 _STATUS = re.compile(r"your opponent's active pok[eé]mon is now ([^.]*)\.")
 _DISCARD = re.compile(r"discard (an?|all|\d+)(?: basic)?(?: \{\w\})? energy[^.]*? from this pok[eé]mon")
 _SELF = re.compile(r"also does (\d+) damage to itself")
+_NOTHING = re.compile(r"this attack does nothing")
+_CHAIN = re.compile(r"can use this attack only if this pok[eé]mon used .{1,40} during your last turn")
 
 
 def _base(a: dict, floor_text: float) -> float:
@@ -49,6 +53,17 @@ def _base(a: dict, floor_text: float) -> float:
     if t:
         return float(t.group(1))
     return floor_text if a.get("effect") else 0.0
+
+
+def attack_condition(a: dict) -> float:
+    """Multiplier for a conditional attack (12.19 F2): 'does nothing' unless a state the deck cannot make on purpose (Prize count,
+    opponent's subtype...) = 0; a two-turn chain ('only if this Pokémon used X last turn') = 0.5; a coin flip is the coin rule, not this."""
+    low = (a.get("effect") or "").lower()
+    if _CHAIN.search(low):
+        return COND_CHAIN
+    if _NOTHING.search(low) and "flip a coin" not in low:
+        return COND_NOTHING
+    return 1.0
 
 
 def attack_value(a: dict, floor_text: float = 0.0) -> float:
@@ -75,13 +90,15 @@ def attack_value(a: dict, floor_text: float = 0.0) -> float:
         v -= min(int(s.group(1)) / SELF_DAMAGE_DIV, SELF_DAMAGE_CAP * _base(a, floor_text))
     if re.search(r"flip a coin", low):
         v *= COIN
-    return v
+    return v * attack_condition(a)
 
 
 def attack_notes(a: dict) -> list[str]:
     """Plain names of the effects that changed the value (for the why-list)."""
     low = (a.get("effect") or "").lower()
     out = []
+    if attack_condition(a) < 1.0:
+        out.append("conditional")
     if _SELF.search(low):
         out.append("damage to itself")
     if _DISCARD.search(low):
@@ -209,3 +226,11 @@ def is_junk(e: dict, types: set[str], has_evo: bool = False) -> bool:
     best = max((attack_value(a) for a in atks), default=0)
     per = max((attack_value(a) / max(len(a.get("cost") or []), 1) for a in atks), default=0)
     return best <= JUNK_VALUE and per <= JUNK_VALUE / 2
+
+
+def real_attacker(e: dict, types: set[str], cap: int) -> bool:
+    """A card worth a single copy as filler (12.19 F3): a castable attack worth SINGLE_MIN_VALUE or more after effects, or a valued Ability."""
+    if ability_role(e.get("abilities"), types)[1] > 0:
+        return True
+    return any(attack_value(a, floor_text=10) >= SINGLE_MIN_VALUE for a in e.get("attacks") or []
+               if len(a.get("cost") or []) <= cap and all(t == "Colorless" or t in types for t in a.get("cost") or []))
