@@ -30,6 +30,8 @@ PRIZE_WAIVER = 1.3                                   # a rule-box line this much
 PRIZE_STRONG_BONUS, SINGLE_PRIZE_BONUS = 1.0, 1.0
 MAX_SYNERGY = 3
 JUNK_VALUE = 20                                      # a terminal Basic whose best attack is worth this or less, with no valued Ability
+KO_REF, WEAK_MAIN = 70.0, 60.0                        # an attack's rate counts x min(1, value / KO_REF); a main attack under WEAK_MAIN is named (12.21 G3)
+WEAK_PER_NAME, WEAK_MAX = 2, 4                       # weak plain Basics (best attack under SINGLE_MIN_VALUE, no valued Ability): copies per name / in a deck, odds only (12.21 G4)
 JUNK_MAX = 2                                         # copies of junk Basics in a deck, only for the opening odds
 WEIGHTS = {
     "evolution": {"ability": 1.5, "effects": 1.0, "retreat": 1.0, "single": 0.0},
@@ -234,3 +236,8 @@ def real_attacker(e: dict, types: set[str], cap: int) -> bool:
         return True
     return any(attack_value(a, floor_text=10) >= SINGLE_MIN_VALUE for a in e.get("attacks") or []
                if len(a.get("cost") or []) <= cap and all(t == "Colorless" or t in types for t in a.get("cost") or []))
+
+
+def ko_factor(value: float) -> float:
+    """How much of an attack's per-energy rate counts: a 30-damage poke is not a threat however cheap it is (12.21 G3)."""
+    return min(1.0, max(value, 0.0) / KO_REF)

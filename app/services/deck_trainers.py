@@ -286,7 +286,9 @@ def _parse(name: str, k: str, t: str) -> Rule:
     if "stage 2 card in your hand" in low and "evolve" in low:
         fx["setup"] = 5.0
         req.append("stage2")
-    if re.search(r"switch (your|1 of your) active|switch out", low):
+    if re.search(r"switch out your opponent", low):      # Repel: the opponent picks the new Active, not a switch for this deck (12.21 G2)
+        fx["disruption"] = 0.5
+    elif re.search(r"switch (your|1 of your) active|switch out", low):
         fx["switch"] = 3.0
     if re.search(r"switch (?:in )?1 of your opponent.s benched", low):
         fx["gust"] = 4.5

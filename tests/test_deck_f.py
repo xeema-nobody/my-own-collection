@@ -103,7 +103,7 @@ def test_repair_never_lowers_the_opening_odds_and_keeps_the_rules(monkeypatch):
         for c in odds_propose(pool, lv)["candidates"]:
             old = base.get((lv, c["archetype"], c["deck"]["name"]))
             if old is not None:
-                assert c["report"]["playtest"]["p_basic_opening"] >= old
+                assert c["report"]["playtest"]["p_basic_opening"] >= min(old, dp.BASIC_GATE)      # repair stops at the gate (12.21 G1)
             mons = sum(e["quantity"] for e in c["entries"] if is_pokemon(e))
             tnr_ = sum(e["quantity"] for e in c["entries"] if e["supertype"] == "Trainer")
             assert mons <= dp.REPAIR_MAX_P and tnr_ <= 30
