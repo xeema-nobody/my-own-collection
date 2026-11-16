@@ -288,13 +288,18 @@ def _parse(name: str, k: str, t: str) -> Rule:
         req.append("stage2")
     if re.search(r"switch out your opponent", low):      # Repel: the opponent picks the new Active, not a switch for this deck (12.21 G2)
         fx["disruption"] = 0.5
+    elif re.search(r"your opponent switches their active", low):      # Repel, other print: the opponent picks too (12.23 H1)
+        fx["disruption"] = 0.5
     elif re.search(r"switch (your|1 of your) active|switch out", low):
         fx["switch"] = 3.0
     if re.search(r"switch (?:in )?1 of your opponent.s benched", low):
         fx["gust"] = 4.5
-    elif re.search(r"your opponent switches|discard an energy from 1 of your opponent", low):
+    elif re.search(r"your opponent switches(?! their active)|discard an energy from 1 of your opponent", low):
         fx["disruption"] = 3.0
-    if "discard pile" in low and ("into your hand" in low or "to your hand" in low):
+    prize_search = "face-down prize cards" in low and "you may reveal a basic pokémon" in low       # Hisuian Heavy Ball (12.23 H2)
+    if prize_search:
+        fx["search_pokemon"] = 3.5
+    elif "discard pile" in low and ("into your hand" in low or "to your hand" in low):
         fx["recover"] = 2.0
     if re.search(r"attach .{0,40}energy", low):
         fx["accel"] = 3.0
@@ -317,7 +322,7 @@ def _parse(name: str, k: str, t: str) -> Rule:
         pen.append("conditional")
     if "knocked out during your opponent's last turn" in low:
         pen.append("timing")
-    if "prize cards remaining" in low or "prize cards left" in low:
+    if "prize cards remaining" in low or "prize cards left" in low or prize_search:
         pen.append("prize")
     # sizing: a narrow search card scales with the targets it can fetch
     if req and any(r in fx for r in ("search_evo", "search_pokemon", "setup")):
