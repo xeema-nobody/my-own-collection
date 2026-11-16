@@ -140,9 +140,9 @@ def pools(draw):
         n = f"M{i}"
         lines.append(good(f"b{i}", n, draw(st.integers(1, 4))))
         if kind != "basic":
-            lines.append(stg1(f"s{i}", n + "b", draw(st.integers(1, 4)), n))
+            lines.append(stg1(f"x{i}", n + "b", draw(st.integers(1, 4)), n))
         if kind == "three":
-            lines.append(stg2(f"t{i}", n + "c", draw(st.integers(1, 3)), n + "b"))
+            lines.append(stg2(f"y{i}", n + "c", draw(st.integers(1, 3)), n + "b"))
     return lines
 
 

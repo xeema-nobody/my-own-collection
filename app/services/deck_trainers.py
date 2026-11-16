@@ -30,7 +30,7 @@ PENALTY = {"coin": 3.0, "ends_turn": 6.0, "shuffle_hand": 1.0, "conditional": 5.
 SUPPORTER_CAPS = {"shuffle_hand": 2, "ends_turn": 1, "conditional": 1}
 ITEM_MAX = 18                                  # Item cards in a deck
 STAPLES = (("Boss's Orders", "gust"), ("Professor's Research", "core"), ("Ultra Ball", "core"), ("Switch", "switch"))   # role hints
-PRED_HEADS = {"any", "basic", "evolution", "stage2", "no_rule_box", "rule_box", "mega_ex", "colorless_ability", "never",
+PRED_HEADS = {"any", "basic", "evolution", "stage1", "stage2", "no_rule_box", "rule_box", "mega_ex", "colorless_ability", "never",
               "basic_hp<=", "retreat>=", "named:", "namecontains:", "sub:", "owner:", "type:"}
 FIELDS = {"requires", "targets", "effects", "penalties", "anti", "dead", "sizing"}
 # archetype -> Trainer plan: slots per role (ceilings, a thin pool gets fewer) + Supporter total; "other" = disruption / damage boost
@@ -48,6 +48,7 @@ def plan_for(arch: str | None) -> str:
 
 DEFAULT_TIERS = [[1, 1], [3, 2], [5, 3], [8, 4]]    # copies by number of live targets for a narrow search card
 FLOOR = 1.0                                          # a card scoring below this has no good use here
+MIN_TARGETS = 2                                      # narrow subtype / type / Mega requirements need this many matching copies (12.17)
 AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
 
 
@@ -68,6 +69,8 @@ def _one(pred: str, e: dict) -> bool:
         return stage(e) == 0
     if pred == "evolution":
         return bool(stage(e))
+    if pred == "stage1":
+        return stage(e) == 1
     if pred == "stage2":
         return stage(e) == 2
     if pred == "no_rule_box":
@@ -129,7 +132,7 @@ def describe(pred: str) -> str:
     parts = []
     for t in pred.split("+"):
         head, _, val = t.partition(":")
-        parts.append({"basic": "a Basic Pokémon", "evolution": "an Evolution Pokémon", "stage2": "a Stage 2 line", "no_rule_box": "a Pokémon without a Rule Box",
+        parts.append({"basic": "a Basic Pokémon", "evolution": "an Evolution Pokémon", "stage1": "a Stage 1 Pokémon", "stage2": "a Stage 2 line", "no_rule_box": "a Pokémon without a Rule Box",
                       "rule_box": "a Rule Box Pokémon", "mega_ex": "a Mega Evolution ex", "never": "something the deck cannot do on purpose",
                       "colorless_ability": "a Colorless Pokémon with an Ability", "any": "a Pokémon"}.get(t)
                      or (f"a Basic Pokémon with {t[len('basic_hp<='):]} HP or less" if t.startswith("basic_hp<=") else None)
@@ -227,6 +230,8 @@ def _parse(name: str, k: str, t: str) -> Rule:
         if "retreat cost of the pokémon this card is attached to" in low:
             tgt = ["retreat>=2"]                      # a retreat tool is worth a slot with a Pokémon that pays 2 or more
         fx["tool"] = 2.0
+        if re.search(r"from your opponent.s (?:\{[A-Z]\} Pokémon|Pokémon that have an Ability)", t):
+            dead = "only works against one kind of opponent Pokémon"
     if k == "Stadium":
         fx["stadium"] = 1.0
     if "lost zone" in low:
@@ -236,7 +241,7 @@ def _parse(name: str, k: str, t: str) -> Rule:
     for owner in OWNER.findall(t):
         req.append(f"owner:{owner}")
     sub_need = re.findall(r"\byour (?:Benched |Active )?(?:\{.\} )?Pokémon (ex|V|VSTAR|VMAX|GX)\b", t) + \
-        re.findall(r"\b(?:your|for|up to \d+) (Ancient|Future|Tera) (?:Pokémon|cards?)\b", t)
+        re.findall(r"\b(?:your|for|up to \d+|any) (Ancient|Future|Tera) (?:Pokémon|cards?)\b", t)
     for s in sub_need:
         req.append(f"sub:{s}")
     own = re.sub(r"(?:your )?opponent.s (?:Active |Benched )?(?:\{.\}|\w+) Pokémon", "", t)    # their types are no need of ours
@@ -251,7 +256,10 @@ def _parse(name: str, k: str, t: str) -> Rule:
     if "search your deck for" in low:
         obj = low.split("search your deck for", 1)[1][:140]
         no_rb = "don't have a rule box" in obj or "doesn't have a rule box" in obj
-        if "mega evolution pokémon ex" in obj:
+        if "stage 1 pokémon" in obj and "stage 2 pokémon" in obj:
+            fx["search_pokemon"] = 4.0
+            req.extend(["stage1", "stage2"])                 # every clause must be live (12.17)
+        elif "mega evolution pokémon ex" in obj:
             fx["search_pokemon"] = 4.0
             req.append("mega_ex")
         elif "evolution pokémon" in obj and "basic pokémon" in obj:
@@ -344,8 +352,9 @@ def live_targets(e: dict, view: DeckView) -> tuple[int, str | None]:
     for req in r.requires:
         if req == "never":
             return 0, "needs the Lost Zone or a state the deck cannot make on purpose"
-        if view.count(req) == 0:
-            return 0, f"needs {describe(req)}"
+        need = MIN_TARGETS if req.startswith(("sub:", "type:")) or req == "mega_ex" else 1
+        if view.count(req) < need:
+            return 0, f"needs {describe(req)}" + (f" ({need} or more copies)" if need > 1 else "")
     for pred, why in r.anti:
         if view.count(pred) > 0:
             return 0, why
@@ -355,6 +364,8 @@ def live_targets(e: dict, view: DeckView) -> tuple[int, str | None]:
     if r.sizing:
         n = view.count_any(list(r.sizing[0]))
         return (n, None) if n else (0, f"needs {describe(r.sizing[0][0])}")
+    if r.requires:
+        return min(view.count(q) for q in r.requires), None        # copies the card can act on, not every Pokémon
     return sum(m["quantity"] for m in view.mons), None
 
 

@@ -127,5 +127,8 @@
     "penalties": [
       "coin"
     ]
+  },
+  "Dizzying Valley": {
+    "dead": "only matters for Confused Pokémon, which this deck does not make on purpose"
   }
 }
