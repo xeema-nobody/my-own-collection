@@ -384,3 +384,31 @@ def test_three_candidates_have_different_trainer_shapes_and_caps():
     assert len(set(sets)) == len(sets)
     for c in out["candidates"]:
         assert_caps(c)
+
+
+# ---- 12.17 E: dead Trainers the real pool still admitted -----------------------------------------------------------------
+TERA = [pk("Terapagos", 2, ("Basic", "Tera"), ("Colorless",))]
+
+
+def test_area_zero_needs_two_tera_pokemon():
+    assert "Tera" in why_dead("Area Zero Underdepths", view(*WATER))
+    assert why_dead("Area Zero Underdepths", view(*WATER, pk("Terapagos", 1, ("Basic", "Tera"))))     # one copy is not a plan
+    assert live("Area Zero Underdepths", view(*WATER, *TERA)) == 2
+
+
+def test_dawn_needs_stage_1_and_stage_2_in_the_deck():
+    assert why_dead("Dawn", view(pk("Squirtle", 4)))
+    assert why_dead("Dawn", view(pk("Squirtle", 4), pk("Wartortle", 3, ("Stage 1",), frm="Squirtle")))        # no Stage 2
+    assert live("Dawn", view(*WATER)) > 0
+
+
+@pytest.mark.parametrize("name", ["Dizzying Valley", "Haban Berry", "Sacred Charm"])
+def test_opponent_only_or_status_only_cards_are_dead(name):
+    assert why_dead(name, view(*WATER))
+
+
+def test_search_no_rule_box_counts_only_matching_pokemon():
+    v = view(*WATER, pk("Charizard ex", 2, ("Basic", "ex"), ("Water",)))
+    assert live("Poké Pad", v) == sum(m["quantity"] for m in WATER)
+    assert live("Paldean Student", v) == sum(m["quantity"] for m in WATER)
+

@@ -271,7 +271,10 @@ def test_candidates_differ_in_shape_and_main_line():
     roots = [c["why"][1] for c in out["candidates"]]
     assert len(set(roots)) == 3                                    # three different main lines
     beat = next(c for c in out["candidates"] if c["archetype"] == "beatdown")
-    assert all(e["supertype"] != "Pokémon" or "Stage 1" not in e["subtypes"] for e in beat["entries"])
+    assert "→" not in beat["why"][1]                              # the main line is a plain Basic; a complete line only fills what plain Basics cannot (12.17)
+    for e in beat["entries"]:                                     # and every Stage 1 comes with its Basic
+        if "Stage 1" in e["subtypes"]:
+            assert sum(x["quantity"] for x in beat["entries"] if x["name"] == e["evolves_from"]) >= e["quantity"]
 
 
 def test_one_card_away_lists_evolutions_without_their_pre_evolution():

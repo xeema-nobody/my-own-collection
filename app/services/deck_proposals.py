@@ -144,13 +144,22 @@ class Cards:
         for v in self.by_name.values():
             v.sort(key=lambda e: _print_key(e, types, self.cap))
         self._plain: dict[str, float] = {}
-        self._raw = self._chains()
+        self._raw = self._chains(evolved)
         self.chains = sorted(self._raw, key=lambda c: (-self.chain_score(c), c))
 
     def avail(self, name: str) -> int:
         return min(4, sum(e["quantity"] for e in self.by_name.get(name, [])))
 
-    def _chains(self) -> list[list[str]]:
+    def is_root(self, name: str) -> bool:
+        """A Basic with a usable evolution line here: it is only ever added with that line (12.17)."""
+        return name in self._roots
+
+    def evolutions(self, name: str) -> set[str]:
+        return {ch[1] for ch in self._raw if len(ch) > 1 and ch[0] == name}
+
+    def _chains(self, evolved: set[str]) -> list[list[str]]:
+        """Complete evolution lines (counts sized, 12.17) + plain Basics. A Basic whose owned evolutions are unusable here is
+        a plain attacker only when it is not junk; a line root never stands alone."""
         out: list[list[str]] = []
 
         def back(name: str, seen: tuple) -> list[list[str]]:
@@ -164,18 +173,27 @@ class Cards:
             return res
         for name in self.by_name:
             out += back(name, ())
-        return out
+        out = [ch for ch in out if len(ch) > 1 and all(self.counts(ch))]
+        out = [ch for ch in out if not any(len(o) > len(ch) and o[:len(ch)] == ch for o in out)]   # a Stage 1 line whose owned Stage 2 is usable is part of the 3-stage line
+        self._roots = {ch[0] for ch in out}
+        for nm in [n for n, v in self.by_name.items() if stage(v[0]) == 0 and n in evolved and n not in self._roots]:
+            if pm.is_junk(self.by_name[nm][0], self.types, False):
+                self.junk.setdefault(nm, []).extend(self.by_name.pop(nm))
+        self.plain_evolving = {n for n, v in self.by_name.items() if stage(v[0]) == 0 and n in evolved and n not in self._roots}
+        return out + [[n] for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots]
 
     def top(self, chain: list[str]) -> dict:
         return self.by_name[chain[-1]][0]
 
     def counts(self, chain: list[str]) -> list[int]:
-        want = {1: (4,), 2: (4, 3), 3: (4, 3, 2)}[len(chain)]
         have = [self.avail(n) for n in chain]
-        out = [min(w, h) for w, h in zip(want, have)]
-        for i in range(1, len(out)):
-            out[i] = min(out[i], out[i - 1])   # never more evolutions than the stage below can feed
-        return out
+        if len(chain) == 1:
+            return [min(4, have[0])]
+        s1 = min(have[1], 4 if len(chain) == 2 else 3, have[0])        # Basic = evolution supply + 1 (12.17)
+        s2 = min(have[2], 2, s1) if len(chain) == 3 else 0
+        out = [min(have[0], 4, s1 + 1), s1] + ([s2] if len(chain) == 3 else [])
+        ok = out[0] >= 2 and s1 >= 2 and (len(chain) == 2 or s2 >= 1)          # minimum 2-2 / 2-2-1, else no line
+        return out if ok else [0] * len(chain)
 
     def _base(self, chain: list[str], arch: str) -> float:
         """Line score before Prize liability: attack after effects, HP, copies, stage, Ability role, retreat, weakness (12.13)."""
@@ -254,6 +272,23 @@ class _Build:
     def count(self, pred=lambda e: True) -> int:
         return sum(n for sid, n in self.qty.items() if pred(self.ent[sid]))
 
+    def clone(self) -> "_Build":
+        b = _Build(self.power)
+        b.qty, b.ent, b.names, b.sub, b.kind, b.box = Counter(self.qty), dict(self.ent), Counter(self.names), Counter(self.sub), Counter(self.kind), self.box
+        return b
+
+    def drop(self, name: str) -> None:
+        """Remove every copy of one card name (repair step)."""
+        for sid in [s for s, e in self.ent.items() if e["name"].lower() == name and self.qty[s] > 0]:
+            e, n = self.ent[sid], self.qty.pop(sid)
+            self.names[e["name"]] -= n
+            for st_ in ONE_COPY:
+                if st_ in (e.get("subtypes") or []):
+                    self.sub[st_] -= n
+            if _is_rule_box(e):
+                self.box -= n
+            del self.ent[sid]
+
     def entries(self) -> list[dict]:
         return [{**self.ent[sid], "quantity": n} for sid, n in self.qty.items()]
 
@@ -268,16 +303,36 @@ def _add_name(b: _Build, c: Cards, name: str, want: int) -> int:
     return got
 
 
+def _fit(want: list[int], limit: int) -> list[int]:
+    """Shrink a line sized by `Cards.counts` to `limit` cards without breaking Basic >= Stage 1 >= Stage 2 or the 2-2-1 minimum; zeros when it cannot."""
+    w = list(want)
+    floor = [2, 2, 1][:len(w)]
+    while sum(w) > limit:
+        i = next((i for i in range(len(w) - 1, -1, -1) if w[i] > floor[i] and (i == len(w) - 1 or w[i] > w[i + 1])), None)
+        if i is None:
+            return [0] * len(w)
+        w[i] -= 1
+        w[0] = min(w[0], w[1] + 1)                 # Basic = Stage 1 + 1 at most (12.17)
+    return w
+
+
 def _add_chain(b: _Build, c: Cards, chain: list[str], limit: int) -> int:
-    total = 0
-    for name, n in zip(chain, c.counts(chain)):
-        total += _add_name(b, c, name, min(n, limit - total)) if total < limit else 0
-    return total
+    """A plain Basic: up to `limit` copies. An evolution line: all of it or nothing (a cap or the limit never leaves a partial line)."""
+    want = c.counts(chain)
+    if len(chain) == 1:
+        return _add_name(b, c, chain[0], min(want[0], limit)) if limit > 0 else 0
+    want = _fit(want, limit)
+    if not all(want):
+        return 0
+    trial = b.clone()
+    if any(_add_name(trial, c, n, w) < w for n, w in zip(chain, want)):
+        return 0
+    return sum(_add_name(b, c, n, w) for n, w in zip(chain, want))
 
 
 def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
     """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never."""
-    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0),
+    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n)),
                     key=lambda n: (n in avoid, -c.chain_score([n], arch), n))
     got = 0
     for n in basics:
@@ -300,6 +355,43 @@ def _fill_junk(b: _Build, c: Cards, n: int) -> int:
             if got >= n:
                 break
     return got
+
+
+def _line_issues(b: _Build, c: Cards) -> dict[str, str]:
+    """Name -> why, for every Pokémon that breaks 12.17: an evolution without its pre-evolution or above its count, a Stage 1 under 2 /
+    Stage 2 under 1, a line root with none of its evolutions in the deck."""
+    by: Counter = Counter()
+    ents: dict[str, dict] = {}
+    for e in b.entries():
+        if is_pokemon(e):
+            by[e["name"].lower()] += e["quantity"]
+            ents[e["name"].lower()] = e
+    out: dict[str, str] = {}
+    for n, e in ents.items():
+        pre = (e.get("evolves_from") or "").lower()
+        if stage(e):
+            if by.get(pre, 0) == 0:
+                out[n] = f"{e['name']} without {e['evolves_from']}"
+            elif by[n] > by[pre]:
+                out[n] = f"{e['name']} x{by[n]} above {e['evolves_from']} x{by[pre]}"
+            elif by[n] < (2 if stage(e) == 1 else 1):
+                out[n] = f"{e['name']} x{by[n]} is too thin to be a line"
+        elif c.is_root(n) and not any(by.get(x) for x in c.evolutions(n)):
+            out[n] = f"{e['name']} without any of its evolutions"
+    return out
+
+
+def _repair(b: _Build, c: Cards, avoid: set[str], arch: str) -> dict[str, str]:
+    """Drop the offending cards (and what they orphan), refill with plain Basics up to the old Pokémon count, return what is still wrong."""
+    before = b.count(is_pokemon)
+    for _ in range(4):
+        bad = _line_issues(b, c)
+        if not bad:
+            break
+        for n in bad:
+            b.drop(n)
+    _fill_basics(b, c, max(0, min(before, 20) - b.count(is_pokemon)), avoid, arch)
+    return _line_issues(b, c)
 
 
 def _split_energy(mons: list[dict], total: int, types: set[str]) -> dict[str, int]:
@@ -344,7 +436,7 @@ def _noiser(seed: int) -> Callable[[str], float]:
 
 
 def _complete(c: "Cards", ch: list[str]) -> bool:
-    return len(ch) >= 2 and min(c.counts(ch)) >= 2
+    return len(ch) >= 2 and all(c.counts(ch))
 
 
 def _plans(c: Cards, kind: str, val: str | None, tkey: frozenset, noise: Callable[[str], float]) -> list[dict]:
@@ -403,7 +495,7 @@ def _select(plans: list[dict], count: int) -> list[dict]:
 
 
 def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extra: int, evaluate: Evaluate, meta: dict, avoid: set[str],
-           noise: Callable[[str], float], junk: int = 0, special: bool = True) -> dict | None:
+           noise: Callable[[str], float], junk: int = 0, special: bool = True, drops: list | None = None) -> dict | None:
     arch = ARCH[plan["arch"]]
     b = _Build(c.power)
     main = plan["main"]
@@ -417,8 +509,7 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         _add_chain(b, c, forced, p_want - b.count(is_pokemon))
         pref = [ch for ch in pref if c.root(ch) != c.root(forced)]
     if plan["arch"] == "beatdown":
-        pref = [ch for ch in pref if len(ch) == 1] or pref
-        order = lambda ch: (bool(set(ch) & avoid), -syn(ch), -noise("|".join(ch)))            # noqa: E731
+        order = lambda ch: (len(ch) > 1, bool(set(ch) & avoid), -syn(ch), -noise("|".join(ch)))   # noqa: E731  plain Basics first, a complete line only when they run out
     else:   # evolution lines support evolution lines; cards an earlier candidate already used come last
         order = lambda ch: (bool(set(ch) & avoid), len(ch) < 2, -syn(ch), -noise("|".join(ch)))   # noqa: E731
     pref.sort(key=order)             # stable: the score order stays inside a group
@@ -438,6 +529,12 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         _fill_basics(b, c, min(extra, room), avoid, plan["arch"])
     if junk:
         _fill_junk(b, c, min(junk, max(0, 20 - b.count(is_pokemon))))
+    if _line_issues(b, c):                 # final guard (12.17): repair, else drop the candidate and say why
+        left = _repair(b, c, avoid, plan["arch"])
+        if left:
+            if drops is not None:
+                drops.append("; ".join(sorted(left.values())))
+            return None
     mons = b.entries()
     p = b.count(is_pokemon)
     pmons = [e for e in mons if is_pokemon(e)]
@@ -460,6 +557,11 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     for e in b.entries():
         if e["supertype"] == "Trainer" and "accel" in tr.parse(e).fx and (need_t := de.accel_types(e)):
             floors[max(sorted(need_t & c.types) or sorted(need_t), key=lambda t: est.get(t, 0))] = de.ACCEL_FLOOR
+    dead_t = [e["name"] for e in b.entries() if e["supertype"] == "Trainer" and tr.live_targets(e, view)[0] <= 0]
+    if dead_t:
+        if drops is not None:
+            drops.append("Trainer without a live target: " + ", ".join(sorted(dead_t)))
+        return None
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     energy = _basic_split([e for e in b.entries() if is_pokemon(e)], DECK_SIZE - b.count(), c.types, spec, floors)
     deck = {**meta, "energy": energy}
@@ -495,6 +597,13 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
         s2 = plan["second"]
         out.append(f"Second type line {' → '.join(c.by_name[n][0]['name'] for n in s2)} ({'-'.join(str(sum(e['quantity'] for e in ents if e['name'].lower() == n)) for n in s2)})")
     mons = [e for e in ents if is_pokemon(e)]
+    shown = {tuple(main)} | ({tuple(plan["second"])} if plan.get("second") else set())
+    for ch in c.chains:
+        if len(ch) > 1 and tuple(ch) not in shown and all(sum(e["quantity"] for e in ents if e["name"].lower() == n) for n in ch):
+            out.append(f"Line {' → '.join(c.by_name[n][0]['name'] for n in ch)} ({'-'.join(str(sum(e['quantity'] for e in ents if e['name'].lower() == n)) for n in ch)})")
+    plain = sorted({e["name"] for e in mons if stage(e) == 0 and e["name"].lower() in c.plain_evolving})
+    if plain:
+        out.append("Plain attackers (their evolutions cannot be used here): " + ", ".join(plain))
     basics = sum(e["quantity"] for e in mons if stage(e) == 0)
     out.append(f"{sum(e['quantity'] for e in mons)} Pokémon, {basics} of them Basic")
     r = cand["roles"]
@@ -602,10 +711,11 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         arch = ARCH[plan["arch"]]
         label = val.capitalize() if kind == "name" else " + ".join(sorted(plan["types"]))
         best_c = None
+        drops: list[str] = []
         for p_want, extra in arch["p"]:
             for e_try in arch["e"]:
                 meta = {"name": f"{label} · {arch['label']} · {c.by_name[plan['main'][-1]][0]['name']}", "level": level, "power": power, "theme": theme or label}
-                cand = _build(plan, c, pool, e_try, p_want, extra, evaluate, meta, avoid, noise, special=special)
+                cand = _build(plan, c, pool, e_try, p_want, extra, evaluate, meta, avoid, noise, special=special, drops=drops)
                 if cand is None:
                     continue
                 if best_c is None or _score(cand["report"]) > _score(best_c["report"]):
@@ -616,6 +726,8 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 continue
             break
         if best_c is None:
+            if drops:
+                notes.append(f"{ARCH[plan['arch']]['label']} candidate dropped: {drops[0]}")
             continue
         gate = lambda cd: (cd["report"].get("playtest") or {}).get("p_basic_opening", 0) >= BASIC_GATE      # noqa: E731
         if not gate(best_c) and c.junk:     # junk Basics (Skwovet...) only when the odds need them, 2 copies at most
