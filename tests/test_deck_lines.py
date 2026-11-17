@@ -18,7 +18,7 @@ def qty(c, n):
 
 
 def good(sid, n, q, **kw):
-    return card(sid, n, q, types=("Fire",), attacks=[atk(("Fire",), 40)], **kw)
+    return card(sid, n, q, types=("Fire",), attacks=[atk(("Fire",), 60)], **kw)
 
 
 def stg1(sid, n, q, frm, **kw):

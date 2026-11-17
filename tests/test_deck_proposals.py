@@ -290,7 +290,7 @@ def multi_pool():
     for t, (a, b, c) in {"Water": ("Horsea", "Seadra", "Kingdra"), "Fire": ("Charmander", "Charmeleon", "Charizard"), "Grass": ("Bulbasaur", "Ivysaur", "Venusaur")}.items():
         out += [card(f"{t}1", a, 4, types=(t,)), card(f"{t}2", b, 3, ("Stage 1",), types=(t,), frm=a, attacks=[atk((t, t), 80)]),
                 card(f"{t}3", c, 2, ("Stage 2",), types=(t,), frm=b, attacks=[atk((t, t, t), 160)]),
-                card(f"{t}4", f"{t}ling", 4, types=(t,), attacks=[atk((t,), 50)]), card(f"{t}5", f"{t}ito", 4, types=(t,), attacks=[atk((t,), 40)])]
+                card(f"{t}4", f"{t}ling", 4, types=(t,), attacks=[atk((t,), 70)]), card(f"{t}5", f"{t}ito", 4, types=(t,), attacks=[atk((t,), 60)])]
     return out
 
 
