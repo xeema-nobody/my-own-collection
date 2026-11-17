@@ -33,6 +33,7 @@ MAX_SYNERGY = 3
 JUNK_VALUE = 20                                      # a terminal Basic whose best attack is worth this or less, with no valued Ability
 KO_REF, WEAK_MAIN = 70.0, 60.0                        # an attack's rate counts x min(1, value / KO_REF); a main attack under WEAK_MAIN is named (12.21 G3)
 WEAK_PER_NAME, WEAK_MAX = 2, 4                       # weak plain Basics (best attack under SINGLE_MIN_VALUE, no valued Ability): copies per name / in a deck, odds only (12.21 G4)
+PLAIN_MIN = 60                                       # a plain Basic worth this (or a valued Ability) ranks before any 40-59 one; those are capped, odds only (12.29 K1)
 SUPPORT_MIN = 60                                     # the top of a support line needs an attack worth this (or a valued Ability) (12.25 I2)
 SYNERGY_POINTS, NOISE_BAND = 4, 8                    # support-line order: score + 4 per synergy level + seed noise within +-8 (12.25 I1)
 JUNK_MAX = 2                                         # copies of junk Basics in a deck, only for the opening odds
@@ -245,11 +246,11 @@ def is_junk(e: dict, types: set[str], has_evo: bool = False) -> bool:
     return best <= JUNK_VALUE and per <= JUNK_VALUE / 2
 
 
-def real_attacker(e: dict, types: set[str], cap: int) -> bool:
-    """A card worth a single copy as filler (12.19 F3): a castable attack worth SINGLE_MIN_VALUE or more after effects, or a valued Ability."""
+def real_attacker(e: dict, types: set[str], cap: int, minimum: float = SINGLE_MIN_VALUE) -> bool:
+    """A card worth a single copy as filler (12.19 F3): a castable attack worth `minimum` (SINGLE_MIN_VALUE) or more after effects, or a valued Ability."""
     if ability_role(e.get("abilities"), types)[1] > 0:
         return True
-    return any(attack_value(a, floor_text=10) >= SINGLE_MIN_VALUE for a in e.get("attacks") or []
+    return any(attack_value(a, floor_text=10) >= minimum for a in e.get("attacks") or []
                if len(a.get("cost") or []) <= cap and all(t == "Colorless" or t in types for t in a.get("cost") or []))
 
 

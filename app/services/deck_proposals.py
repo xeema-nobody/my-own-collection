@@ -26,6 +26,7 @@ REPAIR_MAX_P, REPAIR_MIN_T = 22, 22
 THIN_SUPPLY = 12                                                 # 12.21 G4: below this many good Pokémon the weak-Basic cap does not apply
 TRIM_STEPS = 3                                                   # 12.21 G1b: at most this many one-step line shrinks
 ENERGY_FLOOR = 0.88                                              # 12.21 G1: a repaired variant may not drop P(energy by turn 2) below this
+BASIC_ENERGY_NOTE = 0.80                                         # 12.29 K3: P(Basic and energy in the opening) under this is named in the why-list
 ENERGY_MAX = 16                                                  # Basic + Special energy never above this (12.19 F5)
 ARCH = {   # label, (Pokémon target, extra Basics) options in preference order, energy tries (Trainers take what is left, 20-26)
     "evolution": {"label": "Evolution engine", "p": ((16, 0), (18, 0), (16, 3), (14, 4)), "e": (12, 14), "lines": 3},
@@ -157,7 +158,7 @@ class Cards:
         for v in self.by_name.values():
             v.sort(key=lambda e: _print_key(e, types, self.cap))
         self._plain: dict[str, float] = {}
-        supply = sum(self.avail(n) for n, v in self.by_name.items() if stage(v[0]) or pm.real_attacker(v[0], types, self.cap))
+        supply = sum(self.avail(n) for n, v in self.by_name.items() if stage(v[0]) or pm.real_attacker(v[0], types, self.cap, pm.PLAIN_MIN))
         self.thin = supply < THIN_SUPPLY             # too few good Pokémon to be picky: weak Basics stay plain filler (F rules)
         self.weak: set[str] = set()
         self._raw = self._chains(evolved)
@@ -166,6 +167,11 @@ class Cards:
     def filler_ok(self, name: str) -> bool:
         """A plain Basic may stand alone (12.21 G4): a real attacker / valued Ability. A thin pool also takes any Basic with 2+ copies."""
         return pm.real_attacker(self.by_name[name][0], self.types, self.cap) or (self.thin and self.avail(name) >= 2)
+
+    def solid(self, name: str) -> bool:
+        """A plain Basic worth a normal slot (12.29 K1): an attack worth PLAIN_MIN or more, a valued Ability, or a thin pool's 2+ copies.
+        The 40-59 ones are `weak`: capped, only for the opening odds."""
+        return pm.real_attacker(self.by_name[name][0], self.types, self.cap, pm.PLAIN_MIN) or (self.thin and self.avail(name) >= 2)
 
     def avail(self, name: str) -> int:
         return min(4, sum(e["quantity"] for e in self.by_name.get(name, [])))
@@ -200,8 +206,9 @@ class Cards:
             if pm.is_junk(self.by_name[nm][0], self.types, False):
                 self.junk.setdefault(nm, []).extend(self.by_name.pop(nm))
         self.plain_evolving = {n for n, v in self.by_name.items() if stage(v[0]) == 0 and n in evolved and n not in self._roots}
-        self.weak = {n for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots and not self.filler_ok(n) and self.avail(n) >= 2}
-        return out + [[n] for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots and self.filler_ok(n)]
+        loose = [n for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots]
+        self.weak = {n for n in loose if not self.solid(n) and (self.avail(n) >= 2 or self.filler_ok(n))}
+        return out + [[n] for n in loose if self.solid(n)]
 
     def top(self, chain: list[str]) -> dict:
         return self.by_name[chain[-1]][0]
@@ -353,7 +360,7 @@ def _add_chain(b: _Build, c: Cards, chain: list[str], limit: int) -> int:
 
 def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
     """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never."""
-    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.filler_ok(n)),
+    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.solid(n)),
                     key=lambda n: (n in avoid, c.avail(n) < 2, -c.chain_score([n], arch), n))
     got = 0
     for n in basics:
@@ -363,11 +370,16 @@ def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "
     return got
 
 
+def _best_value(c: Cards, name: str) -> float:
+    a = _best_attack(c.by_name[name][0], c.types, c.cap)
+    return _value(a) if a else 0.0
+
+
 def _fill_weak(b: _Build, c: Cards, n: int) -> int:
     """Weak plain Basics (12.21 G4) only for the opening odds: 2 copies per name, 4 in the deck, best line score first."""
     n = min(n, pm.WEAK_MAX - b.count(lambda e: e["name"].lower() in c.weak))
     got = 0
-    for nm in sorted(c.weak, key=lambda x: (-c.chain_score([x]), x)):
+    for nm in sorted(c.weak, key=lambda x: (-_best_value(c, x), -c.chain_score([x]), x)):
         if got >= n:
             break
         have = b.count(lambda e: e["name"].lower() == nm)
@@ -664,6 +676,15 @@ def odds_note(p_open: float | None, basics: int | None = None) -> str | None:
     return f"Basic opening {int(p_open * 100 + 1e-9)}% {tail}: too few Basics for these lines"
 
 
+def repair_note(p: int, t: int, e: int) -> str:
+    return f"Repaired for the Basic opening: {p} Pokémon, {t} Trainers, {e} energy"
+
+
+def basic_energy_note(p: float | None) -> str | None:
+    """12.29 K3: P(Basic and energy in the opening 7) under 80% is named; rounded down (12.23 H6)."""
+    return None if p is None or p >= BASIC_ENERGY_NOTE else f"Basic and energy in the opening {int(p * 100 + 1e-9)}%"
+
+
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     ents = cand["entries"]
     out = [ARCH[plan["arch"]]["label"]]
@@ -707,6 +728,10 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     out.append(f"{sum(e['quantity'] for e in mons)} Pokémon, {basics} of them Basic")
     p_open = (cand["report"].get("playtest") or {}).get("p_basic_opening")
     if note := odds_note(p_open, basics):
+        out.append(note)
+    if cand.get("repaired"):
+        out.append(repair_note(sum(e["quantity"] for e in mons), sum(e["quantity"] for e in ents if e["supertype"] == "Trainer"), sum(cand["deck"]["energy"].values()) + sum((cand.get("special") or {}).values())))
+    if note := basic_energy_note((cand["report"].get("playtest") or {}).get("p_basic_and_energy_opening")):
         out.append(note)
     r = cand["roles"]
     ts = sum(r.values())
@@ -849,7 +874,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 return top
             alt = climb(best_c["extra"] + 1)
             if alt and _better(alt, best_c):
-                best_c = alt
+                best_c = {**alt, "repaired": True}
             skip: frozenset = frozenset()
             keep = {c.root(plan["main"])} | ({c.root(plan["second"])} if plan.get("second") else set())
             for ch in sorted(_lines_in(best_c, c), key=lambda x: (c.chain_score(x), x)):     # G1b: drop the weakest extra line, then the next...
@@ -859,7 +884,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                     continue
                 alt = climb(0, skip=skip | {c.root(ch)})
                 if alt and _better(alt, best_c):
-                    best_c, skip = alt, skip | {c.root(ch)}
+                    best_c, skip = {**alt, "repaired": True}, skip | {c.root(ch)}
             cut: dict[str, int] = {}
             for _ in range(TRIM_STEPS):          # G1b: then the biggest line one step smaller (never under 2-2 / 2-2-1)
                 if gate(best_c):
@@ -871,7 +896,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 alt = climb(0, skip=skip, cut={**cut, c.root(big): cut.get(c.root(big), 0) + 1})
                 if alt is None or not _better(alt, best_c):
                     break
-                best_c, cut = alt, {**cut, c.root(big): cut.get(c.root(big), 0) + 1}
+                best_c, cut = {**alt, "repaired": True}, {**cut, c.root(big): cut.get(c.root(big), 0) + 1}
         if not gate(best_c) and c.junk:     # junk Basics (Skwovet...) only when the odds need them, 2 copies at most
             for jn in (pm.JUNK_MAX, 1):
                 meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
