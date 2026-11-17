@@ -125,7 +125,7 @@ def stats(cards: list[dict], n: int, seed: int) -> dict:
     the one card drawn on turn 2 (turn 1 has no draw, the Prizes are set aside first)."""
     rng = random.Random(seed)
     energy = {c["slot"] for c in cards if c["kind"] == "energy"}
-    first_basic = both_first = energy_t2 = mulls = 0
+    both_first = energy_t2 = mulls = 0
     # guards the per-sim loop once: same errors as a real game start
     if not _is_basic(cards, range(len(cards))) or len(cards) < HAND + PRIZES + 1:
         _deal(cards, rng)
@@ -137,7 +137,6 @@ def stats(cards: list[dict], n: int, seed: int) -> dict:
             hand = order[:HAND]
             ok = _is_basic(cards, hand)
             if first:
-                first_basic += ok
                 both_first += ok and any(s in energy for s in hand)
                 first = False
             if ok:
@@ -147,10 +146,16 @@ def stats(cards: list[dict], n: int, seed: int) -> dict:
         if any(s in energy for s in hand) or order[HAND + PRIZES] in energy:
             energy_t2 += 1
     f = lambda x: round(x / n, 4)  # noqa: E731
-    return {"n": n, "seed": seed, "p_basic_opening": f(first_basic), "mean_mulligans": round(mulls / n, 4),
-            "p_energy_turn2": f(energy_t2), "p_basic_and_energy_opening": f(both_first)}
+    exact = round(p_basic(len(cards), sum(c["kind"] == "basic" for c in cards)), 4)      # 12.27 J1: no simulation noise on the gate number
+    return {"n": n, "seed": seed, "p_basic_opening": exact, "mean_mulligans": round(mulls / n, 4),
+            "p_energy_turn2": f(energy_t2), "p_basic_and_energy_opening": min(f(both_first), exact)}
 
 
 def p_no_basic(total: int, basics: int, hand: int = HAND) -> float:
-    """Exact hypergeometric chance of a Basic-less opening hand (used to sanity-check the simulation in tests)."""
+    """Exact hypergeometric chance of a Basic-less opening hand."""
     return comb(total - basics, hand) / comb(total, hand)
+
+
+def p_basic(total: int, basics: int, hand: int = HAND) -> float:
+    """Exact chance of at least one Basic in the first `hand` cards (before any mulligan)."""
+    return 1 - p_no_basic(total, basics, hand)

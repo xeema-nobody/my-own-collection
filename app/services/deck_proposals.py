@@ -14,6 +14,7 @@ from app.db.models import ENERGY_TYPES
 from app.services import deck_pokemon as pm
 from app.services import deck_energy as de
 from app.services import deck_trainers as tr
+from app.services.playtest import p_basic as pt_basic
 from app.services.deck_rules import DECK_SIZE, ONE_COPY, RULE_BOX, is_pokemon, stage
 
 MID_RULE_BOX = 3
@@ -565,8 +566,9 @@ def _select(plans: list[dict], count: int) -> list[dict]:
 
 def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extra: int, evaluate: Evaluate, meta: dict, avoid: set[str],
            noise: Callable[[str], float], junk: int = 0, special: bool = True, drops: list | None = None, repair: bool = False,
-           skip: frozenset = frozenset(), cut: dict | None = None, band: Callable[[str], float] | None = None) -> dict | None:
-    """`repair`: up to REPAIR_MAX_P Pokémon, energy stays at ENERGY_MAX so the Trainers give way (12.21 G1). `skip`: line roots left out; `cut`: line root -> steps smaller."""
+           skip: frozenset = frozenset(), cut: dict | None = None, band: Callable[[str], float] | None = None,
+           only: frozenset | None = None) -> dict | None:
+    """`repair`: up to REPAIR_MAX_P Pokémon, energy stays at ENERGY_MAX so the Trainers give way (12.21 G1). `skip`: line roots left out; `cut`: line root -> steps smaller. `only`: support-line roots allowed (12.27 J2: a skipped line is not replaced by another)."""
     arch = ARCH[plan["arch"]]
     pmax, tmin = (REPAIR_MAX_P, REPAIR_MIN_T) if repair else (POKEMON_MAX, BOUNDS["T"][0])
     if repair:
@@ -584,7 +586,7 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     if forced:
         _add_chain(b, c, forced, lim(forced, p_want - b.count(is_pokemon)))
         pref = [ch for ch in pref if c.root(ch) != c.root(forced)]
-    pref = [ch for ch in pref if c.root(ch) not in skip]
+    pref = [ch for ch in pref if c.root(ch) not in skip and (only is None or c.root(ch) in only)]
     band = band or _band(0)
     order = lambda ch: support_key(c, ch, plan["arch"], syn(ch), band, avoid)   # noqa: E731  12.25 I1: one score number, the seed only moves it within a band
     pref.sort(key=order)             # stable: the score order stays inside a group
@@ -599,6 +601,8 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         if len(ch) >= 2:
             lines += 1
         _add_chain(b, c, ch, lim(ch, p_want - b.count(is_pokemon)))
+    if only is not None:
+        extra += max(0, p_want - b.count(is_pokemon))      # 12.27 J2: the slots of a skipped line go to plain Basics
     room = max(0, pmax - b.count(is_pokemon))
     if extra and not room:
         return None                    # the Pokémon range is full: more Basics would only duplicate a variant
@@ -650,11 +654,14 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
             "left_out": sorted(picked["left_out"] + left_sp, key=lambda x: x["name"]), "special": dict(sum((Counter({e["name"]: e["quantity"]}) for e in spec), Counter())), "cut": cut, "floors": floors, "hints": picked["hints"], "trainers": sum(picked["roles"].values()), "wanted": budget, "extra": extra, "e_try": e_try, "p_want": p_want, "junk": junk}
 
 
-def odds_note(p_open: float | None) -> str | None:
-    """Why-list line when the Basic opening misses the gate; rounded down so a miss never reads 90% (12.23 H6)."""
+def odds_note(p_open: float | None, basics: int | None = None) -> str | None:
+    """Why-list line when the Basic opening misses the gate; rounded down so a miss never reads 90% (12.23 H6). With the Basic count
+    it names how many are needed (12.27 J3)."""
     if p_open is None or p_open >= BASIC_GATE:
         return None
-    return f"Basic opening {int(p_open * 100 + 1e-9)}% (target {round(BASIC_GATE * 100)}%): too few Basics for these lines"
+    need = next((b for b in range(61) if pt_basic(60, b) >= BASIC_GATE), None)
+    tail = f"({basics} Basics in 60; {need} needed for {round(BASIC_GATE * 100)}%)" if basics is not None else f"(target {round(BASIC_GATE * 100)}%)"
+    return f"Basic opening {int(p_open * 100 + 1e-9)}% {tail}: too few Basics for these lines"
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -699,7 +706,7 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     basics = sum(e["quantity"] for e in mons if stage(e) == 0)
     out.append(f"{sum(e['quantity'] for e in mons)} Pokémon, {basics} of them Basic")
     p_open = (cand["report"].get("playtest") or {}).get("p_basic_opening")
-    if note := odds_note(p_open):
+    if note := odds_note(p_open, basics):
         out.append(note)
     r = cand["roles"]
     ts = sum(r.values())
@@ -831,7 +838,8 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 top = None
                 for ex in range(start, REPAIR_MAX_P - best_c["p_want"] + 1):
                     meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
-                    alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], ex, evaluate, meta, avoid, noise, special=special, repair=True, band=band, **kw)
+                    alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], ex, evaluate, meta, avoid, noise, special=special, repair=True, band=band,
+                                 only=frozenset(c.root(x) for x in _lines_in(best_c, c)) - kw.get("skip", frozenset()), **kw)
                     if alt is None:
                         break
                     if top is None or _odds_key(alt, gate) > _odds_key(top, gate):
