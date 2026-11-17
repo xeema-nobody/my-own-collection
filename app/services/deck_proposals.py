@@ -493,6 +493,17 @@ def _noiser(seed: int) -> Callable[[str], float]:
     return (lambda key: random.Random(f"{seed}|{key}").random() * 2) if seed else (lambda key: 0.0)
 
 
+def _band(seed: int) -> Callable[[str], float]:
+    """Support-line noise in [-NOISE_BAND, +NOISE_BAND] score points: 0 for seed 0, else stable for the same seed + key (12.25 I1)."""
+    return (lambda key: (random.Random(f"band|{seed}|{key}").random() * 2 - 1) * pm.NOISE_BAND) if seed else (lambda key: 0.0)
+
+
+def support_key(c: "Cards", ch: list[str], arch: str, syn: float, band: Callable[[str], float], avoid: set[str]) -> tuple:
+    """Sort key of a support chain (lower first): the old groups (avoid, line / plain), then ONE number: chain score + synergy points + seed band."""
+    grp = (len(ch) > 1, bool(set(ch) & avoid)) if arch == "beatdown" else (bool(set(ch) & avoid), len(ch) < 2)
+    return (*grp, -(c.chain_score(ch) + pm.SYNERGY_POINTS * syn + band("|".join(ch))))
+
+
 def _complete(c: "Cards", ch: list[str]) -> bool:
     return len(ch) >= 2 and all(c.counts(ch))
 
@@ -554,7 +565,7 @@ def _select(plans: list[dict], count: int) -> list[dict]:
 
 def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extra: int, evaluate: Evaluate, meta: dict, avoid: set[str],
            noise: Callable[[str], float], junk: int = 0, special: bool = True, drops: list | None = None, repair: bool = False,
-           skip: frozenset = frozenset(), cut: dict | None = None) -> dict | None:
+           skip: frozenset = frozenset(), cut: dict | None = None, band: Callable[[str], float] | None = None) -> dict | None:
     """`repair`: up to REPAIR_MAX_P Pokémon, energy stays at ENERGY_MAX so the Trainers give way (12.21 G1). `skip`: line roots left out; `cut`: line root -> steps smaller."""
     arch = ARCH[plan["arch"]]
     pmax, tmin = (REPAIR_MAX_P, REPAIR_MIN_T) if repair else (POKEMON_MAX, BOUNDS["T"][0])
@@ -574,15 +585,15 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         _add_chain(b, c, forced, lim(forced, p_want - b.count(is_pokemon)))
         pref = [ch for ch in pref if c.root(ch) != c.root(forced)]
     pref = [ch for ch in pref if c.root(ch) not in skip]
-    if plan["arch"] == "beatdown":
-        order = lambda ch: (len(ch) > 1, bool(set(ch) & avoid), -syn(ch), -noise("|".join(ch)))   # noqa: E731  plain Basics first, a complete line only when they run out
-    else:   # evolution lines support evolution lines; cards an earlier candidate already used come last
-        order = lambda ch: (bool(set(ch) & avoid), len(ch) < 2, -syn(ch), -noise("|".join(ch)))   # noqa: E731
+    band = band or _band(0)
+    order = lambda ch: support_key(c, ch, plan["arch"], syn(ch), band, avoid)   # noqa: E731  12.25 I1: one score number, the seed only moves it within a band
     pref.sort(key=order)             # stable: the score order stays inside a group
     lines = 1 + (1 if forced else 0)
     for ch in pref:
         if b.count(is_pokemon) >= p_want:
             break
+        if len(ch) >= 2 and not pm.support_ok([c.by_name[n][0] for n in ch], c.types, c.cap):
+            continue                 # 12.25 I2: a support line's top needs a real attack or a valued Ability
         if len(ch) >= 2 and lines >= arch["lines"] and plan["arch"] != "beatdown":
             continue                 # evolution lines are capped; Basics fill the rest
         if len(ch) >= 2:
@@ -742,6 +753,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
     No type theme: the top 3 supplied types are all considered, so candidates differ in colour, shape and main line."""
     notes: list[str] = []
     noise = _noiser(seed)
+    band = _band(seed)
     kind, val = detect_theme(theme, pool)
     mons = [e for e in pool if is_pokemon(e) and e["quantity"] > 0]
     hints = one_card_away(pool, kind, val)
@@ -799,7 +811,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         for p_want, extra in arch["p"]:
             for e_try in arch["e"]:
                 meta = {"name": f"{label} · {arch['label']} · {c.by_name[plan['main'][-1]][0]['name']}", "level": level, "power": power, "theme": theme or label}
-                cand = _build(plan, c, pool, e_try, p_want, extra, evaluate, meta, avoid, noise, special=special, drops=drops)
+                cand = _build(plan, c, pool, e_try, p_want, extra, evaluate, meta, avoid, noise, special=special, drops=drops, band=band)
                 if cand is None:
                     continue
                 if best_c is None or _score(cand["report"]) > _score(best_c["report"]):
@@ -819,7 +831,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 top = None
                 for ex in range(start, REPAIR_MAX_P - best_c["p_want"] + 1):
                     meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
-                    alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], ex, evaluate, meta, avoid, noise, special=special, repair=True, **kw)
+                    alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], ex, evaluate, meta, avoid, noise, special=special, repair=True, band=band, **kw)
                     if alt is None:
                         break
                     if top is None or _odds_key(alt, gate) > _odds_key(top, gate):
@@ -855,7 +867,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         if not gate(best_c) and c.junk:     # junk Basics (Skwovet...) only when the odds need them, 2 copies at most
             for jn in (pm.JUNK_MAX, 1):
                 meta = {"name": best_c["deck"]["name"], "level": level, "power": power, "theme": theme or label}
-                alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], best_c["extra"], evaluate, meta, avoid, noise, junk=jn, special=special)
+                alt = _build(plan, c, pool, best_c["e_try"], best_c["p_want"], best_c["extra"], evaluate, meta, avoid, noise, junk=jn, special=special, band=band)
                 if alt is not None and _score(alt["report"]) > _score(best_c["report"]):
                     best_c = alt
                     break

@@ -33,6 +33,8 @@ MAX_SYNERGY = 3
 JUNK_VALUE = 20                                      # a terminal Basic whose best attack is worth this or less, with no valued Ability
 KO_REF, WEAK_MAIN = 70.0, 60.0                        # an attack's rate counts x min(1, value / KO_REF); a main attack under WEAK_MAIN is named (12.21 G3)
 WEAK_PER_NAME, WEAK_MAX = 2, 4                       # weak plain Basics (best attack under SINGLE_MIN_VALUE, no valued Ability): copies per name / in a deck, odds only (12.21 G4)
+SUPPORT_MIN = 60                                     # the top of a support line needs an attack worth this (or a valued Ability) (12.25 I2)
+SYNERGY_POINTS, NOISE_BAND = 4, 8                    # support-line order: score + 4 per synergy level + seed noise within +-8 (12.25 I1)
 JUNK_MAX = 2                                         # copies of junk Basics in a deck, only for the opening odds
 WEIGHTS = {
     "evolution": {"ability": 1.5, "effects": 1.0, "retreat": 1.0, "single": 0.0},
@@ -248,6 +250,15 @@ def real_attacker(e: dict, types: set[str], cap: int) -> bool:
     if ability_role(e.get("abilities"), types)[1] > 0:
         return True
     return any(attack_value(a, floor_text=10) >= SINGLE_MIN_VALUE for a in e.get("attacks") or []
+               if len(a.get("cost") or []) <= cap and all(t == "Colorless" or t in types for t in a.get("cost") or []))
+
+
+def support_ok(cards: list[dict], types: set[str], cap: int) -> bool:
+    """A line worth a support slot (12.25 I2): its top card has a castable attack worth SUPPORT_MIN or more after effects, or any card of the
+    line has a valued Ability. `cards`: one print per stage, Basic first."""
+    if any(ability_role(c.get("abilities"), types)[1] > 0 for c in cards):
+        return True
+    return any(attack_value(a, floor_text=10) >= SUPPORT_MIN for a in cards[-1].get("attacks") or []
                if len(a.get("cost") or []) <= cap and all(t == "Colorless" or t in types for t in a.get("cost") or []))
 
 

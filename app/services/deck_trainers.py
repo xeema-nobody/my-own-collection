@@ -30,7 +30,7 @@ PENALTY = {"coin": 3.0, "ends_turn": 6.0, "shuffle_hand": 1.0, "conditional": 5.
 SUPPORTER_CAPS = {"shuffle_hand": 2, "ends_turn": 1, "conditional": 1}
 ITEM_MAX = 18                                  # Item cards in a deck
 STAPLES = (("Boss's Orders", "gust"), ("Professor's Research", "core"), ("Ultra Ball", "core"), ("Switch", "switch"))   # role hints
-PRED_HEADS = {"any", "basic", "evolution", "stage1", "stage2", "no_rule_box", "rule_box", "mega_ex", "colorless_ability", "never",
+PRED_HEADS = {"any", "coin_attack", "basic", "evolution", "stage1", "stage2", "no_rule_box", "rule_box", "mega_ex", "colorless_ability", "never",
               "basic_hp<=", "retreat>=", "named:", "namecontains:", "sub:", "owner:", "type:"}
 FIELDS = {"requires", "targets", "effects", "penalties", "anti", "dead", "sizing"}
 # archetype -> Trainer plan: slots per role (ceilings, a thin pool gets fewer) + Supporter total; "other" = disruption / damage boost
@@ -49,6 +49,7 @@ def plan_for(arch: str | None) -> str:
 DEFAULT_TIERS = [[1, 1], [3, 2], [5, 3], [8, 4]]    # copies by number of live targets for a narrow search card
 FLOOR = 1.0                                          # a card scoring below this has no good use here
 MIN_BASIC_SEARCH = 3                                 # a Basic-fetching search card (Poffin) needs this many matching copies (12.19 F4)
+TARGET_TIERS = ((5, 3), (3, 2), (0, 1))                # a Supporter / Item tied to a type, subtype or owner: copies by live targets (12.25 I6)
 MIN_TARGETS = 2                                      # narrow subtype / type / Mega requirements need this many matching copies (12.17)
 AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
 
@@ -80,6 +81,8 @@ def _one(pred: str, e: dict) -> bool:
         return _rule_box(e)
     if pred == "mega_ex":
         return e["name"].startswith("Mega ") and _rule_box(e)
+    if pred == "coin_attack":
+        return any(re.search(r"flips? (?:a|\d+) coins?", (a.get("effect") or "").lower()) for a in e.get("attacks") or [])
     if pred == "colorless_ability":
         return "Colorless" in (e.get("types") or []) and bool(e.get("abilities"))
     if pred == "never":
@@ -135,11 +138,13 @@ def describe(pred: str) -> str:
         head, _, val = t.partition(":")
         parts.append({"basic": "a Basic Pokémon", "evolution": "an Evolution Pokémon", "stage1": "a Stage 1 Pokémon", "stage2": "a Stage 2 line", "no_rule_box": "a Pokémon without a Rule Box",
                       "rule_box": "a Rule Box Pokémon", "mega_ex": "a Mega Evolution ex", "never": "something the deck cannot do on purpose",
-                      "colorless_ability": "a Colorless Pokémon with an Ability", "any": "a Pokémon"}.get(t)
+                      "colorless_ability": "a Colorless Pokémon with an Ability", "coin_attack": "a Pokémon with a coin-flip attack", "any": "a Pokémon"}.get(t)
                      or (f"a Basic Pokémon with {t[len('basic_hp<='):]} HP or less" if t.startswith("basic_hp<=") else None)
                      or (f"a Pokémon with a retreat cost of {t[len('retreat>='):]} or more" if t.startswith("retreat>=") else None)
                      or (f"{val}" if head == "named" else f"a Pokémon with {val.replace('|', ' or ')} in its name" if head == "namecontains"
                          else f"a {val} Pokémon" if head in ("sub", "type") else f"{val}'s Pokémon" if head == "owner" else t))
+    if sorted(pred.split("+")) == ["coin_attack", "type:Colorless"]:
+        return "a Colorless Pokémon with a coin-flip attack"
     if len(parts) == 2 and parts[1] == "a Pokémon without a Rule Box":
         return f"{parts[0]} without a Rule Box"
     if len(parts) == 2 and parts[1].startswith("a Pokémon with "):
@@ -222,6 +227,7 @@ def _parse(name: str, k: str, t: str) -> Rule:
     pen: list[str] = []
     dead = None
     sizing = None
+    extra: dict = {}
     if not t:
         return Rule(known=False, effects=(("tool", 2.0),) if k == "Pokémon Tool" else (("stadium", 1.0),) if k == "Stadium" else ())
     # what it acts on / needs
@@ -230,11 +236,16 @@ def _parse(name: str, k: str, t: str) -> Rule:
         tgt.append(_holder(m.group(1)) if m else "any")
         if "retreat cost of the pokémon this card is attached to" in low:
             tgt = ["retreat>=2"]                      # a retreat tool is worth a slot with a Pokémon that pays 2 or more
+        if re.search(r"\{C\} Pokémon this card is attached to", t):
+            tgt = ["type:Colorless" if "coin" not in low else "coin_attack+type:Colorless"]       # Backtrack Badge: only a {C} Pokémon with a coin-flip attack (12.25 I4)
         fx["tool"] = 2.0
         if re.search(r"from your opponent.s (?:\{[A-Z]\} Pokémon|Pokémon that have an Ability)", t):
             dead = "only works against one kind of opponent Pokémon"
     if k == "Stadium":
         fx["stadium"] = 1.0
+    sup_named = re.search(r"Supporter card that has \"([^\"]+)\" in its name", t)
+    if sup_named:
+        extra["supporter_named"] = sup_named.group(1)           # Team Rocket's Factory: needs 2+ such Supporter cards in the deck (12.25 I5)
     if "lost zone" in low:
         req.append("never")
     if "guess" in low:
@@ -329,7 +340,7 @@ def _parse(name: str, k: str, t: str) -> Rule:
         narrow = [r for r in req if r.split(":")[0].split("+")[0] in ("evolution", "stage2", "mega_ex", "basic_hp<=") or r.startswith("basic_hp<=")]
         if narrow:
             sizing = (tuple(narrow[:1]), tuple(map(tuple, DEFAULT_TIERS)))
-    return Rule(tuple(dict.fromkeys(req)), tuple(tgt), tuple(fx.items()), tuple(dict.fromkeys(pen)), (), dead, sizing)
+    return Rule(tuple(dict.fromkeys(req)), tuple(tgt), tuple(fx.items()), tuple(dict.fromkeys(pen)), (), dead, sizing, True, extra)
 
 
 @lru_cache(maxsize=4096)
@@ -342,7 +353,7 @@ def _rule(name: str, k: str, text: str) -> Rule:
     return Rule(tuple(o["requires"]) if "requires" in o else r.requires, tuple(o["targets"]) if "targets" in o else r.targets,
                 tuple(o["effects"].items()) if "effects" in o else r.effects, tuple(o["penalties"]) if "penalties" in o else r.penalties,
                 tuple((a["if"], a["why"]) for a in o.get("anti", [])) or r.anti, o.get("dead", r.dead),
-                (tuple(sz["count"]), tuple(map(tuple, sz["tiers"]))) if sz else r.sizing, r.known)
+                (tuple(sz["count"]), tuple(map(tuple, sz["tiers"]))) if sz else r.sizing, r.known, r.extra)
 
 
 def parse(e: dict) -> Rule:
@@ -392,6 +403,8 @@ def max_copies(e: dict, view: DeckView) -> int:
         base = min(base, max((cp for lo, cp in r.sizing[1] if c >= lo), default=0))
     if kind(e) == "Pokémon Tool" and r.targets:
         base = min(base, n)
+    if kind(e) == "Supporter" and not r.sizing and not r.targets and any(q.startswith(("sub:", "type:", "owner:")) for q in r.requires):
+        base = min(base, next(cp for lo, cp in TARGET_TIERS if n >= lo))      # 12.25 I6
     return base
 
 
@@ -469,12 +482,20 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
         if accel_check and "accel" in parse(e).fx and (why := accel_check(e)):     # D4: not enough Basic energy of its type
             left_out.setdefault(e["name"], why)
             continue
+        if (nm := parse(e).extra.get("supporter_named")) and sum(x["quantity"] for x in pool if x.get("supertype") == "Trainer" and kind(x) == "Supporter" and nm in x["name"]) < 2:
+            left_out.setdefault(e["name"], f'needs 2 or more Supporter cards with "{nm}" in the name')       # 12.25 I5
+            continue
         cands.append(e)
     cands.sort(key=lambda e: _rank(e, view, avoid, plan_key))
     best_search = next((e["name"] for e in cands if kind(e) == "Item" and any(k.startswith("search_") for k in parse(e).fx)), None)
     roles: Counter = Counter()
     left = {k: v for k, v in plan.items() if k not in ("supporters", "sup_core")}
-    state = {"sup": 0, "items": 0, "pen": {p: set() for p in SUPPORTER_CAPS}}
+    state = {"sup": 0, "items": 0, "pen": {p: set() for p in SUPPORTER_CAPS}, "sup_names": set()}
+
+    def named_ok(e: dict) -> bool:
+        """12.25 I5: a card that rewards a named Supporter (Team Rocket's Factory) is taken only once the deck holds 2 such Supporter cards."""
+        nm = parse(e).extra.get("supporter_named")
+        return not nm or sum(b.names[n] for n in state["sup_names"] if nm in n) >= 2
 
     def allowed(e: dict, n: int) -> int:
         k, r = kind(e), parse(e)
@@ -500,6 +521,7 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
             budget -= got
             if kind(e) == "Supporter":
                 state["sup"] += got
+                state["sup_names"].add(e["name"])
                 for p in SUPPORTER_CAPS:
                     if p in parse(e).penalties:
                         state["pen"][p].add(e["name"])
@@ -517,12 +539,17 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     for e in cands:
         if budget <= 0:
             break
-        take(e, 99)
+        if named_ok(e):
+            take(e, 99)
     for e in cands:      # the slots are ceilings, but live cards beat a deck of 30 energy: spill into the rest, caps still apply
         if budget <= 0:
             break
-        take(e, 99, spill=True)
+        if named_ok(e):
+            take(e, 99, spill=True)
     used = set(b.names)
+    for e in cands:
+        if e["name"] not in used and not named_ok(e):
+            left_out.setdefault(e["name"], f'needs 2 or more Supporter cards with "{parse(e).extra["supporter_named"]}" in the name')
     for e in cands:
         if e["name"] not in used:
             left_out.setdefault(e["name"], "outranked: every slot of its role went to better cards")
