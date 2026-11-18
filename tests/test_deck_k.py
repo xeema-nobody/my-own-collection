@@ -131,7 +131,9 @@ def test_basic_energy_note_rounds_down_and_hides_at_80(p, txt):
     assert dp.basic_energy_note(p) == txt
 
 
-def test_repaired_deck_names_the_repair_and_an_unrepaired_one_does_not():
+def test_repaired_deck_names_the_repair_and_an_unrepaired_one_does_not(monkeypatch):
+    monkeypatch.setattr(dp, "SHORT_P_MAX", 20)          # 12.31 L5 lets short Trainers become Pokémon copies, which hides the repair in this fixture
+    monkeypatch.setattr(dp, "BOUNDS", {"T": (20, 26)})
     cands = odds_propose(line_pool(), "advanced")["candidates"]
     flags = [(c.get("repaired"), any(w.startswith("Repaired for the Basic opening") for w in c["why"])) for c in cands]
     assert all(f == w for f, w in [(bool(r), n) for r, n in flags])

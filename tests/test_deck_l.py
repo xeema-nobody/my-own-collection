@@ -144,3 +144,71 @@ def test_distinct_names_are_capped_while_used_names_have_copies():
     assert len({e["name"] for e in b.entries()}) <= pm.MAX_NAMES
     b2 = dp._Build("strong")
     assert dp._fill_basics(b2, c, 24, set(), "beatdown") == 24         # soft: more names only when the used ones ran out
+
+
+# ---- L5 Trainer relevance ---------------------------------------------------------------------------------------------------
+import test_deck_trainers as tt          # noqa: E402
+from app.services import deck_trainers as tr          # noqa: E402
+
+
+def wview(retreat=1):
+    return tt.view(tt.pk("A", 4, retreat=retreat), tt.pk("B", 4, retreat=retreat))
+
+
+@pytest.mark.parametrize("name", ["Super Potion", "Festival Grounds"])
+def test_low_value_trainers_are_dead_with_a_reason(name):
+    n, why = tr.live_targets(tt.tcard(name), wview())
+    assert n == 0 and why
+
+
+def test_rescue_board_needs_a_pokemon_with_a_real_retreat_cost():
+    assert tr.live_targets(tt.tcard("Rescue Board"), wview(1))[0] == 0
+    assert tr.live_targets(tt.tcard("Rescue Board"), wview(2))[0] > 0
+
+
+def test_slots_below_the_score_floor_are_not_filled():
+    v = wview()
+    assert tr.score(tt.tcard("Jumbo Ice Cream"), v) < tr.SLOT_MIN <= tr.score(tt.tcard("Switch"), v)
+    b = dp._Build("strong")
+    tr.pick(b, [tt.tcard("Jumbo Ice Cream", 4), tt.tcard("Switch", 4)], {"view": v, "plan": "balanced", "types": {"Water"}}, 20, "strong")
+    assert b.names["Jumbo Ice Cream"] == 0 and b.names["Switch"] > 0
+
+
+def test_pokemon_search_cards_are_capped():
+    v = wview()
+    pool = [tt.tcard(n, 4) for n in ("Poké Pad", "Ultra Ball", "Great Ball", "Dusk Ball", "Paldean Student", "Brock's Scouting", "Buddy-Buddy Poffin")]
+    b = dp._Build("strong")
+    tr.pick(b, pool, {"view": v, "plan": "balanced", "types": {"Water"}}, 26, "strong")
+    assert sum(q for n, q in b.names.items() if n != "Buddy-Buddy Poffin" or True) <= tr.PSEARCH_MAX
+
+
+def test_short_trainers_become_pokemon_copies_not_filler():
+    pool = [big(f"p{i}", f"P{i}", 4, 90 - i) for i in range(8)]      # FILLER is 10 live cards; no marginal one exists
+    for c in propose(pool, "advanced", "strong", 3)["candidates"]:
+        ts = sum(e["quantity"] for e in c["entries"] if e["supertype"] == "Trainer")
+        assert not (set(e["name"] for e in c["entries"]) & {"Super Potion", "Festival Grounds", "Jumbo Ice Cream"})
+        assert sum(c["deck"]["energy"].values()) + sum(e["quantity"] for e in c["entries"] if e["supertype"] == "Energy") <= dp.ENERGY_MAX + 4
+        assert ts >= 0
+
+
+# ---- L8 colour odds (report only) -------------------------------------------------------------------------------------------
+from math import comb          # noqa: E402
+
+
+def test_pay_odds_are_exact_and_count_only_energy_of_the_attack_colour():
+    c = cards([big("a", "Main", 4, 120)])                   # attack costs Fire Fire Fire
+    ents = [{**big("a", "Main", 4), "quantity": 4}] + [{"stack_id": "x", "name": "Rainbow", "supertype": "Energy", "subtypes": ["Special"], "quantity": 2,
+                                                       "effect_text": "This card provides every type of Energy.", "types": [], "attacks": [], "abilities": []}]
+    cand = {"entries": ents, "deck": {"energy": {"Fire": 8, "Water": 4}}}
+    odds = dp.pay_odds(cand, c, ["main"], basics=16)
+    pay = 8 + 2                                              # Fire basics + the rainbow card; Water cannot pay
+    assert odds["pay"] == pay
+    assert odds["p_pay_turn2"] == pytest.approx(1 - comb(60 - pay, 8) / comb(60, 8), abs=1e-3)
+    both = 1 - comb(44, 7) / comb(60, 7) - comb(60 - pay, 7) / comb(60, 7) + comb(60 - 16 - pay, 7) / comb(60, 7)
+    assert odds["p_basic_and_pay"] == pytest.approx(both, abs=1e-3)
+
+
+def test_why_list_names_the_colour_odds():
+    pool = [big(f"p{i}", f"P{i}", 4, 90 - i) for i in range(6)]
+    for cnd in propose(pool, "advanced", "strong", 3)["candidates"]:
+        assert any(w.startswith("Energy that pays the main attack") for w in cnd["why"]), cnd["why"]

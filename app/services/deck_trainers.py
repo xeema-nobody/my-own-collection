@@ -51,6 +51,8 @@ FLOOR = 1.0                                          # a card scoring below this
 MIN_BASIC_SEARCH = 3                                 # a Basic-fetching search card (Poffin) needs this many matching copies (12.19 F4)
 TARGET_TIERS = ((5, 3), (3, 2), (0, 1))                # a Supporter / Item tied to a type, subtype or owner: copies by live targets (12.25 I6)
 MIN_TARGETS = 2                                      # narrow subtype / type / Mega requirements need this many matching copies (12.17)
+SLOT_MIN = 1.5                                       # 12.31 L5: a Trainer scoring below this has too little use to take a slot, even when slots are free
+PSEARCH_MAX = 8                                      # 12.31 L5: Pokémon-search cards (Balls, Pad, Supporters that fetch Pokémon) in a deck
 JITTER = 1.0                                         # 12.31 L6: a seed moves a Trainer's score by up to this many points
 AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
 
@@ -453,6 +455,10 @@ def role_hints(owned: set[str], left: dict) -> list[dict]:
             for n, role in STAPLES if n not in owned and left.get(role, 0) > 0]
 
 
+def _psearch(r: Rule) -> bool:
+    return "search_pokemon" in r.fx or "search_evo" in r.fx
+
+
 def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     """Add up to `budget` Trainer cards to the running deck `b` (it enforces copies, 4-by-name, ACE SPEC, ...), live cards only.
     ctx: {view: DeckView, plan: archetype key (PLANS; default balanced), avoid (names an earlier candidate used),
@@ -480,6 +486,9 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
         if weak:
             left_out.setdefault(e["name"], weak)
             continue
+        if score(e, view) < SLOT_MIN:
+            left_out.setdefault(e["name"], "low value: too little use in this deck to take a slot")
+            continue
         if accel_check and "accel" in parse(e).fx and (why := accel_check(e)):     # D4: not enough Basic energy of its type
             left_out.setdefault(e["name"], why)
             continue
@@ -491,7 +500,7 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     best_search = next((e["name"] for e in cands if kind(e) == "Item" and any(k.startswith("search_") for k in parse(e).fx)), None)
     roles: Counter = Counter()
     left = {k: v for k, v in plan.items() if k not in ("supporters", "sup_core")}
-    state = {"sup": 0, "items": 0, "pen": {p: set() for p in SUPPORTER_CAPS}, "sup_names": set()}
+    state = {"psearch": 0, "sup": 0, "items": 0, "pen": {p: set() for p in SUPPORTER_CAPS}, "sup_names": set()}
 
     def named_ok(e: dict) -> bool:
         """12.25 I5: a card that rewards a named Supporter (Team Rocket's Factory) is taken only once the deck holds 2 such Supporter cards."""
@@ -501,6 +510,8 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     def allowed(e: dict, n: int) -> int:
         k, r = kind(e), parse(e)
         n = min(n, max_copies(e, view) - b.names[e["name"]])
+        if _psearch(r):
+            n = min(n, PSEARCH_MAX - state["psearch"])
         if k == "Supporter":
             n = min(n, plan["supporters"] - state["sup"])
             for p, cap in SUPPORTER_CAPS.items():
@@ -528,6 +539,8 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
                         state["pen"][p].add(e["name"])
             if kind(e) == "Item":
                 state["items"] += got
+            if _psearch(parse(e)):
+                state["psearch"] += got
         return got
 
     # draw / search Supporters are reserved first (plan["sup_core"]) so Items never crowd them out of the core slots

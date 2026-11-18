@@ -7,6 +7,7 @@ built independently from the whole pool, so candidates may want the same single 
 Rules: docs/pokemon-deck-rules.md (sections 1, 2, 4, 7, 9, 10). Nothing is stored here."""
 import random
 import re
+from math import comb
 from collections import Counter
 from typing import Callable
 
@@ -20,9 +21,11 @@ from app.services.deck_rules import DECK_SIZE, ONE_COPY, RULE_BOX, is_pokemon, s
 MID_RULE_BOX = 3
 REACH = {"beginner": 3, "intermediate": 3, "advanced": 5}      # most energy an attack may cost for the level
 BASIC_GATE = 0.90                                                # P(Basic in the opening 7) a candidate aims for
-BOUNDS = {"T": (20, 26)}
+BOUNDS = {"T": (14, 26)}                                         # 12.31 L5: the Trainer floor drops from 20; what no Trainer fills becomes Pokémon copies (SHORT_P_MAX)
+SHORT_P_MAX = 26                                                 # Pokémon the fill may reach when relevant Trainers run out
+TRAINER_NOTE = 20                                                # under this many Trainers the why-list says why
 POKEMON_MAX = 20                                                 # 12.19 F1: the odds repair may go to REPAIR_MAX_P Pokémon and REPAIR_MIN_T Trainers
-REPAIR_MAX_P, REPAIR_MIN_T = 22, 22
+REPAIR_MAX_P, REPAIR_MIN_T = 22, 14
 THIN_SUPPLY = 12                                                 # 12.21 G4: below this many good Pokémon the weak-Basic cap does not apply
 TRIM_STEPS = 3                                                   # 12.21 G1b: at most this many one-step line shrinks
 ENERGY_FLOOR = 0.88                                              # 12.21 G1: a repaired variant may not drop P(energy by turn 2) below this
@@ -689,8 +692,11 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
             drops.append("Trainer without a live target: " + ", ".join(sorted(dead_t)))
         return None
     over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
-    if over > 0:        # Trainers ran short: more plain Basics, not energy above the 8-16 range (12.19 F5)
+    if over > 0:        # Trainers ran short: more plain Basics, not energy above the 8-16 range (12.19 F5); then solid copies up to SHORT_P_MAX (12.31 L5)
         _fill_plain(b, c, min(over, max(0, pmax - b.count(is_pokemon))), avoid, plan["arch"])
+        over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
+        if over > 0:
+            _fill_basics(b, c, min(over, max(0, SHORT_P_MAX - b.count(is_pokemon))), avoid, plan["arch"])
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     energy = _basic_split([e for e in b.entries() if is_pokemon(e)], DECK_SIZE - b.count(), c.types, spec, floors)
     deck = {**meta, "energy": energy}
@@ -716,6 +722,25 @@ def repair_note(p: int, t: int, e: int) -> str:
 def basic_energy_note(p: float | None) -> str | None:
     """12.29 K3: P(Basic and energy in the opening 7) under 80% is named; rounded down (12.23 H6)."""
     return None if p is None or p >= BASIC_ENERGY_NOTE else f"Basic and energy in the opening {int(p * 100 + 1e-9)}%"
+
+
+def pay_odds(cand: dict, c: "Cards", main: list[str], basics: int) -> dict | None:
+    """12.31 L8 (report only, exact): odds with only the energy that can pay the main attack's coloured cost. `pay` = Basic energy of those
+    colours + Special Energy that provides one of them (rainbow: all). None when the main attack costs only Colorless. Turn 2 = the 8 cards seen
+    before the first attack (7 + 1 draw); the opening = the first 7."""
+    a = _best_attack(c.top(main), c.types, c.cap)
+    need = {t for t in (a or {}).get("cost") or [] if t != "Colorless"}
+    if not need:
+        return None
+    pay = sum(n for t, n in cand["deck"]["energy"].items() if t in need)
+    for e in cand["entries"]:
+        if e["supertype"] == "Energy":
+            r = de.parse(e)
+            if r.rainbow or need & set(r.units):
+                pay += e["quantity"]
+    miss = lambda n, k: comb(DECK_SIZE - n, k) / comb(DECK_SIZE, k)      # noqa: E731  P(none of n given cards in k drawn)
+    return {"pay": pay, "need": sorted(need), "p_pay_turn2": 1 - miss(pay, 8),
+            "p_basic_and_pay": 1 - miss(basics, 7) - miss(pay, 7) + comb(DECK_SIZE - basics - pay, 7) / comb(DECK_SIZE, 7)}
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -766,6 +791,9 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
         out.append(repair_note(sum(e["quantity"] for e in mons), sum(e["quantity"] for e in ents if e["supertype"] == "Trainer"), sum(cand["deck"]["energy"].values()) + sum((cand.get("special") or {}).values())))
     if note := basic_energy_note((cand["report"].get("playtest") or {}).get("p_basic_and_energy_opening")):
         out.append(note)
+    if po := pay_odds(cand, c, main, basics):
+        out.append(f"Energy that pays the main attack ({'/'.join(po['need'])}, {po['pay']} cards): by turn 2 {int(po['p_pay_turn2'] * 100 + 1e-9)}%, "
+                   f"Basic and that energy in the opening {int(po['p_basic_and_pay'] * 100 + 1e-9)}%")
     r = cand["roles"]
     ts = sum(r.values())
     sup = sum(e["quantity"] for e in ents if e["supertype"] == "Trainer" and tr.kind(e) == "Supporter")
@@ -774,8 +802,8 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
              f"{r['recover']} recovery" if r["recover"] else None, f"{r['tool']} tool" if r["tool"] else None,
              f"{r['stadium']} stadium" if r["stadium"] else None]
     out.append(f"{ts} Trainers ({sup} Supporters): " + ", ".join(p for p in parts if p) + (f", {r['other'] + r['extra']} other" if r["other"] + r["extra"] else ""))
-    if ts < BOUNDS["T"][0]:
-        out.append(f"Only {ts} Trainers had a use in this deck: the other slots are Basic energy, not filler")
+    if ts < TRAINER_NOTE:
+        out.append(f"Only {ts} Trainers had a use in this deck: the other slots are more Pokémon copies, not filler")
     en = cand["deck"]["energy"]
     if cand.get("special"):
         out.append(f"{sum(cand['special'].values())} Special Energy: " + ", ".join(f"{n} x{q}" for n, q in cand["special"].items()))
