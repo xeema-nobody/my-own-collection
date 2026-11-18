@@ -26,9 +26,10 @@ ABILITY_COST = -1                                    # "discard ... in order to 
 RETREAT = {2: -0.5, 3: -1.5}
 RETREAT_MAX = -2.5
 WEAK_TOP, WEAK_COMMON = -2.0, -1.0
-PRIZE_MID = {2: -2.0, 3: -3.0}
+PRIZE_MID = {2: 0.08, 3: 0.12}                     # 12.31 L6: a mid-power rule-box line pays this share of its score
 PRIZE_WAIVER = 1.3                                   # a rule-box line this much better than the best plain line pays nothing at mid
-PRIZE_STRONG_BONUS, SINGLE_PRIZE_BONUS = 1.0, 1.0
+PRIZE_STRONG_BONUS, SINGLE_PRIZE_BONUS = 0.12, 1.0     # strong: a rule-box line gains this share of its score
+SEED_REL = 0.15                                      # 12.31 L6: a seed moves plan scores by up to +-15 %
 MAX_SYNERGY = 3
 JUNK_VALUE = 20                                      # a terminal Basic whose best attack is worth this or less, with no valued Ability
 KO_REF, WEAK_MAIN = 70.0, 60.0                        # an attack's rate counts x min(1, value / KO_REF); a main attack under WEAK_MAIN is named (12.21 G3)
@@ -36,6 +37,9 @@ WEAK_PER_NAME, WEAK_MAX = 2, 4                       # weak plain Basics (best a
 PLAIN_MIN = 60                                       # a plain Basic worth this (or a valued Ability) ranks before any 40-59 one; those are capped, odds only (12.29 K1)
 SUPPORT_MIN = 60                                     # the top of a support line needs an attack worth this (or a valued Ability) (12.25 I2)
 SYNERGY_POINTS, NOISE_BAND = 4, 8                    # support-line order: score + 4 per synergy level + seed noise within +-8 (12.25 I1)
+COPY_FACTOR = {1: 0.6, 2: 0.85, 3: 0.95, 4: 1.0}     # 12.31 L1: the attack part of a line / Basic score x this for 1 / 2 / 3 / 4 free copies
+SINGLE_RATIO, SINGLE_MAX, MAIN_NEAR = 1.25, 2, 0.75  # 12.31 L2: a 1-copy non-star Basic is solid only at 1.25x the best plain attack, 2 per pool; a 1-copy main needs no 2+ copy main within 25%
+MAX_NAMES = 9                                        # 12.31 L3: distinct Pokémon names in a deck (soft: only while a used name has free copies)
 JUNK_MAX = 2                                         # copies of junk Basics in a deck, only for the opening odds
 WEIGHTS = {
     "evolution": {"ability": 1.5, "effects": 1.0, "retreat": 1.0, "single": 0.0},
@@ -196,10 +200,10 @@ def prize_penalty(e: dict, power: str, arch: str, score: float, best_plain: floa
     if power == "casual":
         return 0
     if power == "strong":
-        return PRIZE_STRONG_BONUS
+        return PRIZE_STRONG_BONUS * score
     if best_plain > 0 and score >= best_plain * PRIZE_WAIVER:
         return 0
-    return PRIZE_MID[n]
+    return -PRIZE_MID[n] * score
 
 
 def _owner(name: str) -> str | None:
@@ -266,3 +270,14 @@ def support_ok(cards: list[dict], types: set[str], cap: int) -> bool:
 def ko_factor(value: float) -> float:
     """How much of an attack's per-energy rate counts: a 30-damage poke is not a threat however cheap it is (12.21 G3)."""
     return min(1.0, max(value, 0.0) / KO_REF)
+
+
+def copy_factor(n: int) -> float:
+    """12.31 L1: how much of a Pokémon's attack score counts for `n` free copies of the name."""
+    return COPY_FACTOR[max(1, min(4, n))]
+
+
+def is_star(e: dict) -> bool:
+    """12.31 L2: a card a single copy of which makes sense (ex / V / Ancient / any rule box)."""
+    sub = set(e.get("subtypes") or [])
+    return bool(sub & RULE_BOX) or "Ancient" in sub or (e.get("name") or "").endswith(" ex")

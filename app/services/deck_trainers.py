@@ -51,6 +51,7 @@ FLOOR = 1.0                                          # a card scoring below this
 MIN_BASIC_SEARCH = 3                                 # a Basic-fetching search card (Poffin) needs this many matching copies (12.19 F4)
 TARGET_TIERS = ((5, 3), (3, 2), (0, 1))                # a Supporter / Item tied to a type, subtype or owner: copies by live targets (12.25 I6)
 MIN_TARGETS = 2                                      # narrow subtype / type / Mega requirements need this many matching copies (12.17)
+JITTER = 1.0                                         # 12.31 L6: a seed moves a Trainer's score by up to this many points
 AVOID_STEP = 0.5                                     # cards an earlier candidate used rank a little lower
 
 
@@ -440,9 +441,9 @@ def _slot(roles_of: dict) -> str | None:
     return next((r for r in SLOT_ORDER if r in roles_of), None)
 
 
-def _rank(e: dict, view: DeckView, avoid: set[str], plan: str = "balanced") -> tuple:
+def _rank(e: dict, view: DeckView, avoid: set[str], plan: str = "balanced", jitter=None) -> tuple:
     r = parse(e)
-    s = score(e, view) - (AVOID_STEP if e["name"] in avoid else 0) + (1.0 if plan == "beatdown" and "damage_boost" in r.fx else 0)
+    s = score(e, view) - (AVOID_STEP if e["name"] in avoid else 0) + (1.0 if plan == "beatdown" and "damage_boost" in r.fx else 0) + (JITTER * jitter(e["name"]) if jitter else 0)
     return (bool(r.penalties) and _slot(r.fx) == "core", -s, -e["quantity"], e["name"], e["stack_id"])   # unconditional draw / search first
 
 
@@ -486,7 +487,7 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
             left_out.setdefault(e["name"], f'needs 2 or more Supporter cards with "{nm}" in the name')       # 12.25 I5
             continue
         cands.append(e)
-    cands.sort(key=lambda e: _rank(e, view, avoid, plan_key))
+    cands.sort(key=lambda e: _rank(e, view, avoid, plan_key, ctx.get("jitter")))
     best_search = next((e["name"] for e in cands if kind(e) == "Item" and any(k.startswith("search_") for k in parse(e).fx)), None)
     roles: Counter = Counter()
     left = {k: v for k, v in plan.items() if k not in ("supporters", "sup_core")}

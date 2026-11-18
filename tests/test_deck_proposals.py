@@ -267,7 +267,7 @@ def test_candidates_differ_in_shape_and_main_line():
             card("b1", "Snom", 4), card("b2", "Frosmoth", 3, ("Stage 1",), frm="Snom", attacks=[atk(("Water",), 80)]),
             card("c1", "Magikarp", 4, attacks=[atk(("Water",), 60)]), card("d1", "Wooper", 4, attacks=[atk(("Water",), 50)])] + FILLER
     out = dp.propose(pool, "Water", "intermediate", "casual", 3, ev)
-    assert [c["archetype"] for c in out["candidates"]] == ["evolution", "beatdown", "balanced"]
+    assert sorted(c["archetype"] for c in out["candidates"]) == ["balanced", "beatdown", "evolution"]      # 12.31 L7: shapes by score, not by slot
     roots = [c["why"][1] for c in out["candidates"]]
     assert len(set(roots)) == 3                                    # three different main lines
     beat = next(c for c in out["candidates"] if c["archetype"] == "beatdown")
@@ -290,7 +290,9 @@ def multi_pool():
     for t, (a, b, c) in {"Water": ("Horsea", "Seadra", "Kingdra"), "Fire": ("Charmander", "Charmeleon", "Charizard"), "Grass": ("Bulbasaur", "Ivysaur", "Venusaur")}.items():
         out += [card(f"{t}1", a, 4, types=(t,)), card(f"{t}2", b, 3, ("Stage 1",), types=(t,), frm=a, attacks=[atk((t, t), 80)]),
                 card(f"{t}3", c, 2, ("Stage 2",), types=(t,), frm=b, attacks=[atk((t, t, t), 160)]),
-                card(f"{t}4", f"{t}ling", 4, types=(t,), attacks=[atk((t,), 70)]), card(f"{t}5", f"{t}ito", 4, types=(t,), attacks=[atk((t,), 60)])]
+                card(f"{t}4", f"{t}ling", 4, types=(t,), attacks=[atk((t,), 70)]), card(f"{t}5", f"{t}ito", 4, types=(t,), attacks=[atk((t,), 60)]),
+                card(f"{t}6", f"{t}pup", 4, types=(t,), attacks=[atk((t,), 60)]),         # 12.31 L3: a second line, so an evolution deck has 10+ line cards, 6+ evolved
+                card(f"{t}7", f"{t}dog", 4, ("Stage 1",), types=(t,), frm=f"{t}pup", attacks=[atk((t, t), 90)])]
     return out
 
 
@@ -318,7 +320,7 @@ def test_candidates_share_few_pokemon_names():
 
 
 def test_two_type_engine_needs_a_complete_second_line():
-    out = dp.propose(multi_pool(), None, "advanced", "casual", 4, ev)
+    out = dp.propose(multi_pool(), None, "advanced", "casual", 7, ev)      # 12.31 L7: a two-type deck competes on score, so ask for more candidates
     duo = [c for c in out["candidates"] if c["archetype"] == "dual"]
     assert duo and len(deck_types(duo[0])) == 2 and total(duo[0]) == 60
     lines = {"Water": {"Horsea", "Seadra", "Kingdra"}, "Fire": {"Charmander", "Charmeleon", "Charizard"}, "Grass": {"Bulbasaur", "Ivysaur", "Venusaur"}}

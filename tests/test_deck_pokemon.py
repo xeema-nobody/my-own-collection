@@ -139,10 +139,10 @@ def test_prize_penalty_by_power_and_waiver():
     ex = card("Salazzle ex")
     plain = card("Reshiram")
     assert pm.prize_penalty(ex, "casual", "balanced", 10, 10) == 0
-    assert pm.prize_penalty(ex, "mid", "balanced", 10, 10) == -2
-    assert pm.prize_penalty({**ex, "subtypes": ["VMAX"]}, "mid", "balanced", 10, 10) == -3
-    assert pm.prize_penalty(ex, "mid", "balanced", 14, 10) == 0       # 30 % better than the best plain line: waived
-    assert pm.prize_penalty(ex, "strong", "balanced", 10, 10) == 1
+    assert pm.prize_penalty(ex, "mid", "balanced", 25, 25) == pytest.approx(-2)         # 12.31 L6: a share of the score (8 % / 12 %)
+    assert pm.prize_penalty({**ex, "subtypes": ["VMAX"]}, "mid", "balanced", 25, 25) == pytest.approx(-3)
+    assert pm.prize_penalty(ex, "mid", "balanced", 35, 25) == 0       # 30 % better than the best plain line: waived
+    assert pm.prize_penalty(ex, "strong", "balanced", 25, 25) == pytest.approx(3)
     assert pm.prize_penalty(plain, "mid", "balanced", 10, 10) == 0
     assert pm.prize_penalty(plain, "mid", "beatdown", 10, 10) > 0     # single-Prize bonus in beatdown
 

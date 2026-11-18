@@ -151,7 +151,7 @@ def credit(special: list[dict], types: set[str]) -> dict[str, int]:
     return out
 
 
-def pick_special(b, pool: list[dict], view: "tr.DeckView", arch: str | None, room: int) -> dict:
+def pick_special(b, pool: list[dict], view: "tr.DeckView", arch: str | None, room: int, jitter=None) -> dict:
     """Add live Special Energy to the builder `b` (it enforces 4 by name and ACE SPEC 1), best first, up to the plan's ceiling
     and `room` cards. Returns {taken, left_out: [{name, reason}]}."""
     ceiling = min(SPECIAL_MAX[tr.plan_for(arch)], max(room, 0))
@@ -164,7 +164,7 @@ def pick_special(b, pool: list[dict], view: "tr.DeckView", arch: str | None, roo
             left.setdefault(e["name"], why)
         else:
             cands.append(e)
-    cands.sort(key=lambda e: (-_score(parse(e), view), e["name"], e["stack_id"]))
+    cands.sort(key=lambda e: (-(_score(parse(e), view) + (0.5 * jitter(e["name"]) if jitter else 0)), e["name"], e["stack_id"]))
     taken = 0
     for e in cands:
         if taken >= ceiling:
