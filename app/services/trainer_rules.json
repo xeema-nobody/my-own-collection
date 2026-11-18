@@ -130,5 +130,16 @@
   },
   "Dizzying Valley": {
     "dead": "only matters for Confused Pokémon, which this deck does not make on purpose"
+  },
+  "Super Potion": {
+    "dead": "costs an Energy to heal 40: not worth a slot in this deck"
+  },
+  "Festival Grounds": {
+    "dead": "only matters for Special Conditions, which this deck does not make on purpose"
+  },
+  "Rescue Board": {
+    "requires": [
+      "retreat>=2"
+    ]
   }
 }

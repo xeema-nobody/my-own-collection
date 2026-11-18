@@ -7,6 +7,7 @@ built independently from the whole pool, so candidates may want the same single 
 Rules: docs/pokemon-deck-rules.md (sections 1, 2, 4, 7, 9, 10). Nothing is stored here."""
 import random
 import re
+from math import comb
 from collections import Counter
 from typing import Callable
 
@@ -20,9 +21,11 @@ from app.services.deck_rules import DECK_SIZE, ONE_COPY, RULE_BOX, is_pokemon, s
 MID_RULE_BOX = 3
 REACH = {"beginner": 3, "intermediate": 3, "advanced": 5}      # most energy an attack may cost for the level
 BASIC_GATE = 0.90                                                # P(Basic in the opening 7) a candidate aims for
-BOUNDS = {"T": (20, 26)}
+BOUNDS = {"T": (14, 26)}                                         # 12.31 L5: the Trainer floor drops from 20; what no Trainer fills becomes Pokémon copies (SHORT_P_MAX)
+SHORT_P_MAX = 26                                                 # Pokémon the fill may reach when relevant Trainers run out
+TRAINER_NOTE = 20                                                # under this many Trainers the why-list says why
 POKEMON_MAX = 20                                                 # 12.19 F1: the odds repair may go to REPAIR_MAX_P Pokémon and REPAIR_MIN_T Trainers
-REPAIR_MAX_P, REPAIR_MIN_T = 22, 22
+REPAIR_MAX_P, REPAIR_MIN_T = 22, 14
 THIN_SUPPLY = 12                                                 # 12.21 G4: below this many good Pokémon the weak-Basic cap does not apply
 TRIM_STEPS = 3                                                   # 12.21 G1b: at most this many one-step line shrinks
 ENERGY_FLOOR = 0.88                                              # 12.21 G1: a repaired variant may not drop P(energy by turn 2) below this
@@ -35,7 +38,9 @@ ARCH = {   # label, (Pokémon target, extra Basics) options in preference order,
     "dual": {"label": "Two-type engine", "p": ((17, 0), (19, 0), (17, 3)), "e": (12, 14, 16), "lines": 3},
 }
 TOP_TYPES = 3
-PENALTY = {"type": 3.0, "arch": 2.0, "root": 10.0}
+MIN_LINE_CARDS, MIN_EVOLVED, MIN_MAIN_EVOLVED = 9, 5, 3             # 12.31 L3 (tuned from 10 / 6, which drops every complete 4-3-2 deck): line cards, evolved cards, evolved cards of the main line
+RESERVE = 3                                                      # plans beyond `count` kept as fallbacks when one is dropped
+PENALTY = {"type": 3.0, "arch": 0.25, "root": 10.0}           # arch: share of the score lost per earlier pick of the same archetype (12.31 L7)
 ORDER = ("evolution", "beatdown", "balanced")
 Evaluate = Callable[[dict, list[dict]], dict]
 
@@ -207,8 +212,17 @@ class Cards:
                 self.junk.setdefault(nm, []).extend(self.by_name.pop(nm))
         self.plain_evolving = {n for n, v in self.by_name.items() if stage(v[0]) == 0 and n in evolved and n not in self._roots}
         loose = [n for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots]
-        self.weak = {n for n in loose if not self.solid(n) and (self.avail(n) >= 2 or self.filler_ok(n))}
-        return out + [[n] for n in loose if self.solid(n)]
+        multi = [self._best_val(n) for n in loose if self.solid(n) and self.avail(n) >= 2 and n not in self.plain_evolving]
+        top = max(multi, default=0.0)
+        singles = sorted((n for n in loose if self.solid(n) and self.avail(n) < 2 and n not in self.plain_evolving
+                          and (pm.is_star(self.by_name[n][0]) or self._best_val(n) >= pm.SINGLE_RATIO * top)), key=lambda n: (-self._best_val(n), n))[:pm.SINGLE_MAX]
+        keep = [n for n in loose if n not in self.plain_evolving and self.solid(n) and (self.avail(n) >= 2 or n in singles)]      # 12.31 L2 / L4
+        self.weak = {n for n in loose if n not in keep and (self.avail(n) >= 2 or self.filler_ok(n))}
+        return out + [[n] for n in keep]
+
+    def _best_val(self, name: str) -> float:
+        a = _best_attack(self.by_name[name][0], self.types, self.cap)
+        return _value(a) if a else 0.0
 
     def top(self, chain: list[str]) -> dict:
         return self.by_name[chain[-1]][0]
@@ -227,7 +241,7 @@ class Cards:
         """Line score before Prize liability: attack after effects, HP, copies, stage, Ability role, retreat, weakness (12.13)."""
         w = pm.WEIGHTS[arch]
         t = self.top(chain)
-        a = max(attack_score(t, self.types, self.cap, w["effects"]), 0)
+        a = max(attack_score(t, self.types, self.cap, w["effects"]), 0) * pm.copy_factor(self.counts(chain)[-1] if len(chain) > 1 else self.avail(chain[0]))
         ab = max((pm.ability_role(self.by_name[n][0].get("abilities"), self.types)[1] for n in chain), default=0)
         s = a + _hp(t) / 20 + 0.3 * sum(self.counts(chain)) + ab * w["ability"]
         s += pm.retreat_penalty(t.get("retreat"), self.switch_ok) * w["retreat"] + pm.weakness_penalty(t.get("weaknesses"), self.top_types, self.types)
@@ -358,15 +372,24 @@ def _add_chain(b: _Build, c: Cards, chain: list[str], limit: int) -> int:
     return sum(_add_name(b, c, n, w) for n, w in zip(chain, want))
 
 
+def _room_names(b: _Build, name: str) -> bool:
+    """12.31 L3: a new Pokémon name only while the deck has fewer than MAX_NAMES (the first pass; a second pass lifts it)."""
+    return any(e["name"].lower() == name for e in b.entries() if is_pokemon(e)) or len({e["name"] for e in b.entries() if is_pokemon(e)}) < pm.MAX_NAMES
+
+
 def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
-    """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never."""
+    """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never.
+    At most MAX_NAMES distinct names while a used name still has free copies."""
     basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.solid(n)),
                     key=lambda n: (n in avoid, c.avail(n) < 2, -c.chain_score([n], arch), n))
     got = 0
-    for n in basics:
-        if got >= extra:
-            break
-        got += _add_name(b, c, n, min(4, extra - got))
+    for capped in (True, False):
+        for n in basics:
+            if got >= extra:
+                break
+            if capped and not _room_names(b, n):
+                continue
+            got += _add_name(b, c, n, min(4, extra - got))
     return got
 
 
@@ -495,6 +518,18 @@ def _better(alt: dict, cur: dict) -> bool:
             and (pa.get("p_energy_turn2", 0) >= ENERGY_FLOOR or pa.get("p_energy_turn2", 0) >= pc.get("p_energy_turn2", 0)))
 
 
+def _thin_lines(cand: dict, c: "Cards", main: list[str]) -> str | None:
+    """12.31 L3: why the evolution lines of a candidate are too thin (fewer than MIN_LINE_CARDS line cards, MIN_EVOLVED evolved ones, or
+    MIN_MAIN_EVOLVED evolved cards in the main line), else None."""
+    names = {n for ch in _lines_in(cand, c) for n in ch}
+    mons = [e for e in cand["entries"] if is_pokemon(e) and e["name"].lower() in names]
+    line, evolved = sum(e["quantity"] for e in mons), sum(e["quantity"] for e in mons if stage(e))
+    in_main = sum(e["quantity"] for e in mons if stage(e) and e["name"].lower() in main)
+    if line >= MIN_LINE_CARDS and evolved >= MIN_EVOLVED and in_main >= MIN_MAIN_EVOLVED:
+        return None
+    return f"{line} line cards, {evolved} evolved, {in_main} evolved in the main line (needs {MIN_LINE_CARDS} line cards, {MIN_EVOLVED} evolved, {MIN_MAIN_EVOLVED} in the main line)"
+
+
 def _lines_in(cand: dict, c: "Cards") -> list[list[str]]:
     have = {e["name"].lower() for e in cand["entries"] if is_pokemon(e)}
     return [ch for ch in c.chains if len(ch) > 1 and all(n in have for n in ch)]
@@ -502,8 +537,8 @@ def _lines_in(cand: dict, c: "Cards") -> list[list[str]]:
 
 # ---- plans and candidates -----------------------------------------------------------------------------------------
 def _noiser(seed: int) -> Callable[[str], float]:
-    """Per-key noise in [0, 2): 0 for seed 0 (plain ranking), else stable for the same seed + key."""
-    return (lambda key: random.Random(f"{seed}|{key}").random() * 2) if seed else (lambda key: 0.0)
+    """Per-key relative noise in [-SEED_REL, +SEED_REL]: 0 for seed 0 (plain ranking), else stable for the same seed + key (12.31 L6)."""
+    return (lambda key: (random.Random(f"{seed}|{key}").random() * 2 - 1) * pm.SEED_REL) if seed else (lambda key: 0.0)
 
 
 def _band(seed: int) -> Callable[[str], float]:
@@ -529,7 +564,12 @@ def _plans(c: Cards, kind: str, val: str | None, tkey: frozenset, noise: Callabl
              "balanced": evo or themed}
     out: list[dict] = []
     for arch, chains in pools.items():
-        scored = sorted(((c.chain_score(ch, arch) + noise(f"{sorted(tkey)}|{arch}|{'>'.join(ch)}"), ch) for ch in chains), key=lambda x: (-x[0], x[1]))
+        scored = sorted(((c.chain_score(ch, arch) * (1 + noise(f"{sorted(tkey)}|{arch}|{'>'.join(ch)}")), ch) for ch in chains), key=lambda x: (-x[0], x[1]))
+        if scored and len(scored[0][1]) == 1 and c.avail(scored[0][1][0]) < 2:     # 12.31 L2: a 1-copy main only when no 2+ copy main is within 25%
+            alt = next((x for x in scored if len(x[1]) == 1 and c.avail(x[1][0]) >= 2 and x[0] >= pm.MAIN_NEAR * scored[0][0]), None)
+            if alt:
+                scored.remove(alt)
+                scored.insert(0, alt)
         out += [{"arch": arch, "main": ch, "score": sc, "types": tkey, "cards": c} for sc, ch in scored[:2]]
     return out
 
@@ -539,7 +579,7 @@ def _dual_plan(c: Cards, a: str, kind: str, val: str | None, tkey: frozenset, no
     top = lambda ch: _type_of(c.top(ch))                                                    # noqa: E731
     mains = [ch for ch in _theme_chains(c, kind, val) if _complete(c, ch) and top(ch) == a]
     seconds = [ch for ch in c.chains if _complete(c, ch) and top(ch) in c.types and top(ch) != a]
-    key = lambda ch: (-(c.chain_score(ch, "dual") + noise(f"{sorted(tkey)}|dual|{'>'.join(ch)}")), ch)   # noqa: E731
+    key = lambda ch: (-(c.chain_score(ch, "dual") * (1 + noise(f"{sorted(tkey)}|dual|{'>'.join(ch)}"))), ch)   # noqa: E731
     if not mains or not seconds:
         return None
     main = min(mains, key=key)
@@ -547,30 +587,25 @@ def _dual_plan(c: Cards, a: str, kind: str, val: str | None, tkey: frozenset, no
     if second is None:
         return None
     return {"arch": "dual", "main": main, "second": second, "types": tkey, "cards": c,
-            "score": c.chain_score(main, "dual") + c.chain_score(second, "dual") / 2 + noise(f"{sorted(tkey)}|dual|{'>'.join(main)}")}
+            "score": (c.chain_score(main, "dual") + c.chain_score(second, "dual")) / 2 * (1 + noise(f"{sorted(tkey)}|dual|{'>'.join(main)}"))}
 
 
 def _select(plans: list[dict], count: int) -> list[dict]:
-    """Greedy and diverse: one plan per archetype first (evolution, beatdown, two-type or balanced, balanced), each the best after
-    penalties for a type / main line an earlier pick already uses; a main line is never used twice."""
-    seq = ["evolution", "beatdown"] + (["dual"] if any(p["arch"] == "dual" for p in plans) else []) + ["balanced", "evolution", "beatdown", "dual"]
+    """Greedy and diverse (12.31 L7): the best plan by score after penalties for a type, a main line root and an archetype an earlier
+    pick already uses; a main line is never used twice. No fixed archetype slots."""
     chosen: list[dict] = []
     used_t: set = set()
     used_r: set = set()
-    done: set = set()
-    for arch in seq:
-        if len(chosen) >= count:
-            break
-        if arch in done and arch in ("evolution", "balanced", "dual"):
-            continue
-        roots = lambda p: {p["cards"].root(p["main"])} | ({p["cards"].root(p["second"])} if p.get("second") else set())   # noqa: E731
-        cand = [p for p in plans if p["arch"] == arch and p not in chosen and not any(p["main"] == q["main"] for q in chosen)]
+    used_a: Counter = Counter()
+    roots = lambda p: {p["cards"].root(p["main"])} | ({p["cards"].root(p["second"])} if p.get("second") else set())   # noqa: E731
+    while len(chosen) < count:
+        cand = [p for p in plans if p not in chosen and not any(p["main"] == q["main"] for q in chosen)]
         if not cand:
-            continue
-        pick = max(cand, key=lambda p: (p["score"] - PENALTY["type"] * len(p["types"] & used_t) - PENALTY["root"] * len(roots(p) & used_r),
+            break
+        pick = max(cand, key=lambda p: (p["score"] - PENALTY["type"] * len(p["types"] & used_t) - PENALTY["root"] * len(roots(p) & used_r) - PENALTY["arch"] * p["score"] * used_a[p["arch"]],
                                         [-ord(ch) for ch in "|".join(p["main"])]))
         chosen.append(pick)
-        done.add(arch)
+        used_a[pick["arch"]] += 1
         used_t |= pick["types"]
         used_r |= roots(pick)
     return chosen
@@ -600,6 +635,7 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         pref = [ch for ch in pref if c.root(ch) != c.root(forced)]
     pref = [ch for ch in pref if c.root(ch) not in skip and (only is None or c.root(ch) in only)]
     band = band or _band(0)
+    jitter = lambda key: band(f"j|{key}") / pm.NOISE_BAND      # noqa: E731  12.31 L6: [-1, 1], 0 for seed 0
     order = lambda ch: support_key(c, ch, plan["arch"], syn(ch), band, avoid)   # noqa: E731  12.25 I1: one score number, the seed only moves it within a band
     pref.sort(key=order)             # stable: the score order stays inside a group
     lines = 1 + (1 if forced else 0)
@@ -637,14 +673,14 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
     taken = 0
     if special:
         need = len({t for m in pmons for a in m.get("attacks") or [] for t in a.get("cost") or [] if t in c.types} or {0}) * de.MIN_BASIC
-        sp = de.pick_special(b, pool, view, plan["arch"], e_try - need)
+        sp = de.pick_special(b, pool, view, plan["arch"], e_try - need, jitter)
         taken, left_sp = sp["taken"], sp["left_out"]
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     est = _basic_split(pmons, e_try - taken, c.types, spec, {})
     cut = de.accel_cut(pool, view, est, plan["arch"], e_try)
     budget = min(max(DECK_SIZE - p - e_try + cut, tmin), BOUNDS["T"][1])
     est = _basic_split(pmons, e_try - taken - cut, c.types, spec, {})
-    ctx = {"view": view, "plan": plan["arch"], "avoid": {a[2:] for a in avoid if a.startswith("t:")}, "accel_check": lambda e: de.accel_reason(e, est)}
+    ctx = {"view": view, "plan": plan["arch"], "avoid": {a[2:] for a in avoid if a.startswith("t:")}, "accel_check": lambda e: de.accel_reason(e, est), "jitter": jitter}
     picked = tr.pick(b, pool, ctx, budget, c.power)
     floors = {}
     for e in b.entries():
@@ -656,8 +692,11 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
             drops.append("Trainer without a live target: " + ", ".join(sorted(dead_t)))
         return None
     over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
-    if over > 0:        # Trainers ran short: more plain Basics, not energy above the 8-16 range (12.19 F5)
+    if over > 0:        # Trainers ran short: more plain Basics, not energy above the 8-16 range (12.19 F5); then solid copies up to SHORT_P_MAX (12.31 L5)
         _fill_plain(b, c, min(over, max(0, pmax - b.count(is_pokemon))), avoid, plan["arch"])
+        over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
+        if over > 0:
+            _fill_basics(b, c, min(over, max(0, SHORT_P_MAX - b.count(is_pokemon))), avoid, plan["arch"])
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     energy = _basic_split([e for e in b.entries() if is_pokemon(e)], DECK_SIZE - b.count(), c.types, spec, floors)
     deck = {**meta, "energy": energy}
@@ -683,6 +722,25 @@ def repair_note(p: int, t: int, e: int) -> str:
 def basic_energy_note(p: float | None) -> str | None:
     """12.29 K3: P(Basic and energy in the opening 7) under 80% is named; rounded down (12.23 H6)."""
     return None if p is None or p >= BASIC_ENERGY_NOTE else f"Basic and energy in the opening {int(p * 100 + 1e-9)}%"
+
+
+def pay_odds(cand: dict, c: "Cards", main: list[str], basics: int) -> dict | None:
+    """12.31 L8 (report only, exact): odds with only the energy that can pay the main attack's coloured cost. `pay` = Basic energy of those
+    colours + Special Energy that provides one of them (rainbow: all). None when the main attack costs only Colorless. Turn 2 = the 8 cards seen
+    before the first attack (7 + 1 draw); the opening = the first 7."""
+    a = _best_attack(c.top(main), c.types, c.cap)
+    need = {t for t in (a or {}).get("cost") or [] if t != "Colorless"}
+    if not need:
+        return None
+    pay = sum(n for t, n in cand["deck"]["energy"].items() if t in need)
+    for e in cand["entries"]:
+        if e["supertype"] == "Energy":
+            r = de.parse(e)
+            if r.rainbow or need & set(r.units):
+                pay += e["quantity"]
+    miss = lambda n, k: comb(DECK_SIZE - n, k) / comb(DECK_SIZE, k)      # noqa: E731  P(none of n given cards in k drawn)
+    return {"pay": pay, "need": sorted(need), "p_pay_turn2": 1 - miss(pay, 8),
+            "p_basic_and_pay": 1 - miss(basics, 7) - miss(pay, 7) + comb(DECK_SIZE - basics - pay, 7) / comb(DECK_SIZE, 7)}
 
 
 def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
@@ -733,6 +791,9 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
         out.append(repair_note(sum(e["quantity"] for e in mons), sum(e["quantity"] for e in ents if e["supertype"] == "Trainer"), sum(cand["deck"]["energy"].values()) + sum((cand.get("special") or {}).values())))
     if note := basic_energy_note((cand["report"].get("playtest") or {}).get("p_basic_and_energy_opening")):
         out.append(note)
+    if po := pay_odds(cand, c, main, basics):
+        out.append(f"Energy that pays the main attack ({'/'.join(po['need'])}, {po['pay']} cards): by turn 2 {int(po['p_pay_turn2'] * 100 + 1e-9)}%, "
+                   f"Basic and that energy in the opening {int(po['p_basic_and_pay'] * 100 + 1e-9)}%")
     r = cand["roles"]
     ts = sum(r.values())
     sup = sum(e["quantity"] for e in ents if e["supertype"] == "Trainer" and tr.kind(e) == "Supporter")
@@ -741,8 +802,8 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
              f"{r['recover']} recovery" if r["recover"] else None, f"{r['tool']} tool" if r["tool"] else None,
              f"{r['stadium']} stadium" if r["stadium"] else None]
     out.append(f"{ts} Trainers ({sup} Supporters): " + ", ".join(p for p in parts if p) + (f", {r['other'] + r['extra']} other" if r["other"] + r["extra"] else ""))
-    if ts < BOUNDS["T"][0]:
-        out.append(f"Only {ts} Trainers had a use in this deck: the other slots are Basic energy, not filler")
+    if ts < TRAINER_NOTE:
+        out.append(f"Only {ts} Trainers had a use in this deck: the other slots are more Pokémon copies, not filler")
     en = cand["deck"]["energy"]
     if cand.get("special"):
         out.append(f"{sum(cand['special'].values())} Special Energy: " + ", ".join(f"{n} x{q}" for n, q in cand["special"].items()))
@@ -806,7 +867,7 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
             cc = cards_for(frozenset([t]))
             chains = _theme_chains(cc, kind, val)
             if chains:
-                best[t] = sum(sorted((cc.chain_score(ch) for ch in chains), reverse=True)[:2])
+                best[t] = sum(sorted((cc.chain_score(ch) for ch in chains), reverse=True)[:2]) * (1 + noise(f"type|{t}"))
         types = sorted(best, key=lambda t: (-best[t], t))[:TOP_TYPES]
         if not types:
             return nothing
@@ -831,10 +892,13 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
         notes.append(f"{skipped} Pokémon names left out of the {types[0]} deck (other type, level / power limit, no attack the deck can pay, or a missing pre-evolution)")
     if not all(e.get("has_data", True) for e in mons):
         notes.append("Some cards lack evolution / attack data (Settings > Catalog > Deck data): lines and energy split are approximate")
-    chosen = _select(plans, count)
+    chosen = _select(plans, count + RESERVE)
     cands: list[dict] = []
+    thin: list[tuple] = []
     avoid: set[str] = set()
     for plan in chosen:
+        if len(cands) >= count:
+            break
         c = plan["cards"]
         arch = ARCH[plan["arch"]]
         label = val.capitalize() if kind == "name" else " + ".join(sorted(plan["types"]))
@@ -904,10 +968,19 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 if alt is not None and _score(alt["report"]) > _score(best_c["report"]):
                     best_c = alt
                     break
+        if plan["arch"] in ("evolution", "dual") and (why := _thin_lines(best_c, c, plan["main"])):      # 12.31 L3: an evolution deck needs real lines
+            notes.append(f"{ARCH[plan['arch']]['label']} candidate dropped: {why}")
+            thin.append((plan, best_c, why))
+            continue
         avoid |= {e["name"].lower() for e in best_c["entries"] if is_pokemon(e)}
         avoid |= {f"t:{e['name']}" for e in best_c["entries"] if e["supertype"] == "Trainer"}
         best_c["archetype"] = plan["arch"]
         best_c["why"] = _why(plan, best_c, c)
+        cands.append(best_c)
+    if not cands and thin:         # never an empty answer: the best thin one, named
+        plan, best_c, why = thin[0]
+        best_c["archetype"] = plan["arch"]
+        best_c["why"] = [*_why(plan, best_c, plan["cards"]), f"Thin evolution lines: {why}"]
         cands.append(best_c)
     if len(cands) < count:
         notes.append(f"Only {len(cands)} distinct shape(s) fit: {len(cands)} candidate(s) instead of {count}")

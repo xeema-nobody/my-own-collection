@@ -379,5 +379,24 @@
   ],
   "trainer_type": "Item",
   "effect_text": "Heal 80 damage from your Active Pokémon that has 3 or more Energy attached."
+ },
+ "Super Potion": {
+  "subtypes": [],
+  "trainer_type": "Item",
+  "effect_text": "Discard 1 Energy card attached to your own Pokémon in order to remove up to 4 damage counters from that Pokémon."
+ },
+ "Festival Grounds": {
+  "subtypes": [
+   "Stadium"
+  ],
+  "trainer_type": "Stadium",
+  "effect_text": "Each Pokémon that has any Energy attached (both yours and your opponent's) recovers from all Special Conditions and can't be affected by any Special Conditions. You may play only 1 Stadium card during your turn."
+ },
+ "Vengeful Punch": {
+  "subtypes": [
+   "Pokémon Tool"
+  ],
+  "trainer_type": "Pokémon Tool",
+  "effect_text": "If the Pokémon this card is attached to is Knocked Out by damage from an attack from your opponent's Pokémon, put 4 damage counters on the Attacking Pokémon."
  }
 }
