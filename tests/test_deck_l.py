@@ -27,7 +27,7 @@ def counts(c):
 
 # ---- L1 copies --------------------------------------------------------------------------------------------------------------
 def test_copy_factor_table():
-    assert [pm.copy_factor(n) for n in (1, 2, 3, 4, 7)] == [0.6, 0.85, 0.95, 1.0, 1.0]
+    assert [pm.copy_factor(n) for n in (1, 2, 3, 4, 7)] == [0.8, 0.85, 0.95, 1.0, 1.0]
 
 
 def test_three_copies_of_a_close_attacker_beat_one_copy_of_a_better_one():
@@ -45,7 +45,7 @@ def test_beatdown_main_prefers_two_plus_copies_within_a_quarter():
 # ---- L2 singles -------------------------------------------------------------------------------------------------------------
 def test_plain_single_goes_to_weak_but_a_star_single_stays_solid():
     star = card("s", "Star ex", 1, ("Basic", "ex"), ("Fire",), attacks=[atk(("Fire", "Fire", "Fire"), 200)])
-    pool = [big(f"p{i}", f"P{i}", 4, 80) for i in range(4)] + [big("o", "Odd", 1, 85), star]
+    pool = [big(f"p{i}", f"P{i}", 4, 80) for i in range(4)] + [big("o", "Odd", 1, 60), star]      # 12.33 M2: a single is solid from 0.8x the main attack (64)
     c = cards(pool)
     plain = {ch[0] for ch in c.chains if len(ch) == 1}
     assert "star ex" in plain and "odd" in c.weak and "odd" not in plain
