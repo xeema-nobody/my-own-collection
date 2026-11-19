@@ -62,7 +62,7 @@ def test_level_and_power_caps():
 
 
 def test_one_copy_rules_and_name_cap_across_prints():
-    pool = [mon("a", "Charmander", 3), mon("a2", "Charmander", 3), trainer("t3", "Ace1", 2, ("Item", "ACE SPEC")), trainer("t4", "Ace2", 2, ("Item", "ACE SPEC"))]
+    pool = [{**mon("a", "Charmander", 3), "attacks": [atk(("Fire",), 60)]}, {**mon("a2", "Charmander", 3), "attacks": [atk(("Fire",), 60)]}, trainer("t3", "Ace1", 2, ("Item", "ACE SPEC")), trainer("t4", "Ace2", 2, ("Item", "ACE SPEC"))]
     c = dp.propose(pool, "Fire", "beginner", "casual", 1, ev)["candidates"][0]
     assert sum(e["quantity"] for e in c["entries"] if e["name"] == "Charmander") == 4
     assert sum(e["quantity"] for e in c["entries"] if "ACE SPEC" in e["subtypes"] or e["name"].startswith("Ace")) <= 1
@@ -211,7 +211,7 @@ def test_owner_named_evolution_needs_the_exact_name_chain():
 
 
 def test_four_by_name_counts_owner_named_separately():
-    pool = [card("a", "Bellsprout", 4, types=("Grass",)), card("b", "Erika's Bellsprout", 4, types=("Grass",))] + FILLER
+    pool = [card("a", "Bellsprout", 4, types=("Grass",), attacks=[atk(("Grass",), 60)]), card("b", "Erika's Bellsprout", 4, types=("Grass",), attacks=[atk(("Grass",), 60)])] + FILLER      # 12.33 M3: a Basic under 60 is capped at 2
     c = dp.propose(pool, "Grass", "advanced", "casual", 1, ev)["candidates"][0]
     assert sum(e["quantity"] for e in c["entries"] if e["name"] == "Bellsprout") == 4
     assert sum(e["quantity"] for e in c["entries"] if e["name"] == "Erika's Bellsprout") == 4
@@ -319,7 +319,8 @@ def test_candidates_share_few_pokemon_names():
             assert len(mons[i] & mons[j]) / min(len(mons[i]), len(mons[j])) <= 0.6
 
 
-def test_two_type_engine_needs_a_complete_second_line():
+def test_two_type_engine_needs_a_complete_second_line(monkeypatch):
+    monkeypatch.setattr(dp.pm, "DUAL_HARD", 0)                          # 12.33 M6 (hard-hitter floor) is tested in test_deck_m; this pool has few 100+ attacks
     out = dp.propose(multi_pool(), None, "advanced", "casual", 7, ev)      # 12.31 L7: a two-type deck competes on score, so ask for more candidates
     duo = [c for c in out["candidates"] if c["archetype"] == "dual"]
     assert duo and len(deck_types(duo[0])) == 2 and total(duo[0]) == 60

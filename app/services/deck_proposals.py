@@ -162,6 +162,13 @@ class Cards:
             self.by_name[nm].extend(self.junk.pop(nm))
         for v in self.by_name.values():
             v.sort(key=lambda e: _print_key(e, types, self.cap))
+        self.weak_ids: set[str] = set()          # 12.33 M1: prints far below the name's best (roots and mid stages exempt): not copies of it
+        for nm, v in self.by_name.items():
+            vals = [self._print_val(e) for e in v]
+            if nm in evolved or max(vals, default=0) <= 0:
+                continue
+            self.weak_ids |= {e["stack_id"] for e, x in zip(v, vals) if x < pm.PRINT_MIN * max(vals)}
+            v.sort(key=lambda e: (e["stack_id"] in self.weak_ids, -self._print_val(e)))     # stable: best value first, weak prints last
         self._plain: dict[str, float] = {}
         supply = sum(self.avail(n) for n, v in self.by_name.items() if stage(v[0]) or pm.real_attacker(v[0], types, self.cap, pm.PLAIN_MIN))
         self.thin = supply < THIN_SUPPLY             # too few good Pokémon to be picky: weak Basics stay plain filler (F rules)
@@ -178,8 +185,17 @@ class Cards:
         The 40-59 ones are `weak`: capped, only for the opening odds."""
         return pm.real_attacker(self.by_name[name][0], self.types, self.cap, pm.PLAIN_MIN) or (self.thin and self.avail(name) >= 2)
 
+    def _print_val(self, e: dict) -> float:
+        a = _best_attack(e, self.types, self.cap)
+        return _value(a) if a else 0.0
+
     def avail(self, name: str) -> int:
-        return min(4, sum(e["quantity"] for e in self.by_name.get(name, [])))
+        """Free copies of a name that count (12.33 M1: weak prints do not)."""
+        return min(4, sum(e["quantity"] for e in self.by_name.get(name, []) if e["stack_id"] not in self.weak_ids))
+
+    def plain_cap(self, name: str) -> int:
+        """Copies of a plain Basic: 4, or PLAIN_CAP_WEAK when its best attack is under PLAIN_MIN (12.33 M3)."""
+        return 4 if self._best_val(name) >= pm.PLAIN_MIN else pm.PLAIN_CAP_WEAK
 
     def is_root(self, name: str) -> bool:
         """A Basic with a usable evolution line here: it is only ever added with that line (12.17)."""
@@ -212,8 +228,9 @@ class Cards:
                 self.junk.setdefault(nm, []).extend(self.by_name.pop(nm))
         self.plain_evolving = {n for n, v in self.by_name.items() if stage(v[0]) == 0 and n in evolved and n not in self._roots}
         loose = [n for n, v in self.by_name.items() if stage(v[0]) == 0 and n not in self._roots]
-        multi = [self._best_val(n) for n in loose if self.solid(n) and self.avail(n) >= 2 and n not in self.plain_evolving]
-        top = max(multi, default=0.0)
+        multi = [[n] for n in loose if self.solid(n) and self.avail(n) >= 2 and n not in self.plain_evolving]
+        mains = out + multi
+        top = self._best_val(max(mains, key=lambda ch: (self._base(ch, "beatdown"), ch))[-1]) if mains else 0.0      # 12.33 M2: the deck's main attack
         singles = sorted((n for n in loose if self.solid(n) and self.avail(n) < 2 and n not in self.plain_evolving
                           and (pm.is_star(self.by_name[n][0]) or self._best_val(n) >= pm.SINGLE_RATIO * top)), key=lambda n: (-self._best_val(n), n))[:pm.SINGLE_MAX]
         keep = [n for n in loose if n not in self.plain_evolving and self.solid(n) and (self.avail(n) >= 2 or n in singles)]      # 12.31 L2 / L4
@@ -230,7 +247,7 @@ class Cards:
     def counts(self, chain: list[str]) -> list[int]:
         have = [self.avail(n) for n in chain]
         if len(chain) == 1:
-            return [min(4, have[0])]
+            return [min(self.plain_cap(chain[0]), have[0])]
         s1 = min(have[1], 4 if len(chain) == 2 else 3, have[0])        # Basic = evolution supply + 1 (12.17)
         s2 = min(have[2], 2, s1) if len(chain) == 3 else 0
         out = [min(have[0], 4, s1 + 1), s1] + ([s2] if len(chain) == 3 else [])
@@ -335,12 +352,15 @@ class _Build:
         return [{**self.ent[sid], "quantity": n} for sid, n in self.qty.items()]
 
 
-def _add_name(b: _Build, c: Cards, name: str, want: int) -> int:
-    """`want` copies of one Pokémon name: best print first, the next print tops up (2 + 2 of two prints is fine)."""
+def _add_name(b: _Build, c: Cards, name: str, want: int, weak: bool = False) -> int:
+    """`want` copies of one Pokémon name: best print first, the next print tops up (2 + 2 of two prints is fine). Weak prints (12.33 M1)
+    only with `weak`: then a weak name takes any print, a solid name only its weak prints."""
     got = 0
     for e in c.by_name.get(name, []):
         if got >= want:
             break
+        if (e["stack_id"] in c.weak_ids) != weak and not (weak and name in c.weak):
+            continue
         got += b.add(e, want - got)
     return got
 
@@ -380,8 +400,8 @@ def _room_names(b: _Build, name: str) -> bool:
 def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
     """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never.
     At most MAX_NAMES distinct names while a used name still has free copies."""
-    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.solid(n)),
-                    key=lambda n: (n in avoid, c.avail(n) < 2, -c.chain_score([n], arch), n))
+    basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.solid(n) and c.avail(n) > 0),
+                    key=lambda n: (n in avoid, -c.chain_score([n], arch), n))      # 12.33 M2: a single ranks by value, not last
     got = 0
     for capped in (True, False):
         for n in basics:
@@ -389,7 +409,8 @@ def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "
                 break
             if capped and not _room_names(b, n):
                 continue
-            got += _add_name(b, c, n, min(4, extra - got))
+            have = b.count(lambda e: e["name"].lower() == n)
+            got += _add_name(b, c, n, max(0, min(c.plain_cap(n), c.avail(n), extra - got + have) - have))
     return got
 
 
@@ -398,15 +419,29 @@ def _best_value(c: Cards, name: str) -> float:
     return _value(a) if a else 0.0
 
 
+def _weak_copies(b: _Build, c: Cards, nm: str | None = None) -> int:
+    """Weak plain copies in the deck: a weak name's copies, or a solid name's weak prints (12.33 M1); of one name when `nm` is given."""
+    return b.count(lambda e: (nm is None or e["name"].lower() == nm) and (e["name"].lower() in c.weak or e["stack_id"] in c.weak_ids))
+
+
+def _weak_names(c: Cards) -> dict[str, float]:
+    """Name -> value of what it can give as weak filler: weak names, and plain solid Basics with weak prints."""
+    out = {n: _best_value(c, n) for n in c.weak}
+    for n, v in c.by_name.items():
+        if n not in out and stage(v[0]) == 0 and not c.is_root(n) and any(e["stack_id"] in c.weak_ids for e in v):
+            out[n] = max(c._print_val(e) for e in v if e["stack_id"] in c.weak_ids)
+    return out
+
+
 def _fill_weak(b: _Build, c: Cards, n: int) -> int:
-    """Weak plain Basics (12.21 G4) only for the opening odds: 2 copies per name, 4 in the deck, best line score first."""
-    n = min(n, pm.WEAK_MAX - b.count(lambda e: e["name"].lower() in c.weak))
+    """Weak plain Basics (12.21 G4, 12.33 M1: weak prints too) only for the opening odds: 2 copies per name, 4 in the deck, best value first."""
+    n = min(n, pm.WEAK_MAX - _weak_copies(b, c))
     got = 0
-    for nm in sorted(c.weak, key=lambda x: (-_best_value(c, x), -c.chain_score([x]), x)):
+    for nm, val in sorted(_weak_names(c).items(), key=lambda x: (-x[1], -c.chain_score([x[0]]) if x[0] in c.by_name else 0, x[0])):
         if got >= n:
             break
-        have = b.count(lambda e: e["name"].lower() == nm)
-        got += _add_name(b, c, nm, min(pm.WEAK_PER_NAME - have, n - got)) if have < pm.WEAK_PER_NAME else 0
+        have = _weak_copies(b, c, nm)
+        got += _add_name(b, c, nm, min(pm.WEAK_PER_NAME - have, n - got), weak=True) if have < pm.WEAK_PER_NAME else 0
     return got
 
 
@@ -530,6 +565,11 @@ def _thin_lines(cand: dict, c: "Cards", main: list[str]) -> str | None:
     return f"{line} line cards, {evolved} evolved, {in_main} evolved in the main line (needs {MIN_LINE_CARDS} line cards, {MIN_EVOLVED} evolved, {MIN_MAIN_EVOLVED} in the main line)"
 
 
+def hard_hitters(cand: dict, c: "Cards") -> int:
+    """12.33 M6: Pokémon copies in the candidate with a castable attack worth DUAL_DMG or more."""
+    return sum(e["quantity"] for e in cand["entries"] if is_pokemon(e) and (a := _best_attack(e, c.types, c.cap)) and _value(a) >= pm.DUAL_DMG)
+
+
 def _lines_in(cand: dict, c: "Cards") -> list[list[str]]:
     have = {e["name"].lower() for e in cand["entries"] if is_pokemon(e)}
     return [ch for ch in c.chains if len(ch) > 1 and all(n in have for n in ch)]
@@ -565,11 +605,9 @@ def _plans(c: Cards, kind: str, val: str | None, tkey: frozenset, noise: Callabl
     out: list[dict] = []
     for arch, chains in pools.items():
         scored = sorted(((c.chain_score(ch, arch) * (1 + noise(f"{sorted(tkey)}|{arch}|{'>'.join(ch)}")), ch) for ch in chains), key=lambda x: (-x[0], x[1]))
-        if scored and len(scored[0][1]) == 1 and c.avail(scored[0][1][0]) < 2:     # 12.31 L2: a 1-copy main only when no 2+ copy main is within 25%
-            alt = next((x for x in scored if len(x[1]) == 1 and c.avail(x[1][0]) >= 2 and x[0] >= pm.MAIN_NEAR * scored[0][0]), None)
-            if alt:
-                scored.remove(alt)
-                scored.insert(0, alt)
+        multi = [x for x in scored if len(x[1]) > 1 or c.avail(x[1][0]) >= 2]
+        # 12.31 L2: a 1-copy main is never a plan while a 2+ copy main is within 25% of it (12.33 M2: no longer reordered only, it would still be the 2nd plan)
+        scored = [x for x in scored if not (len(x[1]) == 1 and c.avail(x[1][0]) < 2 and any(y[0] >= pm.MAIN_NEAR * x[0] for y in multi))]
         out += [{"arch": arch, "main": ch, "score": sc, "types": tkey, "cards": c} for sc, ch in scored[:2]]
     return out
 
@@ -582,6 +620,8 @@ def _dual_plan(c: Cards, a: str, kind: str, val: str | None, tkey: frozenset, no
     key = lambda ch: (-(c.chain_score(ch, "dual") * (1 + noise(f"{sorted(tkey)}|dual|{'>'.join(ch)}"))), ch)   # noqa: E731
     if not mains or not seconds:
         return None
+    val = lambda ch: c._best_val(ch[-1])                                                    # noqa: E731
+    mains = [ch for ch in mains if val(ch) >= pm.DUAL_MAIN_NEAR * max(val(m) for m in mains)]     # 12.33 M6: the main line is a real hitter first
     main = min(mains, key=key)
     second = min((ch for ch in seconds if c.root(ch) != c.root(main)), key=key, default=None)
     if second is None:
@@ -768,7 +808,8 @@ def _why(plan: dict, cand: dict, c: Cards) -> list[str]:
     jk = {e["name"]: sum(x["quantity"] for x in ents if x["name"] == e["name"]) for e in ents if e["name"].lower() in c.junk}
     if jk:
         out.append("Junk Basics only for opening odds: " + ", ".join(f"{n} x{q}" for n, q in jk.items()))
-    wk = {e["name"]: sum(x["quantity"] for x in ents if x["name"] == e["name"]) for e in ents if e["name"].lower() in c.weak}
+    wk = {e["name"]: sum(x["quantity"] for x in ents if x["name"] == e["name"] and (x["name"].lower() in c.weak or x["stack_id"] in c.weak_ids))
+          for e in ents if e["name"].lower() in c.weak or e["stack_id"] in c.weak_ids}
     if wk:
         out.append("Weak Basics only for opening odds: " + ", ".join(f"{n} x{q}" for n, q in wk.items()))
     if plan.get("second"):
@@ -968,7 +1009,10 @@ def propose(pool: list[dict], theme: str | None, level: str, power: str, count: 
                 if alt is not None and _score(alt["report"]) > _score(best_c["report"]):
                     best_c = alt
                     break
-        if plan["arch"] in ("evolution", "dual") and (why := _thin_lines(best_c, c, plan["main"])):      # 12.31 L3: an evolution deck needs real lines
+        why = _thin_lines(best_c, c, plan["main"]) if plan["arch"] in ("evolution", "dual") else None       # 12.31 L3: an evolution deck needs real lines
+        if plan["arch"] == "dual" and (hh := hard_hitters(best_c, c)) < pm.DUAL_HARD:                        # 12.33 M6: and a two-type deck real hitters
+            why = (why + "; " if why else "") + f"{hh} copies with {pm.DUAL_DMG}+ damage (needs {pm.DUAL_HARD})"
+        if why:
             notes.append(f"{ARCH[plan['arch']]['label']} candidate dropped: {why}")
             thin.append((plan, best_c, why))
             continue

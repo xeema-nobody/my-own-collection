@@ -489,6 +489,9 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
         if score(e, view) < SLOT_MIN:
             left_out.setdefault(e["name"], "low value: too little use in this deck to take a slot")
             continue
+        if "gust" in parse(e).fx and "coin" in parse(e).penalties and any(x["name"] == "Boss's Orders" and x["quantity"] > 0 for x in pool):
+            left_out.setdefault(e["name"], "Boss's Orders is owned: a coin-flip gust card is not needed")      # 12.33 M4
+            continue
         if accel_check and "accel" in parse(e).fx and (why := accel_check(e)):     # D4: not enough Basic energy of its type
             left_out.setdefault(e["name"], why)
             continue
@@ -524,6 +527,8 @@ def pick(b, pool: list[dict], ctx: dict, budget: int, power: str) -> dict:
     def take(e: dict, cap: int, spill: bool = False) -> int:
         nonlocal budget
         s = _slot(parse(e).fx) or "other"
+        if spill and (s in SLOT_ORDER or "coin" in parse(e).penalties):      # 12.33 M4: the role ceilings hold, a coin-flip card never spills
+            return 0
         n = allowed(e, min(TRAINER_MAX[kind(e)], 99 if spill else left.get(s, 0), budget, cap))
         got = b.add(e, n, kind(e)) if n > 0 else 0
         if got:
