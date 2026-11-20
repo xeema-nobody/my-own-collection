@@ -397,9 +397,9 @@ def _room_names(b: _Build, name: str) -> bool:
     return any(e["name"].lower() == name for e in b.entries() if is_pokemon(e)) or len({e["name"] for e in b.entries() if is_pokemon(e)}) < pm.MAX_NAMES
 
 
-def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced") -> int:
+def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "balanced", lift: bool = False) -> int:
     """`extra` more Basic Pokémon copies, best by the D3 line score first (lifts the Basic opening odds); junk Basics never.
-    At most MAX_NAMES distinct names while a used name still has free copies."""
+    At most MAX_NAMES distinct names while a used name still has free copies. `lift` (12.35 N2): 4 copies even for a capped plain Basic."""
     basics = sorted((n for n, v in c.by_name.items() if stage(v[0]) == 0 and not c.is_root(n) and c.solid(n) and c.avail(n) > 0),
                     key=lambda n: (n in avoid, -c.chain_score([n], arch), n))      # 12.33 M2: a single ranks by value, not last
     got = 0
@@ -410,7 +410,7 @@ def _fill_basics(b: _Build, c: Cards, extra: int, avoid: set[str], arch: str = "
             if capped and not _room_names(b, n):
                 continue
             have = b.count(lambda e: e["name"].lower() == n)
-            got += _add_name(b, c, n, max(0, min(c.plain_cap(n), c.avail(n), extra - got + have) - have))
+            got += _add_name(b, c, n, max(0, min(4 if lift else c.plain_cap(n), c.avail(n), extra - got + have) - have))
     return got
 
 
@@ -433,15 +433,17 @@ def _weak_names(c: Cards) -> dict[str, float]:
     return out
 
 
-def _fill_weak(b: _Build, c: Cards, n: int) -> int:
-    """Weak plain Basics (12.21 G4, 12.33 M1: weak prints too) only for the opening odds: 2 copies per name, 4 in the deck, best value first."""
-    n = min(n, pm.WEAK_MAX - _weak_copies(b, c))
+def _fill_weak(b: _Build, c: Cards, n: int, last_resort: bool = False) -> int:
+    """Weak plain Basics (12.21 G4, 12.33 M1: weak prints too) only for the opening odds: 2 copies per name, 4 in the deck, best value first.
+    `last_resort` (12.35 N2): 4 per name and no deck cap, only for slots that would otherwise push the energy above ENERGY_MAX."""
+    per = 4 if last_resort else pm.WEAK_PER_NAME
+    n = n if last_resort else min(n, pm.WEAK_MAX - _weak_copies(b, c))
     got = 0
     for nm, val in sorted(_weak_names(c).items(), key=lambda x: (-x[1], -c.chain_score([x[0]]) if x[0] in c.by_name else 0, x[0])):
         if got >= n:
             break
         have = _weak_copies(b, c, nm)
-        got += _add_name(b, c, nm, min(pm.WEAK_PER_NAME - have, n - got), weak=True) if have < pm.WEAK_PER_NAME else 0
+        got += _add_name(b, c, nm, min(per - have, n - got), weak=True) if have < per else 0
     return got
 
 
@@ -737,6 +739,12 @@ def _build(plan: dict, c: Cards, pool: list[dict], e_try: int, p_want: int, extr
         over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
         if over > 0:
             _fill_basics(b, c, min(over, max(0, SHORT_P_MAX - b.count(is_pokemon))), avoid, plan["arch"])
+            over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
+            if over > 0:        # 12.35 N2: weak Basics beyond the G4 caps rather than energy above ENERGY_MAX
+                _fill_basics(b, c, min(over, max(0, SHORT_P_MAX - b.count(is_pokemon))), avoid, plan["arch"], lift=True)
+                over = DECK_SIZE - b.count(lambda e: e["supertype"] != "Energy") - ENERGY_MAX
+                if over > 0:
+                    _fill_weak(b, c, min(over, max(0, SHORT_P_MAX - b.count(is_pokemon))), last_resort=True)
     spec = [e for e in b.entries() if e["supertype"] == "Energy"]
     energy = _basic_split([e for e in b.entries() if is_pokemon(e)], DECK_SIZE - b.count(), c.types, spec, floors)
     deck = {**meta, "energy": energy}

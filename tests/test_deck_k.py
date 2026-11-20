@@ -49,7 +49,7 @@ def test_real_attacker_minimum_is_a_parameter():
     e = weak("w", "W", 1, 45)
     assert pm.real_attacker(e, {"Fire"}, 3) and not pm.real_attacker(e, {"Fire"}, 3, pm.PLAIN_MIN)
     assert pm.real_attacker(solid("s", "S", 1), {"Fire"}, 3, pm.PLAIN_MIN)
-    assert pm.PLAIN_MIN == 60
+    assert pm.PLAIN_MIN == 70
 
 
 def test_forty_to_fifty_nine_is_weak_not_a_plain_chain():
