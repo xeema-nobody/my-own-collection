@@ -142,7 +142,7 @@ def test_prize_penalty_by_power_and_waiver():
     assert pm.prize_penalty(ex, "mid", "balanced", 25, 25) == pytest.approx(-2)         # 12.31 L6: a share of the score (8 % / 12 %)
     assert pm.prize_penalty({**ex, "subtypes": ["VMAX"]}, "mid", "balanced", 25, 25) == pytest.approx(-3)
     assert pm.prize_penalty(ex, "mid", "balanced", 35, 25) == 0       # 30 % better than the best plain line: waived
-    assert pm.prize_penalty(ex, "strong", "balanced", 25, 25) == pytest.approx(pm.PRIZE_STRONG_BONUS * 25)      # 12.33 M5: 30 %
+    assert pm.prize_penalty(ex, "strong", "balanced", 25, 25) == pytest.approx(pm.PRIZE_STRONG_BONUS * 25)      # 12.35 N: 60 %
     assert pm.prize_penalty(plain, "mid", "balanced", 10, 10) == 0
     assert pm.prize_penalty(plain, "mid", "beatdown", 10, 10) > 0     # single-Prize bonus in beatdown
 
