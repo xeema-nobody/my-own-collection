@@ -17,6 +17,6 @@ describe("collection list helpers", () => {
   });
   it("counts active filters, not sort or paging", () => {
     expect(activeFilterCount(COLLECTION_DEFAULTS)).toBe(0);
-    expect(activeFilterCount({ ...COLLECTION_DEFAULTS, sort: "value", page: "4", graded: "true", pl: "negative" })).toBe(2);
+    expect(activeFilterCount({ ...COLLECTION_DEFAULTS, sort: "value", page: "4", grader: "PSA", pl: "negative" })).toBe(2);
   });
 });

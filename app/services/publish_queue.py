@@ -76,6 +76,9 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
         if own.is_own(stack):
             results.append({"item_id": it.item_id, "ok": False, "error": "an own card cannot be published: move it to Selling first"})
             continue
+        if ((await db.cards.find_one({"_id": stack["card_id"]}, {"kind": 1})) or {}).get("kind") == "other":
+            results.append({"item_id": it.item_id, "ok": False, "error": "other items cannot be published yet"})
+            continue
         if await db.publish_queue.find_one({"item_id": it.item_id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
             results.append({"item_id": it.item_id, "ok": False, "error": "already in the queue"})
             continue

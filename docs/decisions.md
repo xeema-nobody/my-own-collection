@@ -540,3 +540,12 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Base / secret**: base = all-digit number <= the set's official total (`printed_total`, fallback `total`); anything above it or non-numeric (TG01, GG05, SV...) is secret / special; a set without a known total counts every card as base. Only imported catalog cards can show as missing.
 - **Gaps**: own rows themselves show no badge (they are the own copy); `in_own` is ignored on the Sealed view; completion is per card, not per variant; no Dashboard widget yet.
 
+### 10D kind restructure: built decisions (2026-11-23, user answers)
+
+- **Nav (user answers)**: flat top-level entries Slabs, Singles, Deck cards, Decks, Sealed, Others (Collection and the old Sealed entry are gone); Wishlist, Sets, Places, Dashboard stay. Each kind list has the Own | Selling switch, place chips / filter / group by place, presets and bulk bar of the old Collection page.
+- **Old `/collection` (user answer: split + redirect)**: redirects to `/singles` (`graded=true` -> `/slabs`, `kind=sealed` -> `/sealed`), other params kept. `graded` stopped being a filter; saved presets keep working (a stored `graded` key is ignored), the built-in "Graded only" preset is gone and "Cheap bulk" no longer sets graded.
+- **Kind is derived** (slab = has grading, single = raw, sealed / other = catalog kind), not stored; no migration. Only Others add something new: a catalog entry `kind: "other"`.
+- **Others (user answer: manual items now)**: name + quantity + a price per unit that the user types (stored on the catalog entry, so every stack of that item shares it; no price = unpriced, never 0), cost, Own | Selling, place. Value shown apart like sealed, never in card totals. Not publishable and not movable to Deck cards in 10D. Mystery products (10E) land here.
+- **Add / scan / move (user answer: derive from context)**: Slabs / Singles pages link "Add cards" to Search and keep "Add by scanning" (slab scan makes a slab, raw scan a single, deck toggle a deck card, as before); Sealed has its add form, Others its add form; Singles <-> Deck cards moves unchanged.
+- **Headline KPIs per kind**: Slabs and Singles show their own P/L set (stock value, cost, P/L, P/L excl. pulled, needs price) from the per-kind summary blocks, so the numbers no longer mix slabs with raws; the Dashboard headline is unchanged.
+- **Gaps**: no per-kind value chart (the chart on Slabs / Singles is still the whole-card history); Others have no photos-based publish, and "Add cards" is a link, not a new form.

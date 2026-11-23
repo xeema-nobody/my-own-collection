@@ -13,11 +13,13 @@ from app.services import collection_query as cq
 from app.services import listing_pack as listing_svc, photos as photos_svc, presets, sale
 from app.services import collection as svc
 from app.services import openings as openings_svc
-from app.services import ownership_move, portability
+from app.services import others as others_svc, ownership_move, portability
 from app.services import places as places_svc
 from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
 from app.services.refresh import price_new_tracked
+
+KIND_RE = "^(cards|slabs|singles|sealed|other)$"
 
 router = APIRouter(prefix="/api/collection", tags=["collection"], dependencies=[Depends(get_game)])
 
@@ -75,7 +77,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      has_photos: bool | None = None,
                      place: str | None = Query(None, max_length=40, description="`none` or a place id (with everything below)"),
                      in_own: str | None = Query(None, pattern="^(yes|no)$", description="card is / is not in the own collection"),
-                     kind: str = Query("cards", pattern="^(cards|sealed)$"),
+                     kind: str = Query("cards", pattern=KIND_RE),
                      ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      sort: str = Query("added", pattern=f"^({'|'.join(cq.SORTS)})$"),
                      order: str | None = Query(None, pattern="^(asc|desc)$"),
@@ -85,10 +87,10 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      language=language, condition=condition, card_id=card_id, needs_price=needs_price, stale=stale,
                      cost_missing=cost_missing, acquisition=acquisition_type, price_min=price_min,
                      price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos, ownership=ownership, place=place,
-                     in_own=None if in_own is None or kind != "cards" else in_own == "yes", sort=sort, order=order, page=page, page_size=page_size)
+                     in_own=None if in_own is None or kind not in ("cards", "slabs", "singles") else in_own == "yes", sort=sort, order=order, page=page, page_size=page_size)
     db = get_db()
     await places_svc.prepare(db, query)
-    if kind == "cards":
+    if kind in ("cards", "slabs", "singles"):
         await places_svc.prepare_owned(db, query)
     if has_photos is not None:
         query.extra["photo_ids"] = {x for x in await db.photos.distinct("stack_id")}  # `set` is a query param here
@@ -149,7 +151,7 @@ async def put_sale(item_id: str, body: StackSaleIn):
 
 
 @router.get("/facets")
-async def facets(kind: str = Query("cards", pattern="^(cards|sealed)$"),
+async def facets(kind: str = Query("cards", pattern=KIND_RE),
                  ownership: str = Query("all", pattern="^(all|own|selling)$")):
     """Distinct sets / rarities / types / languages / conditions / graders / grades with stack counts."""
     return cq.facets(await svc.valuate(get_db(), kind=kind, ownership=ownership))
@@ -174,6 +176,18 @@ async def save_preset(body: PresetIn):
 @router.delete("/presets/{preset_id}", status_code=204)
 async def delete_preset(preset_id: str):
     await presets.remove(get_db(), preset_id)
+
+
+async def kind_summaries(ownership: str) -> dict:
+    """Slabs, singles and others: stacks / units / value / cost / P/L (like the headline) per kind (sealed has its own summary)."""
+    out = {}
+    for k in ("slabs", "singles", "other"):
+        rows = await svc.valuate(get_db(), kind=k, ownership=ownership)
+        out[k] = {**acquisition.cost_stats(rows), "stacks": len(rows), "units": sum(r["item"]["quantity"] for r in rows),
+                  "value": sum(r["value"] or 0 for r in rows), "unpriced": sum(1 for r in rows if r["value"] is None),
+                  "needs_price": sum(1 for r in rows if r["needs_price"]), "estimated": sum(1 for r in rows if r["estimated"]),
+                  "ref_raw_value": sum(r["ref_raw_value"] or 0 for r in rows)}
+    return out
 
 
 @router.get("/summary")
@@ -207,10 +221,10 @@ async def summary():
             "ref_raw_value": sum(r["ref_raw_value"] or 0 for r in rows),
             "estimated": sum(1 for r in rows if r["estimated"]),
             "prices": await price_freshness(get_db()),
-            "sealed": await sealed_summary(get_db(), "selling"),
+            "sealed": await sealed_summary(get_db(), "selling"), **await kind_summaries("selling"),
             "own": {"stacks": len(own_rows), "cards": sum(r["item"]["quantity"] for r in own_rows),
                     "value": sum(r["value"] or 0 for r in own_rows), "unpriced": sum(1 for r in own_rows if r["value"] is None),
-                    "sealed": await sealed_summary(get_db(), "own")}}
+                    "sealed": await sealed_summary(get_db(), "own"), **await kind_summaries("own")}}
 
 
 @router.post("/bulk-acquired")
@@ -226,6 +240,13 @@ async def patch_item(item_id: str, body: CollectionPatch):
     if "acquired" in fields and fields["acquired"] is None:
         raise HTTPException(422, "acquired cannot be null; send null fields to clear them")
     acq = fields.pop("acquired", None)
+    unit_price = fields.pop("unit_price", None)
+    if unit_price is not None:
+        it = await _get(db, oid)
+        card = await db.cards.find_one({"_id": it["card_id"]}, {"kind": 1})
+        if (card or {}).get("kind") != "other":
+            raise HTTPException(422, "unit_price is only for Others (manual items)")
+        await others_svc.set_price(db, it["card_id"], unit_price)
     if fields:
         fields["updated_at"] = datetime.now(timezone.utc)
         if not (await db.collection_items.update_one({"_id": oid}, {"$set": fields})).matched_count:

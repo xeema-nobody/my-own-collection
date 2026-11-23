@@ -12,6 +12,10 @@ import Settings from "./Settings";
 const down = { status: 503, body: { detail: "db down" } };
 const summary = { cards: 0, distinct: 0, value: 0, cost: 0, pl: null, unpriced: 0, needs_price: 0, no_data: 0, ref_raw_value: 0, estimated: 0, by_source: {}, value_by_kind: {} };
 
+// Step 10D: the per-kind blocks of /summary, derived from the headline fields of the fixture above
+const withKinds = (s: any) => { const k = { ...s, units: s.cards, stacks: s.distinct }; return Object.assign(s, { singles: k, slabs: k, own: { ...(s.own ?? {}), singles: { stacks: 1, units: 4, value: 8000, cost: 0, unpriced: 0 } } }); };
+withKinds(summary);
+
 describe("Collection", () => {
   it("empty state", async () => {
     mockApi({ "/api/collection/summary": summary, "/api/collection": { items: [], total: 0 } });
@@ -280,16 +284,16 @@ describe("Collection table", () => {
   });
   it("filters with no match say so", async () => {
     mockApi({ "/api/collection/summary": summary, "/api/dashboard/history": [], "/api/collection": { items: [], total: 0 } });
-    renderPage(<Collection />, "/?graded=true");
+    renderPage(<Collection kind="slabs" />, "/?grader=PSA");
     expect(await screen.findByText(/No stacks match these filters/)).toBeInTheDocument();
   });
 });
 
 describe("Collection needs price", () => {
   it("banner explains uncounted slabs and offers bulk fetch", async () => {
-    mockApi({ "/api/collection/summary": { ...summary, cards: 1, distinct: 1, unpriced: 1, needs_price: 1, ref_raw_value: 8248 },
+    mockApi({ "/api/collection/summary": { ...summary, slabs: { ...(summary as any).slabs, unpriced: 1, needs_price: 1, ref_raw_value: 8248 } },
       "/api/collection": { items: [], total: 0 }, "/api/dashboard/history": [], "/api/admin/jobs": [], "/api/admin/fetcher-status": { up: true } });
-    renderPage(<Collection />);
+    renderPage(<Collection kind="slabs" />);
     expect(await screen.findByText(/not counted in Value or P\/L/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fetch missing prices" })).toBeEnabled();
   });

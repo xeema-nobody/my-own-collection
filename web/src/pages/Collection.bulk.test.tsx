@@ -6,6 +6,10 @@ import Collection from "./Collection";
 
 const summary = { cards: 3, distinct: 2, value: 9000, cost: 3000, pl: 2000, pl_ex_pulled: 1000, cost_missing: 0, cost_basis_cost: 3000,
   cost_basis_cost_ex_pulled: 3000, unpriced: 0, needs_price: 0, no_data: 0, ref_raw_value: 0, estimated: 0, by_source: {}, value_by_kind: {} };
+
+// Step 10D: the per-kind blocks of /summary, derived from the headline fields of the fixture above
+const withKinds = (s: any) => { const k = { ...s, units: s.cards, stacks: s.distinct }; return Object.assign(s, { singles: k, slabs: k, own: { ...(s.own ?? {}), singles: { stacks: 1, units: 4, value: 8000, cost: 0, unpriced: 0 } } }); };
+withKinds(summary);
 const row = (id: string, card: string, quantity = 2) => ({ id, card_id: card, quantity, language: "en", condition: "NM", grading: null, variant: null,
   card: { name: `Card ${id}`, number: "1", set: { name: "Base" }, images: {} }, value: 5000, cost: 3000, pl: 2000, price_kind: "market",
   needs_price: false, sources: {}, acquired: null });
