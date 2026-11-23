@@ -6,6 +6,10 @@ import Collection from "./Collection";
 
 const summary = { cards: 3, distinct: 2, value: 9000, cost: 3000, pl: 2000, pl_ex_pulled: 1000, cost_missing: 0, cost_basis_cost: 3000,
   cost_basis_cost_ex_pulled: 3000, unpriced: 0, needs_price: 0, no_data: 0, ref_raw_value: 0, estimated: 0, by_source: {}, value_by_kind: {} };
+
+// Step 10D: the per-kind blocks of /summary, derived from the headline fields of the fixture above
+const withKinds = (s: any) => { const k = { ...s, units: s.cards, stacks: s.distinct }; return Object.assign(s, { singles: k, slabs: k, own: { ...(s.own ?? {}), singles: { stacks: 1, units: 4, value: 8000, cost: 0, unpriced: 0 } } }); };
+withKinds(summary);
 const row = (id: string, over: object = {}) => ({ id, card_id: `pokemon:a-${id}`, quantity: 2, language: "en", condition: "NM", grading: null, variant: null,
   card: { name: `Card ${id}`, number: "1", set: { name: "Base" }, images: {} }, value: 5000, cost: 3000, pl: 2000, price_kind: "market",
   needs_price: false, sources: {}, acquired: null, ...over });
@@ -22,12 +26,12 @@ beforeEach(() => localStorage.clear());
 describe("Collection list: filters, totals, views, presets", () => {
   it("sends every URL filter to the API (price in cents) and shows filtered totals", async () => {
     const fn = setup();
-    renderPage(<Collection />, "/?set=base1&rarity=Rare&graded=true&grader=PSA&grade=9&pl=negative&price_min=1&price_max=2.5&stale=true&sort=pl&order=asc&page=2&size=25");
+    renderPage(<Collection kind="slabs" />, "/?set=base1&rarity=Rare&grader=PSA&grade=9&pl=negative&price_min=1&price_max=2.5&stale=true&sort=pl&order=asc&page=2&size=25");
     const totalsBar = await screen.findByRole("status", { name: "Filtered totals" });
     expect(within(totalsBar).getByText("2 stacks match")).toBeInTheDocument();
     expect(totalsBar).toHaveTextContent("4 cards");
     const url = new URL(calls(fn).find((u) => u.includes("/api/collection?"))!);
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({ set: "base1", rarity: "Rare", graded: "true", grader: "PSA", grade: "9", pl: "negative",
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ set: "base1", rarity: "Rare", kind: "slabs", grader: "PSA", grade: "9", pl: "negative",
       price_min: "100", price_max: "250", stale: "true", sort: "pl", order: "asc", page: "2", page_size: "25" });
   });
   it("hides the filtered totals when no filter is active", async () => {
@@ -63,11 +67,11 @@ describe("Collection list: filters, totals, views, presets", () => {
     const fn = setup();
     renderPage(<Collection />);
     await screen.findByText("Card s1");
-    await userEvent.click(screen.getByRole("button", { name: "Graded only" }));
-    await waitFor(() => expect(calls(fn).some((u) => u.includes("graded=true"))).toBe(true));
-    expect(screen.getByRole("button", { name: "Graded only" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Needs price" }));
+    await waitFor(() => expect(calls(fn).some((u) => u.includes("needs_price=true"))).toBe(true));
+    expect(screen.getByRole("button", { name: "Needs price" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: "Cheap bulk < €1" }));
-    await waitFor(() => expect(calls(fn).some((u) => u.includes("graded=false") && u.includes("price_max=100"))).toBe(true));
+    await waitFor(() => expect(calls(fn).some((u) => u.includes("price_max=100") && u.includes("sort=qty"))).toBe(true));
   });
   it("saves the current filters as a preset and deletes it", async () => {
     const saved: any[] = [], deleted: string[] = [];
@@ -76,12 +80,12 @@ describe("Collection list: filters, totals, views, presets", () => {
       "/api/collection/presets": () => list,
       "POST /api/collection/presets": (init?: RequestInit) => { const b = JSON.parse(String(init?.body)); saved.push(b); list = [{ id: "p1", ...b }]; return list[0]; },
       "DELETE /api/collection/presets/p1": () => { deleted.push("p1"); list = []; return { status: 204 }; } });
-    renderPage(<Collection />, "/?graded=true&pl=positive&page=3");
+    renderPage(<Collection />, "/?grader=PSA&pl=positive&page=3");
     await screen.findByText("Card s1");
     await userEvent.click(screen.getByRole("button", { name: /Save current/ }));
     await userEvent.type(screen.getByLabelText("Preset name"), "My slabs");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(saved).toEqual([{ name: "My slabs", scope: "collection", query: { graded: "true", pl: "positive" } }]));   // no page in a preset
+    await waitFor(() => expect(saved).toEqual([{ name: "My slabs", scope: "collection", query: { grader: "PSA", pl: "positive" } }]));   // no page in a preset
     await userEvent.click(await screen.findByRole("button", { name: "Delete preset My slabs" }));
     await waitFor(() => expect(deleted).toEqual(["p1"]));
   });
@@ -98,7 +102,7 @@ describe("Collection: Cards | Sealed", () => {
   it("sealed view asks the API for kind=sealed, shows sealed totals and no card number", async () => {
     const fn = setup({ "/api/collection/summary": { ...summary, sealed: { stacks: 1, units: 2, value: 29000, cost: 24000, unpriced: 0, cost_missing: 0 } },
       "/api/collection": { items: [sealedRow], total: 1, totals } });
-    renderPage(<Collection />, "/?kind=sealed");
+    renderPage(<Collection kind="sealed" />);
     expect(await screen.findByText("Obsidian Flames Booster Box")).toBeInTheDocument();
     expect(screen.getByText("Sealed value")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add sealed product" })).toBeInTheDocument();
@@ -107,10 +111,10 @@ describe("Collection: Cards | Sealed", () => {
     expect(new URL(calls(fn).find((u) => u.includes("/api/collection?"))!).searchParams.get("kind")).toBe("sealed");
     expect(calls(fn).some((u) => u.includes("/api/collection/facets?kind=sealed"))).toBe(true);
   });
-  it("cards view sends no kind", async () => {
+  it("singles view asks for kind=singles", async () => {
     const fn = setup();
-    renderPage(<Collection />);
+    renderPage(<Collection kind="singles" />);
     await screen.findByText("Card s1");
-    expect(new URL(calls(fn).find((u) => u.includes("/api/collection?"))!).searchParams.has("kind")).toBe(false);
+    expect(new URL(calls(fn).find((u) => u.includes("/api/collection?"))!).searchParams.get("kind")).toBe("singles");
   });
 });

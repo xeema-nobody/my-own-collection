@@ -88,6 +88,7 @@ export type CollectionExit = { id: string; card_id: string; quantity: number; re
 
 export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other";
 export type SealedIn = { ownership?: "own" | "selling"; place_id?: string | null; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null };
+export type OtherIn = { name: string; unit_price?: number | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; ownership?: "own" | "selling"; place_id?: string | null };
 export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
 
 /** One card version offered by the phone scanner (`/api/scan/*`). Money = cents in the base currency. */
@@ -347,6 +348,9 @@ export const api = {
   bulkRemoveWishes: (ids: string[]) => req<BulkRemoveResult>("/api/wishlist/bulk-remove", post({ ids })),
   sealedTypes: () => req<{ value: SealedType; label: string }[]>("/api/sealed/types"),
   addSealed: (b: SealedIn) => req<any>("/api/sealed", post(b)),
+  addOther: (b: OtherIn) => req<any>("/api/others", post(b)),
+  otherEntries: (q?: string) => req<{ id: string; name: string; manual_price: number | null }[]>("/api/others" + qs({ q })),
+  setUnitPrice: (id: string, unit_price: number) => req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify({ unit_price }) }),
   removeWish: (id: string) => req<void>(`/api/wishlist/${id}`, { method: "DELETE" }),
   reprice: () => req<RepriceTable>("/api/reprice"),
   repriceConfirm: (b: { item_id: string; platform: Platform; asking_price: number }) => req<{ id: string }>("/api/reprice/confirm", post(b)),

@@ -305,7 +305,7 @@ async def propose(db, i: ProposeIn) -> dict:
 async def _hint_cards(db, hints: list[dict]) -> list[dict]:
     """Attach the newest English print of the missing pre-evolution so the page can add it to the wishlist."""
     for h in hints:
-        c = await db.cards.find_one({"tcg": "pokemon", "language": {"$ne": "ja"}, "kind": {"$ne": "sealed"}, "name": h["needs"]},
+        c = await db.cards.find_one({"tcg": "pokemon", "language": {"$ne": "ja"}, "kind": {"$nin": ["sealed", "other"]}, "name": h["needs"]},
                                     {"_id": 1}, sort=[("set.release_date", -1)])
         h["card_id"] = c["_id"] if c else None
     return hints

@@ -106,6 +106,25 @@ class CollectionPatch(BaseModel):
     acquired: AcquiredPatch | None = None
     notes: str | None = None
     tags: list[str] | None = None
+    unit_price: int | None = Field(default=None, ge=0, description="cents per unit; only for Others (manual items)")
+
+
+class OtherIn(BaseModel):
+    """Step 10D: a manual item (sleeves, accessories, anything) with a price set by the user."""
+    name: str = Field(min_length=1, max_length=120)
+    unit_price: int | None = Field(default=None, ge=0, description="cents per unit; None = unpriced")
+    quantity: int = Field(default=1, ge=1, le=100000)
+    acquired: Acquired | None = None
+    notes: str | None = None
+    ownership: Ownership = "selling"
+    place_id: str | None = None
+
+    @model_validator(mode="after")
+    def _name(self):
+        self.name = " ".join(self.name.split())
+        if not self.name:
+            raise ValueError("name is required")
+        return self
 
 
 Platform = Literal["vinted", "cardmarket", "ebay", "marktplaats", "other"]

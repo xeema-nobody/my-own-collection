@@ -34,7 +34,8 @@ import OpenProduct from "../components/collection/OpenProduct";
 import SalePanel, { SaleBadge } from "../components/collection/SalePanel";
 import PhotosPanel from "../components/collection/PhotosPanel";
 import AddSealed from "../components/collection/AddSealed";
-import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
+import AddOther from "../components/collection/AddOther";
+import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
 
 const COLS: { key: string; label: string; num?: boolean }[] = [
   { key: "name", label: "Card" }, { key: "set", label: "Set" }, { key: "", label: "Details" },
@@ -98,6 +99,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
           {fetchStack.isSuccess && <div className="text-muted">Fetch started: progress shows at the top of the page.</div>}
         </div>
       </div>
+      {i.card?.kind === "other" && <UnitPrice i={i} />}
       <CostSection i={i} />
       <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       {i.ownership === "own"
@@ -113,24 +115,47 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
     </div>);
 }
 
-export default function Collection() {
+function UnitPrice({ i }: { i: any }) {
+  const qc = useQueryClient();
+  const [v, setV] = useState(i.value != null ? String(i.value / i.quantity / 100) : "");
+  const save = useMutation({ mutationFn: () => api.setUnitPrice(i.id, Math.round(Number(v.replace(",", ".")) * 100)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["collection"] }) });
+  const ok = v.trim() !== "" && Number.isFinite(Number(v.replace(",", "."))) && Number(v.replace(",", ".")) >= 0;
+  return (
+    <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Price"><h3 className="font-medium">Price per unit</h3>
+      <div className="flex items-end gap-2"><div className="w-32"><Input aria-label="Unit price (€)" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></div>
+        <Button size="sm" disabled={!ok || save.isPending} onClick={() => save.mutate()}>Save price</Button></div>
+      <p className="text-xs text-muted">You set this price; it is used for the value of every unit of this item.</p>
+      {save.error && <p role="alert" className="text-danger">{String((save.error as Error).message)}</p>}
+    </section>);
+}
+
+export type ListKind = "slabs" | "singles" | "sealed" | "other";
+const TITLES: Record<ListKind, string> = { slabs: "Slabs", singles: "Singles", sealed: "Sealed", other: "Others" };
+const SUMMARY_KEY: Record<ListKind, string> = { slabs: "slabs", singles: "singles", sealed: "sealed", other: "other" };
+
+/** One inventory kind (Step 10D): slabs (graded), singles (raw), sealed products or other manual items. */
+export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const qc = useQueryClient();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [sealedOpen, setSealedOpen] = useState(false);
+  const [otherOpen, setOtherOpen] = useState(false);
   const [view, setView] = useStoredState("collection.view", "table", VIEWS);
   const [f, set] = useUrlState(COLLECTION_DEFAULTS);
   const [sel, setSel] = useState<any>(null);
   // lists change little between visits: serve the cached page instantly and refresh quietly in the background
   const cached = { staleTime: 60_000, gcTime: 30 * 60_000 };
   const sum = useQuery({ queryKey: ["collection", "summary"], queryFn: api.collectionSummary, ...cached });
-  const sealedView = f.kind === "sealed";
-  const facets = useQuery({ queryKey: ["collection", "facets", f.kind, f.ownership], queryFn: () => api.collectionFacets(f.kind, f.ownership), ...cached });
-  const query = toApiQuery(f);
+  const sealedView = kind === "sealed";
+  const otherView = kind === "other";
+  const cardView = kind === "slabs" || kind === "singles";
+  const facets = useQuery({ queryKey: ["collection", "facets", kind, f.ownership], queryFn: () => api.collectionFacets(kind, f.ownership), ...cached });
+  const query = toApiQuery(f, kind);
   const list = useQuery({ queryKey: ["collection", "list", query], queryFn: () => api.collection(query), placeholderData: keepPreviousData, ...cached });
   const s = sum.data;
-  const sealedS = f.ownership === "own" ? s?.own?.sealed : s?.sealed;
+  const kindS = (f.ownership === "own" ? s?.own : s)?.[SUMMARY_KEY[kind]];
   const { running } = usePriceFetchJob(() => qc.invalidateQueries({ queryKey: ["collection"] }));
   const fetchMissing = useMutation({ mutationFn: () => api.fetchPrices({ missing: true }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
@@ -166,45 +191,41 @@ export default function Collection() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Collection</h1>
+        <h1 className="text-xl font-semibold">{TITLES[kind]}</h1>
         <div className="flex items-center gap-3">
-          <SegmentedControl label="Collection kind" value={sealedView ? "sealed" : "cards"} onChange={(v) => { setPicked(new Set()); set({ kind: v === "sealed" ? "sealed" : "", page: "1" }); }}
-            options={[{ value: "cards", label: "Cards" }, { value: "sealed", label: "Sealed" }]} />
           <OwnershipSwitch value={f.ownership as OwnershipScope} onChange={(v) => { setPicked(new Set()); set({ ownership: v, page: "1" }); }} />
-          {sealedView
-            ? <Button size="sm" onClick={() => setSealedOpen(true)}>Add sealed product</Button>
-            : <Button variant="secondary" size="sm" onClick={() => setPhoneOpen(true)}><ScanLine size={14} />Add by scanning</Button>}
+          {sealedView && <Button size="sm" onClick={() => setSealedOpen(true)}>Add sealed product</Button>}
+          {otherView && <Button size="sm" onClick={() => setOtherOpen(true)}>Add item</Button>}
+          {cardView && <Link to="/"><Button size="sm">Add cards</Button></Link>}
+          {cardView && <Button variant="secondary" size="sm" onClick={() => setPhoneOpen(true)}><ScanLine size={14} />Add by scanning</Button>}
         </div>
       </div>
       <AddSealed open={sealedOpen} onClose={() => setSealedOpen(false)} />
+      <AddOther open={otherOpen} onClose={() => setOtherOpen(false)} />
       <Drawer open={phoneOpen} onClose={() => setPhoneOpen(false)} title="Add by scanning"><div className="space-y-5"><ScanSession /><PhoneLink /></div></Drawer>
       <QueryError q={sum} label="Summary" />
       {sum.isLoading && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[0, 1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-20" />)}</div>}
-      {s && sealedView && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Sealed value" value={money(sealedS?.value)} hint={sealedS?.unpriced > 0 ? `${sealedS.unpriced} stack${sealedS.unpriced === 1 ? "" : "s"} without a price` : "not part of the card Value"} />
-        <Kpi label="Sealed cost" value={money(sealedS?.cost)} hint={sealedS?.cost_missing > 0 ? `${sealedS.cost_missing} stack${sealedS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
-        <Kpi label="Units" value={sealedS?.units ?? 0} />
-        <Kpi label="Stacks" value={sealedS?.stacks ?? 0} />
+      {s && cardView && f.ownership !== "own" && <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+        <Kpi label={`${TITLES[kind]} (selling)`} value={kindS?.units ?? 0} hint={`${kindS?.stacks ?? 0} stacks`} />
+        <Kpi label={`${TITLES[kind]} stock value`} value={money(kindS?.value)} />
+        <Kpi label="Cost" value={money(kindS?.cost)} hint={kindS?.cost_missing > 0 ? `${kindS.cost_missing} stack${kindS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
+        <Kpi label="P/L" value={kindS?.pl == null ? "—" : money(kindS.pl)} tone={kindS?.pl == null ? undefined : kindS.pl >= 0 ? "ok" : "danger"}
+          hint={kindS?.pl != null && kindS.cost_basis_cost ? `${kindS.pl >= 0 ? "+" : ""}${((kindS.pl / kindS.cost_basis_cost) * 100).toFixed(1)}% of cost` : undefined} />
+        <Kpi label="P/L excl. pulled" value={kindS?.pl_ex_pulled == null ? "—" : money(kindS.pl_ex_pulled)} tone={kindS?.pl_ex_pulled == null ? undefined : kindS.pl_ex_pulled >= 0 ? "ok" : "danger"}
+          hint={kindS?.pl_ex_pulled != null && kindS.cost_basis_cost_ex_pulled ? `${kindS.pl_ex_pulled >= 0 ? "+" : ""}${((kindS.pl_ex_pulled / kindS.cost_basis_cost_ex_pulled) * 100).toFixed(1)}% of cost` : undefined} />
+        <Kpi label="Needs price / estimated" value={`${kindS?.needs_price ?? 0} / ${kindS?.estimated ?? 0}`} />
       </div>}
-      {s && !sealedView && f.ownership === "own" && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Own cards" value={s.own?.cards ?? 0} hint={`${s.own?.stacks ?? 0} stacks`} />
-        <Kpi label="Own value" value={money(s.own?.value)} hint={s.own?.unpriced > 0 ? `${s.own.unpriced} stack${s.own.unpriced === 1 ? "" : "s"} without a price` : "not part of the selling stock"} />
+      {s && !(cardView && f.ownership !== "own") && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Kpi label={`${TITLES[kind]} value`} value={money(kindS?.value)} hint={kindS?.unpriced > 0 ? `${kindS.unpriced} stack${kindS.unpriced === 1 ? "" : "s"} without a price` : f.ownership === "own" ? "not part of the selling stock" : kind === "sealed" || otherView ? "not part of the card Value" : undefined} />
+        <Kpi label={`${TITLES[kind]} cost`} value={money(kindS?.cost)} hint={kindS?.cost_missing > 0 ? `${kindS.cost_missing} stack${kindS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
+        <Kpi label="Units" value={kindS?.units ?? 0} />
+        <Kpi label="Stacks" value={kindS?.stacks ?? 0} />
       </div>}
-      {s && !sealedView && f.ownership !== "own" && <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-        <Kpi label="Cards (selling)" value={s.cards} hint={`${s.distinct} distinct`} />
-        <Kpi label="Selling stock value" value={money(s.value)} />
-        <Kpi label="Cost" value={money(s.cost)} hint={s.cost_missing > 0 ? `${s.cost_missing} stack${s.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
-        <Kpi label="P/L" value={s.pl == null ? "—" : money(s.pl)} tone={s.pl == null ? undefined : s.pl >= 0 ? "ok" : "danger"}
-          hint={s.pl != null && s.cost_basis_cost ? `${s.pl >= 0 ? "+" : ""}${((s.pl / s.cost_basis_cost) * 100).toFixed(1)}% of cost` : undefined} />
-        <Kpi label="P/L excl. pulled" value={s.pl_ex_pulled == null ? "—" : money(s.pl_ex_pulled)} tone={s.pl_ex_pulled == null ? undefined : s.pl_ex_pulled >= 0 ? "ok" : "danger"}
-          hint={s.pl_ex_pulled != null && s.cost_basis_cost_ex_pulled ? `${s.pl_ex_pulled >= 0 ? "+" : ""}${((s.pl_ex_pulled / s.cost_basis_cost_ex_pulled) * 100).toFixed(1)}% of cost` : undefined} />
-        <Kpi label="Needs price / estimated" value={`${s.needs_price} / ${s.estimated}`} />
-      </div>}
-      {!sealedView && s?.cost_missing > 0 && <p className="text-xs text-muted">P/L counts only stacks with a cost.{" "}
-        <button type="button" className="text-accent hover:underline" onClick={() => set({ cost_missing: "true" })}>Show the {s.cost_missing} without cost</button> to fix them in bulk.</p>}
-      {!sealedView && s?.needs_price > 0 && <Card className="border-l-2 border-warn text-sm">
-        <p>{s.needs_price} graded stack{s.needs_price === 1 ? "" : "s"} without a graded price {s.needs_price === 1 ? "is" : "are"} not counted in Value or P/L
-          (their raw copies would add about {money(s.ref_raw_value)}).</p>
+      {cardView && f.ownership !== "own" && kindS?.cost_missing > 0 && <p className="text-xs text-muted">P/L counts only stacks with a cost.{" "}
+        <button type="button" className="text-accent hover:underline" onClick={() => set({ cost_missing: "true" })}>Show the {kindS.cost_missing} without cost</button> to fix them in bulk.</p>}
+      {kind === "slabs" && f.ownership !== "own" && kindS?.needs_price > 0 && <Card className="border-l-2 border-warn text-sm">
+        <p>{kindS.needs_price} graded stack{kindS.needs_price === 1 ? "" : "s"} without a graded price {kindS.needs_price === 1 ? "is" : "are"} not counted in Value or P/L
+          (their raw copies would add about {money(kindS.ref_raw_value)}).</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button disabled={!!running || fetchMissing.isPending} onClick={() => fetchMissing.mutate()}>Fetch missing prices</Button>
           <FetcherBadge />
@@ -212,10 +233,10 @@ export default function Collection() {
       </Card>}
       <Card><BulkFetch /></Card>
 
-      {!sealedView && <ValueChart />}
+      {cardView && <ValueChart />}
 
       <PresetBar scope="collection" state={f} defaults={COLLECTION_DEFAULTS} keys={PRESET_KEYS} builtins={BUILTIN_PRESETS} onApply={set} />
-      <Filters f={f} set={set} facets={facets.data} dir={dir} onDir={(d) => set({ order: d })} />
+      <Filters kind={kind} f={f} set={set} facets={facets.data} dir={dir} onDir={(d) => set({ order: d })} />
       {dirty && t && <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status" aria-label="Filtered totals">
         <span className="font-medium">{t.stacks} stack{t.stacks === 1 ? "" : "s"} match</span>
         <span className="num text-muted">{t.cards} cards</span>
@@ -228,7 +249,7 @@ export default function Collection() {
 
       <QueryError q={list} label="Collection" />
       {list.isLoading && <Skeleton className="h-64 w-full" />}
-      {list.data && items.length === 0 && <EmptyState title="Nothing here">{dirty ? "No stacks match these filters." : sealedView ? "Add a sealed product with the button above." : "Add cards from the Search page."}</EmptyState>}
+      {list.data && items.length === 0 && <EmptyState title="Nothing here">{dirty ? "No stacks match these filters." : sealedView ? "Add a sealed product with the button above." : otherView ? "Add an item with the button above." : "Add cards from the Search page."}</EmptyState>}
       {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
         <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
         <Button size="sm" onClick={() => { bulk.reset(); setBulkOpen(true); }}>Edit cost &amp; type</Button>

@@ -106,7 +106,7 @@ export default function Dashboard() {
           {brk.data && brk.data.length > 0 && <BarList label={`Value by ${by}`} rows={brk.data} format={money} />}
         </Section>
 
-        <Section title="Top holdings" actions={<Link className="text-xs text-accent hover:underline" to="/collection?sort=value">All stacks</Link>}>
+        <Section title="Top holdings" actions={<Link className="text-xs text-accent hover:underline" to="/singles?sort=value">All stacks</Link>}>
           {top.isLoading && <Skeleton className="h-40 w-full" />}
           {top.data && holdings.length === 0 && <EmptyState title="No valued stacks">Stacks without a price are not ranked.</EmptyState>}
           {holdings.length > 0 && (

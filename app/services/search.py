@@ -55,7 +55,7 @@ def build_query(q: str | None, tcg=None, set_id=None, type_=None, rarity=None, s
 
 def exclude_sealed(flt: dict) -> dict:
     """Card search never lists sealed products (they have their own catalog, services/sealed.py)."""
-    return {"$and": [{"kind": {"$ne": "sealed"}}, *flt.get("$and", [])]}
+    return {"$and": [{"kind": {"$nin": ["sealed", "other"]}}, *flt.get("$and", [])]}
 
 
 SORTS = {

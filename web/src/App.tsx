@@ -2,6 +2,7 @@ import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import Search from "./pages/Search";
 import CardDetail from "./pages/CardDetail";
 import Collection from "./pages/Collection";
+import LegacyCollection from "./pages/LegacyCollection";
 import Dashboard from "./pages/Dashboard";
 import Places from "./pages/Places";
 import Sets from "./pages/Sets";
@@ -37,7 +38,6 @@ export default function App() {
   const loc = useLocation();
   const { game, info } = useGame();
   const decks = info?.decks ?? true;   // deck builder pages are Pokémon-only today
-  const sealedView = loc.pathname === "/collection" && new URLSearchParams(loc.search).get("kind") === "sealed";
   if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Scan /></ErrorBoundary>;
   return (
     <div className="min-h-screen">
@@ -45,11 +45,13 @@ export default function App() {
         <nav className="mx-auto flex max-w-[1800px] items-center gap-1 px-6 py-2">
           <span className="mr-6 text-base font-semibold tracking-tight">My Collection</span>
           <NavLink to="/" end className={link}>Search</NavLink>
-          <NavLink to="/collection" className={({ isActive }) => link({ isActive: isActive && !sealedView })}>Collection</NavLink>
+          <NavLink to="/slabs" className={link}>Slabs</NavLink>
+          <NavLink to="/singles" className={link}>Singles</NavLink>
           <NavLink to="/wishlist" className={link}>Wishlist</NavLink>
           {decks && <NavLink to="/deck-cards" className={link}>Deck cards</NavLink>}
           {decks && <NavLink to="/decks" className={link}>Decks</NavLink>}
-          <NavLink to="/collection?kind=sealed" className={() => link({ isActive: sealedView })}>Sealed</NavLink>
+          <NavLink to="/sealed" className={link}>Sealed</NavLink>
+          <NavLink to="/others" className={link}>Others</NavLink>
           <NavLink to="/sets" className={link}>Sets</NavLink>
           <NavLink to="/places" className={link}>Places</NavLink>
           <NavLink to="/dashboard" className={link}>Dashboard</NavLink>
@@ -63,7 +65,11 @@ export default function App() {
       <ErrorBoundary key={game}><Routes>
         <Route path="/" element={<Search />} />
         <Route path="/cards/:id" element={<CardDetail />} />
-        <Route path="/collection" element={<Collection />} />
+        <Route path="/slabs" element={<Collection kind="slabs" />} />
+        <Route path="/singles" element={<Collection kind="singles" />} />
+        <Route path="/sealed" element={<Collection kind="sealed" />} />
+        <Route path="/others" element={<Collection kind="other" />} />
+        <Route path="/collection" element={<LegacyCollection />} />
         <Route path="/wishlist" element={<Wishlist />} />
         {decks && <Route path="/deck-cards" element={<DeckCards />} />}
         {decks && <Route path="/decks" element={<Decks />} />}

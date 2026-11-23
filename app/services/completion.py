@@ -33,14 +33,14 @@ async def _paths(db) -> dict[str, str]:
 
 
 def _cards_q(set_id: str, language: str | None) -> dict:
-    return {"set.id": set_id, "kind": {"$ne": "sealed"}, **language_filter(language)}
+    return {"set.id": set_id, "kind": {"$nin": ["sealed", "other"]}, **language_filter(language)}
 
 
 async def sets(db, tcg: str | None = None, language: str | None = None) -> list[dict]:
     """Per set (newest first): base / secret card counts in the catalog and how many are in the own collection."""
     idx = await owned.own_index(db)
     cards: dict[str, list] = {}
-    async for c in db.cards.find({"kind": {"$ne": "sealed"}, **language_filter(language), **({"tcg": tcg} if tcg else {})},
+    async for c in db.cards.find({"kind": {"$nin": ["sealed", "other"]}, **language_filter(language), **({"tcg": tcg} if tcg else {})},
                                  {"number": 1, "set.id": 1}):
         cards.setdefault((c.get("set") or {}).get("id"), []).append(c)
     out = []

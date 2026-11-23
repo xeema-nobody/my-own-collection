@@ -6,6 +6,10 @@ import Collection from "./Collection";
 
 const summary = { cards: 2, distinct: 1, value: 5000, cost: 3000, pl: 2000, pl_ex_pulled: 2000, cost_missing: 0, cost_basis_cost: 3000, cost_basis_cost_ex_pulled: 3000,
   unpriced: 0, needs_price: 0, no_data: 0, ref_raw_value: 0, estimated: 0, by_source: {}, value_by_kind: {}, own: { stacks: 1, cards: 4, value: 8000, unpriced: 0 } };
+
+// Step 10D: the per-kind blocks of /summary, derived from the headline fields of the fixture above
+const withKinds = (s: any) => { const k = { ...s, units: s.cards, stacks: s.distinct }; return Object.assign(s, { singles: k, slabs: k, own: { ...(s.own ?? {}), singles: { stacks: 1, units: 4, value: 8000, cost: 0, unpriced: 0 } } }); };
+withKinds(summary);
 const row = (id: string, over: object = {}) => ({ id, card_id: `pokemon:a-${id}`, quantity: 2, language: "en", condition: "NM", grading: null, variant: null, ownership: "selling",
   card: { name: `Card ${id}`, number: "1", set: { name: "Base" }, images: {} }, value: 5000, cost: 3000, pl: 2000, price_kind: "market",
   needs_price: false, sources: {}, acquired: null, ...over });
@@ -26,9 +30,9 @@ describe("Collection ownership", () => {
     await screen.findByText("Card s1");
     const q = () => new URL(String(fn.mock.calls.filter((c) => String(c[0]).includes("/api/collection?")).at(-1)![0])).searchParams.get("ownership");
     expect(q()).toBe("selling");
-    expect(screen.getByText("Selling stock value")).toBeInTheDocument();
+    expect(screen.getByText("Singles stock value")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Own" }));
-    await screen.findByText("Own value");
+    await screen.findByText("Singles value");
     expect(q()).toBe("own");
   });
 

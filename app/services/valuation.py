@@ -148,6 +148,12 @@ def resolve_item(card: dict | None, item: dict, rates: dict, sales: list[dict], 
             "ref_raw_value": None, "ref_raw_source": None}
     if not card:
         return {**none, "needs_price": False}
+    if card.get("kind") == "other":   # Step 10D manual item: the price is the one the user typed (cents per unit)
+        mp = card.get("manual_price")
+        if only or mp is None:
+            return {**none, "needs_price": False}
+        return {**none, "value": mp * item["quantity"], "price_kind": "manual", "source": "manual", "match": "exact",
+                "grade_key_used": "raw", "headline_rule": "price set by you"}
     # raw_fallback passes no sales: scraped raw sales have unknown condition
     for match, g in _chain(card, item, sales, gk):
         hit = _price_at(card, item, g, rates, sales if match != "raw_fallback" else [], cfg, only, now)

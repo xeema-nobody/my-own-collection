@@ -14,7 +14,7 @@ from app.services import jobs, valuation_cache
 
 log = logging.getLogger(__name__)
 SCOPES = ("deck", "collection", "all")
-_MISSING = {"tcg": "pokemon", "language": {"$ne": "ja"}, "kind": {"$ne": "sealed"}, "attacks": {"$exists": False}}
+_MISSING = {"tcg": "pokemon", "language": {"$ne": "ja"}, "kind": {"$nin": ["sealed", "other"]}, "attacks": {"$exists": False}}
 
 
 async def _scope_filter(db, scope: str) -> dict:

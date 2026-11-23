@@ -142,11 +142,24 @@ def is_sealed(row: dict) -> bool:
     return (row.get("card") or {}).get("kind") == "sealed"
 
 
+def row_kind(row: dict) -> str:
+    """Step 10D: kind is derived, never stored on the stack. sealed | other (catalog kind), else slab | single."""
+    k = (row.get("card") or {}).get("kind")
+    if k in ("sealed", "other"):
+        return k
+    return "slab" if (row.get("item") or {}).get("grading") else "single"
+
+
+KIND_GROUPS = {"cards": {"slab", "single"}, "slabs": {"slab"}, "singles": {"single"}, "sealed": {"sealed"}, "other": {"other"}}
+
+
 def by_kind(rows: list[dict], kind: str) -> list[dict]:
-    """`cards` (default everywhere: Value, P/L, snapshots, movers), `sealed` (sealed products) or `all`."""
+    """`cards` (default everywhere: Value, P/L, snapshots, movers = slabs + singles), `slabs`, `singles`, `sealed`,
+    `other` or `all`."""
     if kind == "all":
         return rows
-    out = [r for r in rows if is_sealed(r) == (kind == "sealed")]
+    want = KIND_GROUPS[kind]
+    out = [r for r in rows if row_kind(r) in want]
     return rows if len(out) == len(rows) else out   # same list when nothing is dropped (cache identity)
 
 

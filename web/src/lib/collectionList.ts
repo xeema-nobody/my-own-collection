@@ -1,11 +1,11 @@
 // Collection list: URL params, mapping to the API, built-in presets. Shared by the page and its tests.
 export const COLLECTION_DEFAULTS = {
-  q: "", set: "", rarity: "", type: "", language: "", condition: "", graded: "", grader: "", grade: "", acquisition: "",
+  q: "", set: "", rarity: "", type: "", language: "", condition: "", grader: "", grade: "", acquisition: "",
   price_min: "", price_max: "", pl: "", sale: "", platform: "", has_photos: "", needs_price: "", stale: "", cost_missing: "",
-  place: "", in_own: "", group: "", kind: "", ownership: "selling", sort: "added", order: "", page: "1", size: "50",
+  place: "", in_own: "", group: "", ownership: "selling", sort: "added", order: "", page: "1", size: "50",
 };
 export type CollectionParams = typeof COLLECTION_DEFAULTS;
-export const FILTER_KEYS = ["q", "set", "rarity", "type", "language", "condition", "graded", "grader", "grade", "acquisition",
+export const FILTER_KEYS = ["q", "set", "rarity", "type", "language", "condition", "grader", "grade", "acquisition",
   "price_min", "price_max", "pl", "sale", "platform", "has_photos", "needs_price", "stale", "cost_missing", "place", "in_own"] as const;
 /** What a saved preset covers: the filters plus the sort. */
 export const PRESET_KEYS = [...FILTER_KEYS, "sort", "order"] as const;
@@ -24,18 +24,17 @@ export const eurosToCentsParam = (v: string): string => {
   return v.trim() !== "" && Number.isFinite(n) && n >= 0 ? String(Math.round(n * 100)) : "";
 };
 
-export function toApiQuery(f: CollectionParams) {
+export function toApiQuery(f: CollectionParams, kind = "singles") {
   const { size, price_min, price_max, group, ...rest } = f;
   // grouping by place needs the list in place order; the heading rows are drawn by the page
-  return { ...rest, ...(group === "place" ? { sort: "place", order: "asc" } : {}), price_min: eurosToCentsParam(price_min), price_max: eurosToCentsParam(price_max), page_size: size };
+  return { ...rest, kind, ...(group === "place" ? { sort: "place", order: "asc" } : {}), price_min: eurosToCentsParam(price_min), price_max: eurosToCentsParam(price_max), page_size: size };
 }
 
 export const activeFilterCount = (f: CollectionParams) => FILTER_KEYS.filter((k) => f[k] !== "").length;
 
 export type BuiltinPreset = { name: string; query: Record<string, string> };
 export const BUILTIN_PRESETS: BuiltinPreset[] = [
-  { name: "Graded only", query: { graded: "true" } },
-  { name: "Cheap bulk < €1", query: { graded: "false", price_max: "1", sort: "qty" } },
+  { name: "Cheap bulk < €1", query: { price_max: "1", sort: "qty" } },
   { name: "Needs price", query: { needs_price: "true" } },
   { name: "Price stale", query: { stale: "true" } },
   { name: "No cost", query: { cost_missing: "true" } },
