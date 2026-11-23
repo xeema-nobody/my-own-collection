@@ -3,6 +3,7 @@ import { ACQ_TYPES } from "../AcquiredForm";
 import { type CollectionFacets, type FacetValue, type Platform } from "../../lib/api";
 import { PLATFORM_LABEL } from "./SalePanel";
 import { FILTER_KEYS, SORT_OPTIONS, type CollectionParams } from "../../lib/collectionList";
+import { placeOptions, usePlaces } from "../../lib/place";
 import { Button, Checkbox, Input, Select, SegmentedControl } from "../ui";
 
 const opts = (a: FacetValue[] | undefined, fallback: string[] = [], label?: (v: string) => string) =>
@@ -23,6 +24,7 @@ export default function Filters({ f, set, facets, dir, onDir }: {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `set` is a fresh closure every render
   }, [text, f.q]);
+  const places = usePlaces();
   const dirty = FILTER_KEYS.some((k) => f[k] !== "");
   const clear = () => set(Object.fromEntries(FILTER_KEYS.map((k) => [k, ""])) as Partial<CollectionParams>);
   return (
@@ -51,6 +53,8 @@ export default function Filters({ f, set, facets, dir, onDir }: {
           options={[{ value: "true", label: "Has photos" }, { value: "false", label: "No photos" }]} /></div>
         <div className="w-36"><Select aria-label="Platform" value={f.platform} onChange={(v) => set({ platform: v })} allLabel="Any platform"
           options={opts(facets?.platforms, ["vinted", "cardmarket", "ebay", "marktplaats", "other"], (v) => PLATFORM_LABEL[v as Platform] ?? v)} /></div>
+        <div className="w-48"><Select aria-label="Place" value={f.place} onChange={(v) => set({ place: v })} allLabel="Any place"
+          options={[{ value: "none", label: "No place" }, ...placeOptions(places.data ?? [])]} /></div>
         <div className="flex items-center gap-1" role="group" aria-label="Price per copy">
           <div className="w-24"><Input aria-label="Min price per copy" type="number" min="0" step="0.01" placeholder="Min €" value={f.price_min} onChange={(e) => set({ price_min: e.target.value })} /></div>
           <span className="text-muted">–</span>
@@ -60,6 +64,7 @@ export default function Filters({ f, set, facets, dir, onDir }: {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Checkbox label="Needs price" checked={f.needs_price === "true"} onChange={(e) => set({ needs_price: e.target.checked ? "true" : "" })} />
         <Checkbox label="Price stale" checked={f.stale === "true"} onChange={(e) => set({ stale: e.target.checked ? "true" : "" })} />
+        <Checkbox label="Group by place" checked={f.group === "place"} onChange={(e) => set({ group: e.target.checked ? "place" : "" })} />
         <Checkbox label="No cost" checked={f.cost_missing === "true"} onChange={(e) => set({ cost_missing: e.target.checked ? "true" : "" })} />
         <div className="ml-auto flex items-center gap-2">
           <div className="w-44"><Select aria-label="Sort by" value={f.sort} onChange={(v) => set({ sort: v, order: "" })} options={SORT_OPTIONS} /></div>

@@ -57,8 +57,8 @@ describe("Add from set", () => {
     await waitFor(() => expect(fn.mock.calls.filter(([u]) => String(u).includes("/bulk-add"))).toHaveLength(1));
     const call = fn.mock.calls.find(([u]) => String(u).includes("/bulk-add"))!;
     expect(JSON.parse((call[1] as RequestInit).body as string).items).toEqual([
-      { card_id: "pokemon:vv-1", variant: null, language: "en", quantity: 3, ownership: "selling" },
-      { card_id: "pokemon:vv-3", variant: "normal", language: "en", quantity: 3, ownership: "selling" }]);
+      { card_id: "pokemon:vv-1", variant: null, language: "en", quantity: 3, ownership: "selling", place_id: null },
+      { card_id: "pokemon:vv-3", variant: "normal", language: "en", quantity: 3, ownership: "selling", place_id: null }]);
     expect(await screen.findByText(/Added 6 copies of 2 cards/)).toBeInTheDocument();
   });
 

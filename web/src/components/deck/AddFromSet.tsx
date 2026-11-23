@@ -3,6 +3,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api, type DeckBulkItem } from "../../lib/api";
 import { QueryError } from "../QueryState";
 import OwnershipPick from "../OwnershipPick";
+import PlacePicker from "../PlacePicker";
+import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";
 import { Badge, Button, Drawer, Input, Select, Skeleton, Stepper } from "../ui";
 
@@ -29,6 +31,7 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
   const [picks, setPicks] = useState<Record<string, Pick>>({});
   const [all, setAll] = useState(1);
   const [ownership, setOwnership] = useOwnership();
+  const [place, setPlace] = usePlacePick();
   const sets = useQuery({ queryKey: ["sets", "all"], queryFn: () => api.sets(), enabled: open, staleTime: 60_000 });
   const cards = useInfiniteQuery({
     queryKey: ["deck-add-set", setId], enabled: open && !!setId, initialPageParam: 1,
@@ -61,7 +64,7 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
   const pickSet = (id: string) => { setSetId(id); setPicks({}); };
   const reset = () => { setSetId(null); setPicks({}); setFind(""); setAll(1); };
   const add = useMutation({
-    mutationFn: () => api.deckCardsBulkAdd(chosen.map(([id, p]): DeckBulkItem => ({ card_id: id, variant: p.variant || null, language: byId.current[id]?.language ?? "en", quantity: p.copies, ownership }))),
+    mutationFn: () => api.deckCardsBulkAdd(chosen.map(([id, p]): DeckBulkItem => ({ card_id: id, variant: p.variant || null, language: byId.current[id]?.language ?? "en", quantity: p.copies, ownership, place_id: place || null }))),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["deck-cards"] }); qc.invalidateQueries({ queryKey: ["deck-set-counts"] }); onAdded(r.added_copies, r.added_cards); reset(); onClose(); } });
   const setName = (sets.data ?? []).find((s: any) => s.external_id === setId)?.name;
   return (
@@ -102,7 +105,7 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
           })}</ul>
           <div ref={sentinel} className="h-6 text-center text-xs text-muted">{isFetchingNextPage ? "Loading…" : hasNextPage ? <button type="button" className="underline" onClick={() => fetchNextPage()}>Load more</button> : rows.length > 0 ? "End of set" : ""}</div>
           {add.error && <p role="alert" className="text-danger">{(add.error as Error).message}</p>}
-          <div className="sticky bottom-0 space-y-2 border-t border-line bg-bg py-3"><OwnershipPick value={ownership} onChange={setOwnership} />
+          <div className="sticky bottom-0 space-y-2 border-t border-line bg-bg py-3"><OwnershipPick value={ownership} onChange={setOwnership} /><PlacePicker value={place} onChange={setPlace} />
           <div className="flex items-center justify-between gap-3">
             <span role="status" className="num">{nCards} card{nCards === 1 ? "" : "s"}, {nCopies} cop{nCopies === 1 ? "y" : "ies"}</span>
             <Button disabled={nCards === 0 || add.isPending} onClick={() => add.mutate()}>Add to Deck cards</Button></div></div>

@@ -77,6 +77,8 @@ async def init_indexes() -> None:
     await db.alert_events.create_index([("game", 1), ("read", 1), ("fired_at", -1)])
     await db.scan_sessions.create_index([("game", 1), ("status", 1)])
     await db.cards.create_index([("kind", ASCENDING)], sparse=True)
+    await db.places.create_index([("game", 1), ("parent_id", 1), ("name_norm", 1)], unique=True, name="places_sibling_name")
+    await db.place_rules.create_index([("game", 1), ("set_id", 1)], unique=True, name="place_rules_set")
     await db.photos.create_index([("stack_id", ASCENDING), ("order", ASCENDING)])
     await db.collection_edits.create_index([("item_id", ASCENDING), ("at", DESCENDING)])
     await db.list_presets.create_index([("scope", ASCENDING), ("name", ASCENDING)], unique=True)

@@ -49,6 +49,7 @@ export default function Dashboard() {
   const brk = useQuery({ queryKey: ["breakdown", by], queryFn: () => api.breakdown(by) });
   const mov = useQuery({ queryKey: ["movers"], queryFn: () => api.movers(7) });
   const top = useQuery({ queryKey: ["collection", "top"], queryFn: () => api.collection({ sort: "value", order: "desc", page_size: 8, ownership: "selling" }) });
+  const where = useQuery({ queryKey: ["places", "summary"], queryFn: () => api.placesSummary("all") });
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: api.jobs, refetchInterval: 5000 });
   const { running } = usePriceFetchJob(() => qc.invalidateQueries());
   const refresh = useMutation({ mutationFn: () => api.refreshPrices("tracked"), onSuccess: () => qc.invalidateQueries() });
@@ -120,6 +121,19 @@ export default function Dashboard() {
                     <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge></span>
                 </li>))}
             </ol>)}
+        </Section>
+
+        <Section title="Where are they" actions={<Link className="text-xs text-accent hover:underline" to="/places">All places</Link>}>
+          {where.isLoading && <Skeleton className="h-24 w-full" />}
+          {where.data && where.data.top.length === 0 && <EmptyState title="Nothing placed yet">Select cards in the Collection and use Move to place.</EmptyState>}
+          {where.data && where.data.top.length > 0 && <ol className="space-y-2" aria-label="Top places">
+            {where.data.top.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
+                <Link className="min-w-0 truncate font-medium hover:underline" to="/places">{p.path}</Link>
+                <span className="num shrink-0 text-muted">{p.copies} · <span className="font-semibold text-fg">{money(p.value)}</span></span>
+              </li>))}
+          </ol>}
+          {where.data && <p className="num mt-2 text-xs text-muted">No place: {where.data.no_place.copies} cop{where.data.no_place.copies === 1 ? "y" : "ies"} · {money(where.data.no_place.value)}</p>}
         </Section>
 
         <Section title="Top movers (7d)">

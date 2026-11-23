@@ -14,6 +14,7 @@ from app.services import listing_pack as listing_svc, photos as photos_svc, pres
 from app.services import collection as svc
 from app.services import openings as openings_svc
 from app.services import ownership_move, portability
+from app.services import places as places_svc
 from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
 from app.services.refresh import price_new_tracked
@@ -72,6 +73,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      sale_status: str | None = Query(None, alias="sale", pattern="^(none|ready|listed|reserved|withdrawn|active)$"),
                      platform: str | None = Query(None, pattern="^(vinted|cardmarket|ebay|marktplaats|other)$"),
                      has_photos: bool | None = None,
+                     place: str | None = Query(None, max_length=40, description="`none` or a place id (with everything below)"),
                      kind: str = Query("cards", pattern="^(cards|sealed)$"),
                      ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      sort: str = Query("added", pattern=f"^({'|'.join(cq.SORTS)})$"),
@@ -81,9 +83,10 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
     query = cq.Query(q=q, tcg=tcg, set=set, rarity=rarity, type=type, graded=graded, grader=grader, grade=grade,
                      language=language, condition=condition, card_id=card_id, needs_price=needs_price, stale=stale,
                      cost_missing=cost_missing, acquisition=acquisition_type, price_min=price_min,
-                     price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos, ownership=ownership,
+                     price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos, ownership=ownership, place=place,
                      sort=sort, order=order, page=page, page_size=page_size)
     db = get_db()
+    await places_svc.prepare(db, query)
     if has_photos is not None:
         query.extra["photo_ids"] = {x for x in await db.photos.distinct("stack_id")}  # `set` is a query param here
     out = cq.query(await svc.valuate(db, kind=kind), query)

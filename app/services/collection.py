@@ -8,6 +8,7 @@ from app.config import DEFAULT_GAME
 from app.db.models import CollectionIn
 from app.services import acquisition
 from app.services import ownership as own
+from app.services import placement
 from app.services import slab
 from app.config import settings
 from app.providers.price import registry
@@ -49,8 +50,14 @@ def stack_key(i: CollectionIn) -> str:
 
 
 async def add(db, i: CollectionIn) -> dict:
+    from app.services import places  # local: places imports this module
+    await places.check_place(db, i.place_id)
     try:
-        return await _add(db, i)
+        out = await _add(db, i)
+        if i.place_id and not out.get("duplicate"):
+            await places.place_copies(db, "collection_items", oid(out["id"]), i.place_id, i.quantity)
+            out["placements"] = (await db.collection_items.find_one({"_id": oid(out["id"])}, {"placements": 1})).get("placements")
+        return out
     finally:
         valuation_cache.bump()
 
@@ -68,7 +75,7 @@ async def _add(db, i: CollectionIn) -> dict:
         twin = existing or await db.collection_items.find_one({"stack_key": {"$in": [base, own.key(base, own.OWN)]}})
         if twin is not None:
             return _out(twin) | {"type_conflict": False, "duplicate": True}
-    doc = i.model_dump(mode="json", exclude={"quantity"})
+    doc = i.model_dump(mode="json", exclude={"quantity", "place_id"})
     if doc.get("grading"):
         doc["grading"] = await slab.enrich_grading(db, doc["grading"])
     if existing is None:
@@ -276,7 +283,8 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
             await db.collection_items.delete_one({"_id": it["_id"]})
             await db.photos.delete_many({"stack_id": str(it["_id"])})  # photos go with the stack
         else:
-            await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": now}})
+            await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
+                "quantity": left, "updated_at": now, "placements": placement.trim(it["quantity"], it.get("placements"), left)}})
     finally:
         valuation_cache.bump()
     return {"deleted": left <= 0, "quantity": max(left, 0), "removed": qty,

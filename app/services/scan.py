@@ -20,6 +20,7 @@ from app.providers.ocr.slabfields import cert_sure
 from app.services import artmatch
 from app.services import collection as collection_svc
 from app.services import deck_cards as deck_svc
+from app.services import placement
 from app.services import slab as slab_svc
 from app.services import valuation_cache
 from app.services.search import build_query, exclude_sealed, find_page
@@ -479,7 +480,7 @@ async def add_scanned(db, body: CollectionIn, session_id: str | None = None) -> 
           "type_conflict": bool(stack.get("type_conflict")), "condition": body.condition,
           "grading": body.grading.model_dump() if body.grading else None, "language": body.language,
           "session_id": session_id, "existed": before is not None,
-          "prev_acquired": before.get("acquired") if before else None}
+          "prev_acquired": before.get("acquired") if before else None, "place_id": body.place_id if added else None}
     res = await db.scan_events.insert_one(ev)
     if session_id:
         try:
@@ -498,7 +499,7 @@ async def add_deck_scanned(db, body: DeckCardIn, session_id: str | None = None) 
     ev = {"game": current(), "at": now, "kind": "add", "inventory": "deck", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
           "quantity_added": body.quantity, "quantity_after": stack["quantity"], "type_conflict": False,
           "condition": None, "grading": None, "language": body.language, "session_id": session_id, "existed": False,
-          "prev_acquired": None}
+          "prev_acquired": None, "place_id": body.place_id}
     res = await db.scan_events.insert_one(ev)
     if session_id:
         try:
@@ -538,7 +539,11 @@ async def undo(db, event_id: str) -> dict:
             await coll.delete_one({"_id": stack["_id"]})
             await db.photos.delete_many({"stack_id": str(stack["_id"])})
         else:
-            fields = {"quantity": left, "updated_at": datetime.now(timezone.utc)}
+            pls = stack.get("placements")
+            if ev.get("place_id"):      # the added copies sit in that place: they leave it first
+                pls, _ = placement.relocate(stack["quantity"], pls, ev["quantity_added"], None, frm=ev["place_id"])
+            fields = {"quantity": left, "updated_at": datetime.now(timezone.utc),
+                      "placements": placement.trim(stack["quantity"], pls, left)}
             if ev.get("existed") and not deck:
                 fields["acquired"] = ev.get("prev_acquired")  # undo the weighted-average cost merge too
             await coll.update_one({"_id": stack["_id"]}, {"$set": fields})

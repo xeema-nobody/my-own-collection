@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AcquiredPatch, type SealedType } from "../../lib/api";
 import AcquiredForm from "../AcquiredForm";
 import OwnershipPick from "../OwnershipPick";
+import PlacePicker from "../PlacePicker";
+import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";
 import { errorText } from "../QueryState";
 import { Button, Combobox, Drawer, Field, Input, Select } from "../ui";
@@ -21,10 +23,11 @@ export default function AddSealed({ open, onClose, onAdded }: { open: boolean; o
   const [acq, setAcq] = useState<AcquiredPatch>({});
   const [err, setErr] = useState<string | null>(null);
   const [ownership, setOwnership] = useOwnership();
+  const [place, setPlace] = usePlacePick();
   const types = useQuery({ queryKey: ["sealed", "types"], queryFn: api.sealedTypes, staleTime: Infinity });
   const add = useMutation({
     mutationFn: () => api.addSealed({ set_id: setId, type, language, edition: edition.trim() || null, quantity: parseInt(qty, 10),
-      acquired: Object.keys(acq).length ? acq : null, ownership }),
+      acquired: Object.keys(acq).length ? acq : null, ownership, place_id: place || null }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["sealed"] }); onAdded?.(r); onClose(); },
     onError: (e) => setErr(errorText(e)),
   });
@@ -45,6 +48,7 @@ export default function AddSealed({ open, onClose, onAdded }: { open: boolean; o
     <Drawer open={open} onClose={onClose} title="Add sealed product">
       <div className="space-y-3">
         <OwnershipPick value={ownership} onChange={setOwnership} />
+        <PlacePicker value={place} onChange={setPlace} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Language"><Select aria-label="Language" value={language} onChange={(v) => { setLanguage(v); setSetId(""); setSetLabel(""); }} options={LANGS} /></Field>
           <Field label="Type"><Select aria-label="Type" value={type} onChange={(v) => setType(v as SealedType)} options={types.data ?? []} /></Field>

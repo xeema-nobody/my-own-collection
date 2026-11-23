@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, ChevronRight, ScanLine, TriangleAlert } from "lucide-react";
@@ -18,6 +18,9 @@ import { useUrlState } from "../lib/urlState";
 import { useStoredState } from "../lib/storedState";
 import OwnershipSwitch from "../components/OwnershipSwitch";
 import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
+import { BulkMoveToPlace } from "../components/MoveToPlace";
+import PlaceChips from "../components/PlaceChips";
+import { groupOf } from "../lib/place";
 import type { OwnershipScope } from "../lib/ownership";
 import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, activeFilterCount, toApiQuery } from "../lib/collectionList";
 import ValueChart from "../components/ValueChart";
@@ -34,7 +37,7 @@ import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Kpi, Pagination, Seg
 
 const COLS: { key: string; label: string; num?: boolean }[] = [
   { key: "name", label: "Card" }, { key: "set", label: "Set" }, { key: "", label: "Details" },
-  { key: "qty", label: "Qty", num: true }, { key: "value", label: "Value", num: true },
+  { key: "qty", label: "Qty", num: true }, { key: "place", label: "Place" }, { key: "value", label: "Value", num: true },
   { key: "cost", label: "Cost", num: true }, { key: "pl", label: "P/L", num: true },
 ];
 const fmtAcq = (a: any) => a ? `${acqLabel(a.type)} · ${a.price == null ? "no price" : money(a.price, a.currency)}${a.date ? ` · ${a.date}` : ""}${a.source ? ` · ${a.source}` : ""}` : "nothing";
@@ -95,6 +98,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
         </div>
       </div>
       <CostSection i={i} />
+      <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /></section>
       {i.ownership === "own"
         ? <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
         : <SalePanel key={`${i.id}-${JSON.stringify(i.sale)}`} id={i.id} sale={i.sale} onPublish={onPublish} />}
@@ -132,8 +136,8 @@ export default function Collection() {
   const bulk = useMutation({ mutationFn: (acquired: any) => api.bulkAcquired([...picked], acquired),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["stack-history"] }); } });
   // card id + copies of every picked stack, kept as they are picked so a selection can span pages
-  const info = useRef(new Map<string, { card_id: string; quantity: number; ownership?: string }>());
-  const remember = (x: any) => info.current.set(x.id, { card_id: x.card_id, quantity: x.quantity, ownership: x.ownership });
+  const info = useRef(new Map<string, { card_id: string; quantity: number; ownership?: string; name: string }>());
+  const remember = (x: any) => info.current.set(x.id, { card_id: x.card_id, quantity: x.quantity, ownership: x.ownership, name: `${x.card?.name ?? "Card"} · ${detail(x)}` });
   const pickedIds = [...picked];
   const pickedCards = [...new Set(pickedIds.map((id) => info.current.get(id)?.card_id).filter(Boolean) as string[])];
   const anyOwnPicked = pickedIds.some((id) => info.current.get(id)?.ownership === "own");
@@ -231,6 +235,8 @@ export default function Collection() {
         {!anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => { saleBulk.reset(); setSaleOpen(true); }}>Sale status</Button>}
         {!anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => { setPackIds(pickedIds); setPackOpen(true); }}>Listing pack</Button>}
         <BulkMoveOwnership kind="collection" ids={pickedIds} onDone={() => setPicked(new Set())} />
+        <BulkMoveToPlace source="collection" onDone={() => setPicked(new Set())}
+          rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id }))} />
         <Button size="sm" variant="secondary" onClick={() => setRemoveOpen(true)}>Remove</Button>
         <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
         {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows at the top of the page.</span>}
@@ -247,14 +253,18 @@ export default function Collection() {
             <Th><span className="sr-only">Actions</span></Th>
           </THead>
           <tbody>
-            {items.map((i) => (
-              <Tr key={i.id} className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
+            {items.map((i, n) => (
+              <Fragment key={i.id}>
+              {f.group === "place" && (n === 0 || groupOf(items[n - 1]) !== groupOf(i)) &&
+                <Tr className="bg-surface-2"><Td colSpan={COLS.length + 3} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
+              <Tr className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
                 <Td><span onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`Select ${i.card?.name} ${detail(i)}`} label="" checked={picked.has(i.id)} onChange={() => toggle(i.id)} /></span></Td>
                 <Td>{i.card?.images?.small && <img src={i.card.images.small} alt="" loading="lazy" className="h-12 rounded-sm" />}</Td>
                 <Td><Link className="font-medium hover:underline" to={`/cards/${encodeURIComponent(i.card_id)}`} onClick={(e) => e.stopPropagation()}>{i.card?.name}</Link></Td>
                 <Td className="text-muted">{i.card?.set?.name}{i.card?.kind === "sealed" ? "" : ` #${i.card?.number}`}</Td>
                 <Td className="text-muted">{detail(i)} {i.ownership === "own" && <Badge tone="accent">Own</Badge>} <SaleBadge sale={i.sale} /></Td>
                 <Td num>{i.quantity}</Td>
+                <Td><PlaceChips i={i} /></Td>
                 <Td num><Value i={i} /></Td>
                 <Td num><div>{money(i.cost)}</div><AcqBadge type={i.acquired?.type} /></Td>
                 <Td num className={i.pl == null ? "text-muted" : i.pl >= 0 ? "text-ok" : "text-danger"}>{i.pl == null ? "—" : money(i.pl)}</Td>
@@ -263,7 +273,8 @@ export default function Collection() {
                     <Link to={`/alerts?stack=${i.id}`} aria-label={`Create alert for ${i.card?.name}`} title="Create alert" className="rounded p-1 text-muted hover:bg-surface hover:text-fg"><Bell size={14} /></Link>
                     <button type="button" aria-label={`Details for ${i.card?.name}`} title="Details" onClick={() => setSel(i)} className="rounded p-1 text-muted hover:bg-surface hover:text-fg"><ChevronRight size={14} /></button>
                   </span></Td>
-              </Tr>))}
+              </Tr>
+              </Fragment>))}
           </tbody>
         </Table>}
         <Pagination page={Number(f.page)} pageSize={Number(f.size)} total={list.data?.total ?? 0}

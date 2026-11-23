@@ -5,10 +5,10 @@ even at 10k stacks. Money = integer cents. Rows are read-only."""
 from dataclasses import dataclass, field
 
 from app.providers.catalog.common import norm
-from app.services import acquisition, ownership, sale
+from app.services import acquisition, ownership, placement, sale
 from app.services.collection import present
 
-SORTS = ("added", "value", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed")
+SORTS = ("added", "value", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed", "place")
 DEFAULT_DESC = {"added", "value", "cost", "pl", "qty", "updated", "listed"}
 
 
@@ -36,6 +36,7 @@ class Query:
     platform: str | None = None             # a listing exists on this platform
     has_photos: bool | None = None          # needs extra["photo_ids"] (stack ids that have photos)
     ownership: str | None = None            # own | selling (a row with none is selling); None / all = both
+    place: str | None = None                # Step 10B: `none` (has unplaced copies) or a place id; extra["place_ids"] = it + below
     sort: str = "added"
     order: str | None = None
     page: int = 1
@@ -68,12 +69,27 @@ def _card(r: dict) -> dict:
     return r["card"] or {}
 
 
+def _in_place(it: dict, q: Query) -> bool:
+    cur = placement.norm(it.get("placements"), it["quantity"])
+    if q.place == "none":
+        return placement.unplaced(it["quantity"], cur) > 0
+    return any(x["place_id"] in q.extra.get("place_ids", {q.place}) for x in cur)
+
+
+def _primary_place(r: dict, paths: dict) -> str | None:
+    """Path of the place holding most copies of a stack (ties: first), None when nothing is placed."""
+    cur = [x for x in placement.norm(r["item"].get("placements"), r["item"]["quantity"]) if x["place_id"] in paths]
+    return paths[max(cur, key=lambda x: x["quantity"])["place_id"]].lower() if cur else None
+
+
 def _matches(r: dict, q: Query, text: str) -> bool:
     it, c = r["item"], _card(r)
     g = it.get("grading")
     if q.card_id and it["card_id"] != q.card_id:
         return False
     if q.ownership in ("own", "selling") and ownership.of(it) != q.ownership:
+        return False
+    if q.place and not _in_place(it, q):
         return False
     if q.graded is not None and bool(g) != q.graded:
         return False
@@ -138,10 +154,10 @@ SORT_KEYS = {
 }
 
 
-def sort_rows(rows: list[dict], sort: str, order: str | None) -> list[dict]:
+def sort_rows(rows: list[dict], sort: str, order: str | None, paths: dict | None = None) -> list[dict]:
     """Sort by `sort`; stacks with no value for that key (None) always go last. Ties keep the
     newest-first order of the stack id so paging is stable."""
-    key = SORT_KEYS.get(sort, SORT_KEYS["added"])
+    key = (lambda r: _primary_place(r, paths or {})) if sort == "place" else SORT_KEYS.get(sort, SORT_KEYS["added"])
     desc = (order == "desc") if order else sort in DEFAULT_DESC
     ordered = sorted(rows, key=lambda r: str(r["item"]["_id"]))  # stable base order
     have = [r for r in ordered if key(r) is not None]
@@ -165,9 +181,13 @@ def totals(rows: list[dict]) -> dict:
 def query(rows: list[dict], q: Query) -> dict:
     text = norm(q.q) if q.q else ""
     hit = [r for r in rows if _matches(r, q, text)]
-    hit = sort_rows(hit, q.sort, q.order)
+    hit = sort_rows(hit, q.sort, q.order, q.extra.get("place_paths"))
     page = hit[(q.page - 1) * q.page_size: q.page * q.page_size]
-    return {"total": len(hit), "items": [present(r) for r in page], "totals": totals(hit)}
+    items = [present(r) for r in page]
+    if "place_rows" in q.extra:
+        from app.services import places
+        places.annotate(items, q.extra["place_rows"])
+    return {"total": len(hit), "items": items, "totals": totals(hit)}
 
 
 def facets(rows: list[dict]) -> dict:

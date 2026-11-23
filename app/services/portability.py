@@ -129,7 +129,7 @@ async def import_items(db, rows: list[dict], mode: str = "set") -> dict:
             res["errors"].append({"row": n, "error": msg})
             continue
         key = stack_key(item)
-        doc = item.model_dump(mode="json", exclude={"quantity"})
+        doc = item.model_dump(mode="json", exclude={"quantity", "place_id"})
         if doc.get("grading"):
             doc["grading"] = await slab.enrich_grading(db, doc["grading"])
         existing = await db.collection_items.find_one({"stack_key": key}, {"acquired": 1})

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, money } from "../lib/api";
@@ -10,9 +10,12 @@ import AddFromSet from "../components/deck/AddFromSet";
 import OwnershipSwitch from "../components/OwnershipSwitch";
 import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
 import type { OwnershipScope } from "../lib/ownership";
-import { Badge, Button, Card, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
+import { BulkMoveToPlace } from "../components/MoveToPlace";
+import PlaceChips from "../components/PlaceChips";
+import { groupOf, placeOptions, usePlaces } from "../lib/place";
+import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
 
-type Sort = "added" | "value" | "qty" | "name" | "set";
+type Sort = "added" | "value" | "qty" | "name" | "set" | "place";
 
 /** Deck cards: bulk / promo cards kept for decks. Separate from the collection: no collection value, no P/L, no selling. */
 export default function DeckCards() {
@@ -24,6 +27,10 @@ export default function DeckCards() {
   const [copies, setCopies] = useState("");
   const [resv, setResv] = useState("");
   const [own, setOwn] = useState<OwnershipScope>("selling");
+  const [place, setPlace] = useState("");
+  const [group, setGroup] = useState(false);
+  const places = usePlaces();
+  const rowInfo = useRef(new Map<string, { quantity: number; name: string }>());
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<Sort>("added");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
@@ -34,14 +41,15 @@ export default function DeckCards() {
   const [added, setAdded] = useState("");
   const [sel, setSel] = useState<any>(null);
   const params = { q: q.trim() || undefined, set: set || undefined, rarity: rarity || undefined, supertype: supertype || undefined,
-    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, ownership: own, sort, order, page, page_size: size };
+    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, ownership: own, place: place || undefined, ...(group ? { sort: "place", order: "asc" } : { sort, order }), page, page_size: size };
   const facets = useQuery({ queryKey: ["deck-cards", "facets", own], queryFn: () => api.deckCardsFacets(own), staleTime: 30_000 });
   const list = useQuery({ queryKey: ["deck-cards", "list", params], queryFn: () => api.deckCards(params), placeholderData: keepPreviousData });
   const calc = useMutation({ mutationFn: () => api.deckCardsCalculatePrices(true),
     onSuccess: () => { for (const ms of [4000, 12000, 30000, 60000]) setTimeout(() => qc.invalidateQueries({ queryKey: ["deck-cards"] }), ms); } });
   const pool = list.data?.pool;
   const items = list.data?.items ?? [];
-  const dirty = !!(q || set || rarity || supertype || copies || resv);
+  items.forEach((x: any) => rowInfo.current.set(x.id, { quantity: x.quantity, name: `${x.card?.name ?? x.card_id}` }));
+  const dirty = !!(q || set || rarity || supertype || copies || resv || place);
   const sortBy = (k: Sort) => { if (k === sort) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(k); setOrder(k === "name" || k === "set" ? "asc" : "desc"); } setPage(1); };
   const th = (label: string, k: Sort, num?: boolean) => <SortTh label={label} num={num} active={sort === k} dir={order} onSort={() => sortBy(k)} />;
   const f = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); };
@@ -72,31 +80,39 @@ export default function DeckCards() {
         <div className="w-40"><Select aria-label="Supertype" value={supertype} onChange={f(setSupertype)} allLabel="Any supertype" options={(facets.data?.supertypes ?? []).map((s) => ({ value: s, label: s }))} /></div>
         <div className="w-36"><Select aria-label="Owned copies" value={copies} onChange={f(setCopies)} allLabel="Any copies" options={[2, 3, 4].map((n) => ({ value: String(n), label: `${n}+ copies` }))} /></div>
         <div className="w-36"><Select aria-label="Reservation" value={resv} onChange={f(setResv)} allLabel="Free + reserved" options={[{ value: "free", label: "Free only" }, { value: "reserved", label: "Reserved only" }]} /></div>
-        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPage(1); }}>Clear filters</Button>}
+        <div className="w-48"><Select aria-label="Place" value={place} onChange={f(setPlace)} allLabel="Any place" options={[{ value: "none", label: "No place" }, ...placeOptions(places.data ?? [])]} /></div>
+        <Checkbox label="Group by place" checked={group} onChange={(e) => { setGroup(e.target.checked); setPage(1); }} />
+        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPlace(""); setPage(1); }}>Clear filters</Button>}
       </div>
       {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
         <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
         <BulkMoveOwnership kind="deck" ids={[...picked]} onDone={() => setPicked(new Set())} />
+        <BulkMoveToPlace source="deck" onDone={() => setPicked(new Set())}
+          rows={[...picked].map((id) => ({ id, quantity: rowInfo.current.get(id)?.quantity ?? 1, name: rowInfo.current.get(id)?.name ?? id }))} />
         <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
       </div>}
       <QueryError q={list} label="Deck cards" />
       {list.isLoading && <Skeleton className="h-64 w-full" />}
       {list.data && items.length === 0 && <EmptyState title="No deck cards">{dirty ? "No cards match these filters." : "Scan bulk with Add by scanning (Deck cards mode), or move a stack from the Collection."}</EmptyState>}
       {items.length > 0 && <Table>
-        <THead><Th className="w-8"><span className="sr-only">Select</span></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
-        <tbody>{items.map((i) => (
-          <Tr key={i.id} className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
+        <THead><Th className="w-8"><span className="sr-only">Select</span></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}{th("Place", "place")}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
+        <tbody>{items.map((i, n) => (
+          <Fragment key={i.id}>
+          {group && (n === 0 || groupOf(items[n - 1]) !== groupOf(i)) && <Tr className="bg-surface-2"><Td colSpan={8} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
+          <Tr className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
             <Td><span onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4" aria-label={`Select ${i.card?.name ?? i.card_id}`} checked={picked.has(i.id)}
               onChange={() => setPicked((p) => { const n = new Set(p); n.has(i.id) ? n.delete(i.id) : n.add(i.id); return n; })} /></span></Td>
             <Td><div className="flex items-center gap-2">{i.card?.images?.small && <img src={i.card.images.small} alt="" className="h-10 rounded" />}
               <div><div className="font-medium">{i.card?.name ?? i.card_id} {i.ownership === "own" && <Badge tone="accent">Own</Badge>}</div><div className="text-xs text-muted">{i.card?.rarity}{i.variant ? ` · ${i.variant}` : ""} · {String(i.language).toUpperCase()}</div></div></div></Td>
             <Td className="text-muted">{i.card?.set?.name} · #{i.card?.number}</Td>
             <Td num>{i.quantity}</Td>
+            <Td><PlaceChips i={i} /></Td>
             <Td num>{i.value == null ? <span className="text-muted">no price</span> : money(Math.round(i.value / i.quantity))}</Td>
             <Td num>{i.value == null ? "—" : money(i.value)}</Td>
             <Td>{(i.reserved ?? 0) === 0 ? <Badge>free</Badge> : <div className="text-xs"><Badge>{`free ${i.free ?? 0} / reserved ${i.reserved}`}</Badge>
               <div className="mt-0.5 text-muted">{(i.decks ?? []).map((d: any, n: number) => <span key={d.id}>{n > 0 && ", "}<Link className="text-accent" to={`/decks/${d.id}`} onClick={(e) => e.stopPropagation()}>{d.name}</Link> ({d.quantity})</span>)}</div></div>}</Td>
-          </Tr>))}</tbody>
+          </Tr>
+          </Fragment>))}</tbody>
       </Table>}
       {list.data && list.data.total > 0 && <Pagination page={page} pageSize={size} total={list.data.total} onPage={setPage} onPageSize={(n) => { setSize(n); setPage(1); }} />}
       <AddFromSet open={setOpen} onClose={() => setSetOpen(false)} onAdded={(copies, cards) => setAdded(`Added ${copies} cop${copies === 1 ? "y" : "ies"} of ${cards} card${cards === 1 ? "" : "s"} to Deck cards.`)} />
@@ -121,6 +137,7 @@ function Details({ i, onDone }: { i: any; onDone: () => void }) {
           <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">Open card</Button></Link></div></div>
       <div className="flex items-center gap-3"><span className="text-muted">Copies</span><Stepper label="deck copies" value={qty} min={1} max={999} onChange={setQty} />
         <Button size="sm" disabled={qty === i.quantity || save.isPending} onClick={() => save.mutate()}>Save</Button></div>
+      <section className="space-y-1 rounded border border-line p-3" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /></section>
       <MoveOwnership kind="deck" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onDone} />
       <form className="space-y-2 rounded border border-line p-3" aria-label="Move to collection" onSubmit={(e) => { e.preventDefault(); back.mutate(); }}>
         <div className="font-medium">Move to Collection</div>

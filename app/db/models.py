@@ -88,6 +88,7 @@ class CollectionIn(BaseModel):
     notes: str | None = None
     tags: list[str] = []
     ownership: Ownership = "selling"
+    place_id: str | None = Field(default=None, description="Step 10B: put the added copies in this place")
 
     @model_validator(mode="after")
     def _check(self):
@@ -359,6 +360,7 @@ class DeckCardIn(BaseModel):
     quantity: int = Field(default=1, ge=1, le=999)
     notes: str | None = Field(default=None, max_length=300)
     ownership: Ownership = "selling"
+    place_id: str | None = None
 
 
 class DeckCardBulkIn(BaseModel):
@@ -476,6 +478,7 @@ class SealedIn(BaseModel):
     acquired: Acquired | None = None
     notes: str | None = None
     ownership: Ownership = "selling"
+    place_id: str | None = None
 
 
 ListingKind = Literal["single", "bundle", "mystery"]
@@ -517,3 +520,46 @@ class DeckSellIn(BaseModel):
     platform: str = Field(default="vinted", max_length=30)
     deck_id: str | None = Field(default=None, description="mystery only: ship this eligible deck instead of a random draw")
     note: str | None = Field(default=None, max_length=300)
+
+
+# ---- storage places (Step 10B) -------------------------------------------------
+
+PlaceType = Literal["box", "binder", "ETB", "folder", "slab case", "other"]
+
+
+class PlaceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    type: PlaceType = "box"
+    parent_id: str | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class PlacePatch(BaseModel):
+    """Only the fields sent change (`parent_id: null` moves the place to the top level)."""
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    type: PlaceType | None = None
+    parent_id: str | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class PlaceMove(BaseModel):
+    id: str
+    quantity: int | None = Field(default=None, ge=1, description="copies to place; missing = the whole stack")
+    from_place: str | None = Field(default=None, description="take only the copies sitting in this place")
+
+
+class PlaceMoveIn(BaseModel):
+    """Put copies of stacks in a place (`place_id` null = no place). Unplaced copies go first, then other places."""
+    source: Literal["collection", "deck"] = "collection"
+    moves: list[PlaceMove] = Field(min_length=1, max_length=200)
+    place_id: str | None = None
+
+
+class PlaceRuleIn(BaseModel):
+    set_id: str = Field(min_length=1, max_length=60)
+    place_id: str
+
+
+class PlaceApplyIn(BaseModel):
+    """Apply proposed placements: the listed `source:id` keys, or every proposal when `keys` is missing."""
+    keys: list[str] | None = Field(default=None, max_length=2000)

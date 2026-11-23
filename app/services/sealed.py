@@ -77,7 +77,7 @@ async def add(db, body: SealedIn) -> dict:
     entry = await ensure_entry(db, body)
     stack = await coll.add(db, CollectionIn(card_id=entry["_id"], language=body.language, condition=SEALED_CONDITION,
                                             quantity=body.quantity, acquired=body.acquired, notes=body.notes,
-                                            ownership=body.ownership))
+                                            ownership=body.ownership, place_id=body.place_id))
     return {**stack, "entry": {k: entry.get(k) for k in ("_id", "name", "sealed_type", "edition", "set", "language")}}
 
 

@@ -14,6 +14,7 @@ from app.game import gf
 from app.services import acquisition, deck_cards, valuation_cache
 from app.services import collection as coll
 from app.services import ownership as own
+from app.services import placement
 from app.services import sale
 from app.services.deck_sale import OPEN as LISTING_OPEN
 from app.services.publish_queue import ACTIVE
@@ -41,7 +42,7 @@ async def _run(moves: list[OwnershipMove], to: str, one) -> dict:
 
 
 def _fresh(it: dict, key: str, qty: int, now: datetime) -> dict:
-    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key")}
+    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key", "placements")}
     return {**doc, "stack_key": key, "quantity": qty, "created_at": now, "updated_at": now}
 
 
@@ -67,15 +68,18 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
     key = own.key(own.base_key(it["stack_key"]), to)
     twin = await db.collection_items.find_one({"stack_key": key})
     whole = qty == it["quantity"]
+    left_pl, taken = placement.take(it["quantity"], it.get("placements"), qty)
     if whole and twin is None:
         await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"ownership": to, "stack_key": key, "updated_at": now}})
         return {"moved": qty, "stack_id": m.id}
     if twin is None:
-        target = (await db.collection_items.insert_one(_fresh(it, key, qty, now) | {"ownership": to})).inserted_id
+        target = (await db.collection_items.insert_one(
+            _fresh(it, key, qty, now) | {"ownership": to, "placements": taken})).inserted_id
     else:
         merged, _ = acquisition.weighted_merge(twin.get("acquired"), it.get("acquired"), twin["quantity"], qty)
         await db.collection_items.update_one({"_id": twin["_id"]}, {
-            "$inc": {"quantity": qty}, "$set": {"acquired": merged, "updated_at": now}})
+            "$inc": {"quantity": qty}, "$set": {"acquired": merged, "updated_at": now,
+                                                 "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty)}})
         before = acquisition.norm(twin.get("acquired"))
         if merged != before:
             await acquisition.log_edit(db, twin, "merge", before, merged)
@@ -84,7 +88,8 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
         await db.photos.update_many({"stack_id": m.id}, {"$set": {"stack_id": str(target)}})
         await db.collection_items.delete_one({"_id": it["_id"]})
     else:
-        await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"quantity": it["quantity"] - qty, "updated_at": now}})
+        await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
+            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl}})
     return {"moved": qty, "stack_id": str(target)}
 
 
@@ -115,6 +120,7 @@ async def _one_deck(db, m: OwnershipMove, to: str) -> dict:
     key = own.key(own.base_key(it["stack_key"]), to)
     twin = await db.deck_cards.find_one(gf(stack_key=key))
     whole = qty == it["quantity"]
+    left_pl, taken = placement.take(it["quantity"], it.get("placements"), qty)
     if whole and twin is None:      # same stack id: decks keep their reservation
         await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {"ownership": to, "stack_key": key, "updated_at": now}})
         return {"moved": qty, "stack_id": m.id}
@@ -123,12 +129,14 @@ async def _one_deck(db, m: OwnershipMove, to: str) -> dict:
         held = it["quantity"] - free
         raise HTTPException(409, f"{held} cop{'y is' if held == 1 else 'ies are'} reserved by decks: only {free} can move")
     if twin is None:
-        target = (await db.deck_cards.insert_one(_fresh(it, key, qty, now) | {"ownership": to})).inserted_id
+        target = (await db.deck_cards.insert_one(_fresh(it, key, qty, now) | {"ownership": to, "placements": taken})).inserted_id
     else:
-        await db.deck_cards.update_one({"_id": twin["_id"]}, {"$inc": {"quantity": qty}, "$set": {"updated_at": now}})
+        await db.deck_cards.update_one({"_id": twin["_id"]}, {"$inc": {"quantity": qty}, "$set": {
+            "updated_at": now, "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty)}})
         target = twin["_id"]
     if whole:
         await db.deck_cards.delete_one({"_id": it["_id"]})
     else:
-        await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {"quantity": it["quantity"] - qty, "updated_at": now}})
+        await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {
+            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl}})
     return {"moved": qty, "stack_id": str(target)}
