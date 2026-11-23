@@ -523,3 +523,13 @@ User: store and fetch prices only for cards the user selects into the collection
 - **UI (user answers)**: list switch = segmented All | Own | Selling, default Selling, in the URL; add forms (scan, phone, manual, add from set, sealed) have an Own | Selling pick, default Selling, remembered per device (`moc.ownership`).
 - **Migration** ran on the real data 2026-11-23 after `scripts/backup.sh` and a scratch run: 5 collection stacks and 1518 deck cards set to selling; collection value, deck-pool value, sealed, listed value and snapshots identical before and after.
 
+### 10B storage places: built decisions (2026-11-23, user answers)
+
+- **One shared tree** for Own and Selling (a box can hold both); the Places page and Dashboard filter by All | Own | Selling. Places are game-scoped like decks; name unique per parent (case-insensitive).
+- **UI**: new `/places` page (tree with counts and value, edit in place, cards of the selected place, set rules, proposals). Add forms on the laptop (add to collection, sealed, deck cards from set) have an optional Place pick, default "No place", remembered per device (`moc.place`). The phone scan page has none: it would need a new phone-allowed route and a Caddy change; place scanned cards later with Move to place.
+- **Set rules only propose**: "set X lives in place Y" fills a "Proposed placements" list (unplaced copies of that set); nothing is placed on add and the add forms are not prefilled. Apply one or all; idempotent, never moves a copy that already has a place.
+- **Which copies move**: Move to place, partial removals, Own / Selling and Collection <-> Deck cards moves take unplaced copies first, then copies from the last place rows (Move to place can name `from_place`). Chosen so a partial move never empties a box by surprise while loose copies exist; the placement of the copies that leave goes with them. Scan undo takes the added copies out of the place they were added to.
+- **Delete**: refused (409) while the place holds child places or copies; "Delete and take n out" (`clear=true`) unplaces the copies. Its set rules go with it.
+- **Group by place** uses the place holding most copies of a stack (a split stack appears once, under that place, with chips for the rest); unplaced rows sort last under "No place". The where-view and "cards per place" count each copy in its own place.
+- **Gaps**: collection export / import carries no placements; places are not in the valuation cache (the value per place is the stack value x copies placed / quantity).
+

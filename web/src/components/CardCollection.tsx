@@ -4,6 +4,8 @@ import { Pencil, Trash2 } from "lucide-react";
 import { api, money } from "../lib/api";
 import { requestPriceFetch } from "../lib/autoFetch";
 import OwnershipPick from "./OwnershipPick";
+import PlacePicker from "./PlacePicker";
+import { usePlacePick } from "../lib/place";
 import { useOwnership } from "../lib/ownership";
 import AcquiredForm, { ACQ_TYPES, AcqBadge, acqLabel } from "./AcquiredForm";
 import { Badge, Button, Drawer, Field, Input, SegmentedControl, Section, Select, Stepper } from "./ui";
@@ -95,6 +97,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
   const [more, setMore] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [ownership, setOwnership] = useOwnership();
+  const [place, setPlace] = usePlacePick();
   const up = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }));
   const variant = f.variant || card.variants?.[0] || "";
   const add = useMutation({
@@ -102,7 +105,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
       card_id: id, variant: variant || null, language: f.language,
       condition: f.graded ? null : f.condition,
       grading: f.graded ? { company: f.company, grade: +f.grade, cert_number: f.cert || null } : null,
-      quantity: f.qty, notes: f.notes || null, ownership,
+      quantity: f.qty, notes: f.notes || null, ownership, place_id: place || null,
       acquired: f.price || f.acqType ? { type: f.acqType || (+f.price > 0 ? "purchased" : null), price: f.price ? Math.round(+f.price * 100) : null, currency: "EUR",
         date: f.date || null, source: f.source.trim() || null } : null }),
     onSuccess: (r: any) => { setConflict(!!r?.type_conflict); onAdded(); },
@@ -117,6 +120,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
     <Section title="Add to collection">
       <div className="space-y-3">
         <OwnershipPick value={ownership} onChange={setOwnership} />
+        <PlacePicker value={place} onChange={setPlace} />
         <SegmentedControl label="Copy type" value={f.graded ? "graded" : "raw"} onChange={(v) => up({ graded: v === "graded" })}
           options={[{ value: "raw", label: "Raw" }, { value: "graded", label: "Graded" }]} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

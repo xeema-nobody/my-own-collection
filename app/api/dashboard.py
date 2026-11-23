@@ -36,6 +36,13 @@ async def breakdown(by: str = "set", ownership: str = Query("selling", pattern="
     return [{"name": k, "value": v} for k, v in sorted(out.items(), key=lambda x: -x[1])]
 
 
+@router.get("/places")
+async def places_summary(ownership: str = Query("all", pattern="^(all|own|selling)$")):
+    """Where-are-they headline for the Dashboard: copies / value per top place and the unplaced bucket."""
+    from app.services import places
+    return await places.summary(get_db(), ownership)
+
+
 @router.get("/movers")
 async def top_movers(days: int = Query(7, ge=1, le=365)):
     return await movers(get_db(), days)

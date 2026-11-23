@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Checkbox, cx } from "../ui";
 import { money } from "../../lib/api";
 import { AcqBadge } from "../AcquiredForm";
+import PlaceChips from "../PlaceChips";
 import { Value, detail } from "./parts";
 
 /** Image-grid view of the collection page: one tile per stack; click opens the same details drawer as the table row. */
@@ -24,6 +25,7 @@ export default function Grid({ items, picked, onToggle, onOpen }: {
           <div className="flex flex-wrap items-center justify-between gap-1"><Value i={i} />
             <span className={cx("num text-xs", i.pl == null ? "text-muted" : i.pl >= 0 ? "text-ok" : "text-danger")} title="Profit / loss">{i.pl == null ? "" : money(i.pl)}</span></div>
           <AcqBadge type={i.acquired?.type} />
+          <PlaceChips i={i} />
         </li>))}
     </ul>);
 }

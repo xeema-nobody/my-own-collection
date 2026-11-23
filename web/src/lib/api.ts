@@ -87,7 +87,7 @@ export type BulkRemoveResult = { removed: number; copies?: number; failed: numbe
 export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; card: { name: string; number: string; set: string; image: string | null } | null };
 
 export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other";
-export type SealedIn = { ownership?: "own" | "selling"; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null };
+export type SealedIn = { ownership?: "own" | "selling"; place_id?: string | null; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null };
 export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
 
 /** One card version offered by the phone scanner (`/api/scan/*`). Money = cents in the base currency. */
@@ -165,9 +165,23 @@ export type FacetValue = { value: string; count: number; label?: string };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
 export type DeckPool = { stacks: number; cards: number; value: number; unpriced: number };
-export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number; ownership?: "own" | "selling" };
+export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number; ownership?: "own" | "selling"; place_id?: string | null };
 export type OwnershipMoveResult = { to: "own" | "selling"; moved: number; failed: number; copies: number;
   results: { id: string; ok: boolean; moved?: number; stack_id?: string; error?: string }[] };
+// ---- storage places (Step 10B) ----
+export type PlaceType = "box" | "binder" | "ETB" | "folder" | "slab case" | "other";
+export const PLACE_TYPES: PlaceType[] = ["box", "binder", "ETB", "folder", "slab case", "other"];
+export type Place = { id: string; name: string; type: PlaceType; parent_id: string | null; note: string | null; path: string; depth: number };
+export type PlaceBucket = { copies: number; stacks: number; value: number; unpriced: number };
+export type PlaceNode = Place & { direct: PlaceBucket; total: PlaceBucket };
+export type PlacesWhere = { ownership: string; places: PlaceNode[]; no_place: PlaceBucket; totals: { copies: number; value: number; unpriced: number } };
+export type PlaceCardRow = { source: "collection" | "deck"; id: string; quantity: number; here: number; ownership: "own" | "selling"; value: number | null;
+  places: { place_id: string; path: string; quantity: number }[]; card: any };
+export type PlaceCards = { place_id: string; total: number; copies: number; value: number; unpriced: number; items: PlaceCardRow[] };
+export type PlaceRule = { set_id: string; set_name: string | null; place_id: string; path: string | null };
+export type PlaceProposal = { key: string; source: "collection" | "deck"; id: string; unplaced: number; place_id: string; path: string; ownership: string; card: any };
+export type PlaceMoveResult = { place_id: string | null; moved: number; failed: number; copies: number; results: { id: string; ok: boolean; moved?: number; error?: string }[] };
+export type PlacesSummary = { places: number; no_place: PlaceBucket; totals: { copies: number; value: number; unpriced: number }; top: { id: string; path: string; copies: number; value: number; unpriced: number }[] };
 export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
 export type DeckLevel = "beginner" | "intermediate" | "advanced";
 export type DeckPower = "casual" | "mid" | "strong";
@@ -236,6 +250,21 @@ export const api = {
   collectionFacets: (kind?: string, ownership?: string) => req<CollectionFacets>("/api/collection/facets" + qs({ kind, ownership })),
   moveOwnership: (kind: "collection" | "deck", moves: { id: string; quantity?: number }[], to: "own" | "selling") =>
     req<OwnershipMoveResult>(kind === "deck" ? "/api/deck-cards/move-ownership" : "/api/collection/move-ownership", post({ moves, to })),
+  places: () => req<Place[]>("/api/places"),
+  createPlace: (b: { name: string; type: PlaceType; parent_id: string | null; note?: string | null }) => req<Place>("/api/places", post(b)),
+  patchPlace: (id: string, b: Partial<{ name: string; type: PlaceType; parent_id: string | null; note: string | null }>) =>
+    req<Place>(`/api/places/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+  deletePlace: (id: string, clear = false) => req<{ deleted: boolean; unplaced: number }>(`/api/places/${id}` + qs({ clear: clear || undefined }), { method: "DELETE" }),
+  moveToPlace: (source: "collection" | "deck", moves: { id: string; quantity?: number; from_place?: string }[], place_id: string | null) =>
+    req<PlaceMoveResult>("/api/places/move", post({ source, moves, place_id })),
+  placesWhere: (ownership: string) => req<PlacesWhere>("/api/places/where" + qs({ ownership })),
+  placesSummary: (ownership = "all") => req<PlacesSummary>("/api/dashboard/places" + qs({ ownership })),
+  placeCards: (id: string, p: { ownership?: string; recursive?: boolean; source?: string } = {}) => req<PlaceCards>(`/api/places/${id}/cards` + qs(p)),
+  placeRules: () => req<PlaceRule[]>("/api/places/rules"),
+  setPlaceRule: (set_id: string, place_id: string) => req<PlaceRule>("/api/places/rules", { method: "PUT", body: JSON.stringify({ set_id, place_id }) }),
+  deletePlaceRule: (set_id: string) => req<{ deleted: boolean }>(`/api/places/rules/${encodeURIComponent(set_id)}`, { method: "DELETE" }),
+  placeProposals: () => req<{ total: number; copies: number; items: PlaceProposal[] }>("/api/places/proposals"),
+  applyPlaceProposals: (keys?: string[]) => req<{ stacks: number; copies: number }>("/api/places/proposals/apply", post({ keys: keys ?? null })),
   presets: (scope: PresetScope) => req<Preset[]>("/api/collection/presets" + qs({ scope })),
   savePreset: (b: { name: string; scope: PresetScope; query: Record<string, string> }) => req<Preset>("/api/collection/presets", post(b)),
   deletePreset: (id: string) => req<void>(`/api/collection/presets/${id}`, { method: "DELETE" }),
