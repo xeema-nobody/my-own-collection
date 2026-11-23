@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import { api, money } from "../lib/api";
 import { requestPriceFetch } from "../lib/autoFetch";
+import OwnershipPick from "./OwnershipPick";
+import { useOwnership } from "../lib/ownership";
 import AcquiredForm, { ACQ_TYPES, AcqBadge, acqLabel } from "./AcquiredForm";
 import { Badge, Button, Drawer, Field, Input, SegmentedControl, Section, Select, Stepper } from "./ui";
 
@@ -39,7 +41,7 @@ export default function CardCollection({ card }: { card: any }) {
     onSuccess: refresh,
   });
   const inc = useMutation({
-    mutationFn: (s: any) => api.addToCollection({ card_id: id, variant: s.variant, language: s.language, condition: s.condition, grading: s.grading, quantity: 1 }),
+    mutationFn: (s: any) => api.addToCollection({ card_id: id, variant: s.variant, language: s.language, condition: s.condition, grading: s.grading, quantity: 1, ownership: s.ownership ?? "selling" }),
     onSuccess: () => { refresh(); autoFetch(); },
   });
 
@@ -51,7 +53,7 @@ export default function CardCollection({ card }: { card: any }) {
           const v = valueOf(s.id);
           return (
             <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-              <Badge tone={s.grading ? "accent" : "neutral"}>{stackLabel(s)}</Badge>
+              <Badge tone={s.grading ? "accent" : "neutral"}>{stackLabel(s)}</Badge>{s.ownership === "own" && <Badge tone="accent">Own</Badge>}
               <span className="min-w-0 flex-1 truncate text-muted">{s.variant ? `${s.variant} · ` : ""}{s.language.toUpperCase()}{s.grading?.cert_number ? ` · cert ${s.grading.cert_number}` : ""}{s.grading?.report_url && <> · <a className="text-accent underline" href={s.grading.report_url} target="_blank" rel="noreferrer">Open {s.grading.company} report</a></>}</span>
               <span className="num w-24 text-right" title={v?.needs_price ? "No graded price yet, not counted" : v?.estimated ? "Estimated value of the stack" : "Value of the stack"}>
                 {v == null ? "" : v.value == null ? <span className="text-muted">needs price</span> : <>{v.estimated && "≈ "}{money(v.value)}</>}
@@ -92,6 +94,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
   const [f, setF] = useState({ variant: "", language: "en", graded: false, condition: "NM", company: "PSA", grade: "9", cert: "", qty: 1, price: "", acqType: "", date: "", source: "", notes: "" });
   const [more, setMore] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const [ownership, setOwnership] = useOwnership();
   const up = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }));
   const variant = f.variant || card.variants?.[0] || "";
   const add = useMutation({
@@ -99,7 +102,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
       card_id: id, variant: variant || null, language: f.language,
       condition: f.graded ? null : f.condition,
       grading: f.graded ? { company: f.company, grade: +f.grade, cert_number: f.cert || null } : null,
-      quantity: f.qty, notes: f.notes || null,
+      quantity: f.qty, notes: f.notes || null, ownership,
       acquired: f.price || f.acqType ? { type: f.acqType || (+f.price > 0 ? "purchased" : null), price: f.price ? Math.round(+f.price * 100) : null, currency: "EUR",
         date: f.date || null, source: f.source.trim() || null } : null }),
     onSuccess: (r: any) => { setConflict(!!r?.type_conflict); onAdded(); },
@@ -113,6 +116,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
   return (
     <Section title="Add to collection">
       <div className="space-y-3">
+        <OwnershipPick value={ownership} onChange={setOwnership} />
         <SegmentedControl label="Copy type" value={f.graded ? "graded" : "raw"} onChange={(v) => up({ graded: v === "graded" })}
           options={[{ value: "raw", label: "Raw" }, { value: "graded", label: "Graded" }]} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

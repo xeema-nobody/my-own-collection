@@ -13,11 +13,12 @@ from app.config import enabled_games
 from app.db.models import CollectionIn, DeckCardIn
 from app.services import collection as collection_svc
 from app.services import collection_query as cq
+from app.services import ownership as own
 from app.services import sale, valuation_cache
 
 
-def make_key(card_id: str, variant: str | None, language: str) -> str:
-    return f"{card_id}|{variant or ''}|{language}"
+def make_key(card_id: str, variant: str | None, language: str, ownership: str | None = None) -> str:
+    return own.key(f"{card_id}|{variant or ''}|{language}", ownership)
 
 
 def oid(id_: str) -> ObjectId:
@@ -33,12 +34,12 @@ async def add(db, i: DeckCardIn) -> dict:
     if not await db.cards.find_one({"_id": i.card_id}, {"_id": 1}):
         raise HTTPException(404, "card not found")
     now = datetime.now(timezone.utc)
-    key = make_key(i.card_id, i.variant, i.language)
+    key = make_key(i.card_id, i.variant, i.language, i.ownership)
     await db.deck_cards.update_one(
         gf(stack_key=key),
         {"$inc": {"quantity": i.quantity}, "$set": {"updated_at": now},
          "$setOnInsert": {"game": current(), "stack_key": key, "card_id": i.card_id, "variant": i.variant, "language": i.language,
-                          "condition": None, "grading": None, "notes": i.notes, "created_at": now}},
+                          "ownership": i.ownership, "condition": None, "grading": None, "notes": i.notes, "created_at": now}},
         upsert=True)
     return out(await db.deck_cards.find_one(gf(stack_key=key)))
 
@@ -48,7 +49,7 @@ async def bulk_add(db, items: list[DeckCardIn]) -> dict:
     added). All items are validated first; on any bad item nothing is written. Duplicate items are merged."""
     merged: dict[str, DeckCardIn] = {}
     for i in items:
-        k = make_key(i.card_id, i.variant, i.language)
+        k = make_key(i.card_id, i.variant, i.language, i.ownership)
         merged[k] = i.model_copy(update={"quantity": min(merged[k].quantity + i.quantity, 999)}) if k in merged else i
     ids = list({i.card_id for i in merged.values()})
     cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": ids}}, {"variants": 1})}
@@ -89,9 +90,9 @@ def out(d: dict) -> dict:
     return d
 
 
-async def valuate(db) -> list[dict]:
+async def valuate(db, ownership: str = "all") -> list[dict]:
     """Deck stacks valued like raw copies (same resolver as the collection, own rows, never cached with it)."""
-    return await collection_svc.valuate_items(db, await db.deck_cards.find(gf()).to_list(None))
+    return await collection_svc.valuate_items(db, await db.deck_cards.find({**gf(), **own.flt(ownership)}).to_list(None))
 
 
 def pool_value(rows: list[dict]) -> dict:
@@ -101,8 +102,8 @@ def pool_value(rows: list[dict]) -> dict:
 
 
 async def list_items(db, q: cq.Query, supertype: str | None = None, copies_min: int | None = None,
-                     reservation: str | None = None) -> dict:
-    rows = await valuate(db)
+                     reservation: str | None = None, ownership: str = "all") -> dict:
+    rows = await valuate(db, ownership)
     held = await reserved_map(db)
     decks = {}
     if held:
@@ -124,15 +125,15 @@ async def list_items(db, q: cq.Query, supertype: str | None = None, copies_min: 
     return {**page, "pool": pool_value(rows)}
 
 
-async def facets(db) -> dict:
-    rows = await valuate(db)
+async def facets(db, ownership: str = "all") -> dict:
+    rows = await valuate(db, ownership)
     f = cq.facets(rows)
     f["supertypes"] = sorted({(r["card"] or {}).get("supertype") for r in rows if (r["card"] or {}).get("supertype")})
     return f
 
 
-async def summary(db) -> dict:
-    return pool_value(await valuate(db))
+async def summary(db, ownership: str = "all") -> dict:
+    return pool_value(await valuate(db, ownership))
 
 
 async def patch(db, id_: str, quantity: int | None, notes: str | None) -> dict:
@@ -188,7 +189,7 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
     await _log_move(db, "to_deck", it, qty, {"condition": it.get("condition"), "acquired": it.get("acquired"),
                                                "from_stack_id": str(it["_id"])})
     stack = await add(db, DeckCardIn(card_id=it["card_id"], variant=it.get("variant"), language=it.get("language") or "en",
-                                     quantity=qty))
+                                     quantity=qty, ownership=own.of(it)))
     left = it["quantity"] - qty
     try:
         if left <= 0:
@@ -211,7 +212,8 @@ async def move_to_collection(db, id_: str, quantity: int, condition: str) -> dic
     await _guard_reserved(db, id_, it["quantity"] - qty)
     await _log_move(db, "to_collection", it, qty, {"condition": condition, "from_stack_id": str(it["_id"])})
     stack = await collection_svc.add(db, CollectionIn(card_id=it["card_id"], variant=it.get("variant"),
-                                                      language=it.get("language") or "en", condition=condition, quantity=qty))
+                                                      language=it.get("language") or "en", condition=condition, quantity=qty,
+                                                      ownership=own.of(it)))
     res = await remove(db, id_, qty)
     return {"moved": qty, "deck_left": res["quantity"], "stack": stack}
 

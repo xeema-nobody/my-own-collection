@@ -2,6 +2,8 @@ import { useState } from "react";
 import { money, type Acquired, type ScanCard, type ScanSlab } from "../../lib/api";
 import { CONDITIONS, CONDITION_HELP, GRADERS, LANGUAGES, parseSlabGrade, type Choice } from "../../lib/scan";
 import AcquiredForm from "../AcquiredForm";
+import OwnershipPick from "../OwnershipPick";
+import { useOwnership, type Ownership } from "../../lib/ownership";
 import { Badge, Button, Field, Input, Select, Stepper } from "../ui";
 
 /** Details for the picked version: condition, language, quantity, optional cost. Remembers the last choice. */
@@ -9,7 +11,7 @@ export type SlabGrading = { company: string; grade: number; cert_number: string 
 export default function AddSheet({ card, initial, busy, error, slab, reportUrl, onBack, onAdd, savePhoto, onSavePhoto }: {
   savePhoto?: boolean; onSavePhoto?: (v: boolean) => void; // shown only when there is a scan photo to keep
   card: ScanCard; initial: Choice; busy?: boolean; error?: string | null; slab?: ScanSlab | null; reportUrl?: string | null; onBack: () => void;
-  onAdd: (body: { card_id: string; variant: string | null; language: string; condition?: string; grading?: SlabGrading; quantity: number; acquired?: Acquired }, choice: Choice) => void;
+  onAdd: (body: { card_id: string; variant: string | null; language: string; condition?: string; grading?: SlabGrading; quantity: number; acquired?: Acquired; ownership?: Ownership }, choice: Choice) => void;
 }) {
   // A slab (graded card): `slab` is what the label read (may be empty when the user said "slab" themselves).
   const [isSlab, setIsSlab] = useState(!!slab);
@@ -20,6 +22,7 @@ export default function AddSheet({ card, initial, busy, error, slab, reportUrl, 
   const [condition, setCondition] = useState(initial.condition);
   const [language, setLanguage] = useState(initial.language);
   const [qty, setQty] = useState(1);
+  const [ownership, setOwnership] = useOwnership();
   const [variant, setVariant] = useState<string | null>(card.variants[0] ?? null);
   const [acq, setAcq] = useState<Acquired | null>(initial.acquired);
   const certTrim = cert.replace(/\s+/g, "");
@@ -76,6 +79,7 @@ export default function AddSheet({ card, initial, busy, error, slab, reportUrl, 
         <p className="mt-1 text-xs text-muted">{CONDITION_HELP[condition]}</p>
       </Field>}
 
+      <OwnershipPick value={ownership} onChange={setOwnership} />
       <div className="flex items-end gap-4">
         <Field label="Language"><Select aria-label="Language" value={language} onChange={setLanguage} options={LANGUAGES.map(([value, label]) => ({ value, label }))} /></Field>
         <Field label="Copies"><Stepper label="copies" value={isSlab && certTrim ? 1 : qty} min={1} max={isSlab && certTrim ? 1 : 99} onChange={setQty} /></Field>
@@ -102,8 +106,8 @@ export default function AddSheet({ card, initial, busy, error, slab, reportUrl, 
           const choice = { condition, language, acquired: hasAcq ? acq : null };
           if (isSlab && slabGrade !== null) {
             const grading: SlabGrading = { company: grader, grade: slabGrade, cert_number: certTrim || null, ...(grader === "OTHER" ? { grader_name: graderName.trim() } : {}) };
-            onAdd({ card_id: card.id, variant, language, grading, quantity: q, ...extra }, choice);
-          } else onAdd({ card_id: card.id, variant, language, condition, quantity: q, ...extra }, choice);
+            onAdd({ card_id: card.id, variant, language, grading, quantity: q, ownership, ...extra }, choice);
+          } else onAdd({ card_id: card.id, variant, language, condition, quantity: q, ownership, ...extra }, choice);
         }}>
         {busy ? "Adding…" : isSlab ? "Add slab to collection" : `Add ${qty} to collection`}</Button>
     </div>);

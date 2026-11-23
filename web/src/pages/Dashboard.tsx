@@ -48,7 +48,7 @@ export default function Dashboard() {
   const hist30 = useQuery({ queryKey: ["history", "change30"], queryFn: () => api.history(30) });
   const brk = useQuery({ queryKey: ["breakdown", by], queryFn: () => api.breakdown(by) });
   const mov = useQuery({ queryKey: ["movers"], queryFn: () => api.movers(7) });
-  const top = useQuery({ queryKey: ["collection", "top"], queryFn: () => api.collection({ sort: "value", order: "desc", page_size: 8 }) });
+  const top = useQuery({ queryKey: ["collection", "top"], queryFn: () => api.collection({ sort: "value", order: "desc", page_size: 8, ownership: "selling" }) });
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: api.jobs, refetchInterval: 5000 });
   const { running } = usePriceFetchJob(() => qc.invalidateQueries());
   const refresh = useMutation({ mutationFn: () => api.refreshPrices("tracked"), onSuccess: () => qc.invalidateQueries() });
@@ -81,17 +81,18 @@ export default function Dashboard() {
 
       {sum.isLoading ? <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[0, 1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-20" />)}</div> : (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Kpi label="Value" value={money(s?.value)} hint={s?.estimated > 0 ? `${s.estimated} estimated` : undefined} />
+          <Kpi label="Selling stock value" value={money(s?.value)} hint={s?.estimated > 0 ? `${s.estimated} estimated` : undefined} />
+          <Kpi label="Own value" value={money(s?.own?.value)} hint={`${s?.own?.cards ?? 0} own card${s?.own?.cards === 1 ? "" : "s"}${s?.own?.unpriced > 0 ? `, ${s.own.unpriced} stack${s.own.unpriced === 1 ? "" : "s"} without a price` : ""}`} />
           <Kpi label="Change (30d)" value={delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta).toFixed(1)}%`}
             tone={delta == null ? undefined : delta >= 0 ? "ok" : "danger"} hint={delta == null ? "needs 2 snapshots" : undefined} />
-          <Kpi label="P/L" value={s?.pl == null ? "—" : money(s.pl)} tone={s?.pl == null ? undefined : s.pl >= 0 ? "ok" : "danger"}
+          <Kpi label="P/L (selling)" value={s?.pl == null ? "—" : money(s.pl)} tone={s?.pl == null ? undefined : s.pl >= 0 ? "ok" : "danger"}
             hint={plPct == null ? undefined : `${plPct >= 0 ? "+" : ""}${plPct.toFixed(1)}% vs cost`} />
           <Kpi label="P/L excl. pulled" value={s?.pl_ex_pulled == null ? "—" : money(s.pl_ex_pulled)} tone={s?.pl_ex_pulled == null ? undefined : s.pl_ex_pulled >= 0 ? "ok" : "danger"}
             hint={plxPct == null ? undefined : `${plxPct >= 0 ? "+" : ""}${plxPct.toFixed(1)}% vs cost`} />
           {(s?.listed_stacks ?? 0) > 0 && <Kpi label="Listed for sale" value={money(s.listed_value)} hint={`${s.listed_stacks} stack${s.listed_stacks === 1 ? "" : "s"}, part of Value`} />}
           {(s?.sealed?.stacks ?? 0) > 0 && <Kpi label="Sealed value" value={money(s.sealed.value)}
-            hint={`${s.sealed.units} sealed unit${s.sealed.units === 1 ? "" : "s"}, not in Value${s.sealed.unpriced > 0 ? `, ${s.sealed.unpriced} without a price` : ""}`} />}
-          <Kpi label="Cost" value={money(s?.cost)} hint={s?.cost_missing > 0 ? `${s.cost_missing} stack${s.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
+            hint={`${s.sealed.units} selling sealed unit${s.sealed.units === 1 ? "" : "s"}, not in Value${s.sealed.unpriced > 0 ? `, ${s.sealed.unpriced} without a price` : ""}`} />}
+          <Kpi label="Selling cost" value={money(s?.cost)} hint={s?.cost_missing > 0 ? `${s.cost_missing} stack${s.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
         </div>)}
 
       <ValueChart full height="h-72" />

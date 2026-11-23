@@ -19,7 +19,7 @@ describe("Deck cards page", () => {
     setup();
     renderPage(<DeckCards />, "/deck-cards");
     expect(await screen.findByText("Card 1")).toBeInTheDocument();
-    expect(screen.getByText("Deck-pool value")).toBeInTheDocument();
+    expect(screen.getByText("Selling deck-card value")).toBeInTheDocument();
     expect(screen.getByText(/1 stack without a price/)).toBeInTheDocument();
     expect(screen.getByText("no price")).toBeInTheDocument();
   });

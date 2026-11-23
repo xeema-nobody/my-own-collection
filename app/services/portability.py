@@ -17,13 +17,14 @@ MAX_ROWS = 20000
 # `name`, `set`, `number` are for humans reading the sheet; import ignores them.
 CSV_COLUMNS = ["card_id", "name", "set", "number", "variant", "language", "condition",
                "grade_company", "grade", "cert_number", "quantity", "acquired_type", "acquired_price",
-               "acquired_currency", "acquired_date", "acquired_source", "notes", "tags"]
+               "acquired_currency", "acquired_date", "acquired_source", "notes", "tags", "ownership"]
 
 
 def _item_row(d: dict) -> dict:
     """Stored item -> CollectionIn-shaped dict (no ids, no stack_key)."""
     row = {k: d.get(k) for k in ("card_id", "variant", "language", "condition", "grading",
                                  "quantity", "acquired", "notes")}
+    row["ownership"] = "own" if d.get("ownership") == "own" else "selling"
     row["tags"] = d.get("tags") or []
     row["created_at"] = d["created_at"].isoformat() if d.get("created_at") else None
     return row
@@ -56,7 +57,7 @@ async def to_csv(db, items: list[dict]) -> str:
             "cert_number": g.get("cert_number"), "quantity": i["quantity"],
             "acquired_type": a.get("type"), "acquired_price": a.get("price"), "acquired_currency": a.get("currency"),
             "acquired_date": a.get("date"), "acquired_source": a.get("source"),
-            "notes": i["notes"], "tags": ";".join(i["tags"])})
+            "notes": i["notes"], "tags": ";".join(i["tags"]), "ownership": i.get("ownership") or "selling"})
     return out.getvalue()
 
 
@@ -65,6 +66,7 @@ def _csv_row(r: dict) -> dict:
     row = {"card_id": v.get("card_id"), "variant": v.get("variant"),
            "language": v.get("language") or "en", "condition": v.get("condition"),
            "quantity": v.get("quantity") or 1, "notes": r.get("notes") or None,
+           "ownership": v.get("ownership") or "selling",
            "tags": [t.strip() for t in (v.get("tags") or "").split(";") if t.strip()]}
     if v.get("grade_company") or v.get("grade"):
         row["grading"] = {"company": v.get("grade_company"), "grade": v.get("grade"),

@@ -16,6 +16,9 @@ import PresetBar from "../components/collection/PresetBar";
 import { Value, detail, whyEstimated } from "../components/collection/parts";
 import { useUrlState } from "../lib/urlState";
 import { useStoredState } from "../lib/storedState";
+import OwnershipSwitch from "../components/OwnershipSwitch";
+import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
+import type { OwnershipScope } from "../lib/ownership";
 import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, activeFilterCount, toApiQuery } from "../lib/collectionList";
 import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
@@ -92,12 +95,15 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
         </div>
       </div>
       <CostSection i={i} />
-      <SalePanel key={`${i.id}-${JSON.stringify(i.sale)}`} id={i.id} sale={i.sale} onPublish={onPublish} />
+      {i.ownership === "own"
+        ? <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
+        : <SalePanel key={`${i.id}-${JSON.stringify(i.sale)}`} id={i.id} sale={i.sale} onPublish={onPublish} />}
       <PhotosPanel key={`photos-${i.id}`} id={i.id} graded={!!i.grading} />
       {i.card?.kind === "sealed" && <OpenProduct id={i.id} quantity={i.quantity} name={i.card?.name ?? "product"}
         setId={i.card?.set?.ref_id} setName={i.card?.set?.name} language={i.language ?? "en"} onDone={onGone} />}
       {!i.grading && i.card?.kind !== "sealed" && (i.sale?.status ?? "none") === "none" && <MoveToDeck id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} onDone={onGone} />}
-      <RemoveStack id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} cost={i.cost} onDone={onGone} />
+      <MoveOwnership kind="collection" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onGone} />
+      <RemoveStack id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} cost={i.cost} own={i.ownership === "own"} onDone={onGone} />
       <SourceCompare row={i} />
     </div>);
 }
@@ -115,20 +121,22 @@ export default function Collection() {
   const cached = { staleTime: 60_000, gcTime: 30 * 60_000 };
   const sum = useQuery({ queryKey: ["collection", "summary"], queryFn: api.collectionSummary, ...cached });
   const sealedView = f.kind === "sealed";
-  const facets = useQuery({ queryKey: ["collection", "facets", f.kind], queryFn: () => api.collectionFacets(f.kind), ...cached });
+  const facets = useQuery({ queryKey: ["collection", "facets", f.kind, f.ownership], queryFn: () => api.collectionFacets(f.kind, f.ownership), ...cached });
   const query = toApiQuery(f);
   const list = useQuery({ queryKey: ["collection", "list", query], queryFn: () => api.collection(query), placeholderData: keepPreviousData, ...cached });
   const s = sum.data;
+  const sealedS = f.ownership === "own" ? s?.own?.sealed : s?.sealed;
   const { running } = usePriceFetchJob(() => qc.invalidateQueries({ queryKey: ["collection"] }));
   const fetchMissing = useMutation({ mutationFn: () => api.fetchPrices({ missing: true }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
   const bulk = useMutation({ mutationFn: (acquired: any) => api.bulkAcquired([...picked], acquired),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["stack-history"] }); } });
   // card id + copies of every picked stack, kept as they are picked so a selection can span pages
-  const info = useRef(new Map<string, { card_id: string; quantity: number }>());
-  const remember = (x: any) => info.current.set(x.id, { card_id: x.card_id, quantity: x.quantity });
+  const info = useRef(new Map<string, { card_id: string; quantity: number; ownership?: string }>());
+  const remember = (x: any) => info.current.set(x.id, { card_id: x.card_id, quantity: x.quantity, ownership: x.ownership });
   const pickedIds = [...picked];
   const pickedCards = [...new Set(pickedIds.map((id) => info.current.get(id)?.card_id).filter(Boolean) as string[])];
+  const anyOwnPicked = pickedIds.some((id) => info.current.get(id)?.ownership === "own");
   const pickedCopies = pickedIds.reduce((n, id) => n + (info.current.get(id)?.quantity ?? 0), 0);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [saleOpen, setSaleOpen] = useState(false);
@@ -157,6 +165,7 @@ export default function Collection() {
         <div className="flex items-center gap-3">
           <SegmentedControl label="Collection kind" value={sealedView ? "sealed" : "cards"} onChange={(v) => { setPicked(new Set()); set({ kind: v === "sealed" ? "sealed" : "", page: "1" }); }}
             options={[{ value: "cards", label: "Cards" }, { value: "sealed", label: "Sealed" }]} />
+          <OwnershipSwitch value={f.ownership as OwnershipScope} onChange={(v) => { setPicked(new Set()); set({ ownership: v, page: "1" }); }} />
           {sealedView
             ? <Button size="sm" onClick={() => setSealedOpen(true)}>Add sealed product</Button>
             : <Button variant="secondary" size="sm" onClick={() => setPhoneOpen(true)}><ScanLine size={14} />Add by scanning</Button>}
@@ -167,14 +176,18 @@ export default function Collection() {
       <QueryError q={sum} label="Summary" />
       {sum.isLoading && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[0, 1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-20" />)}</div>}
       {s && sealedView && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Sealed value" value={money(s.sealed?.value)} hint={s.sealed?.unpriced > 0 ? `${s.sealed.unpriced} stack${s.sealed.unpriced === 1 ? "" : "s"} without a price` : "not part of the card Value"} />
-        <Kpi label="Sealed cost" value={money(s.sealed?.cost)} hint={s.sealed?.cost_missing > 0 ? `${s.sealed.cost_missing} stack${s.sealed.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
-        <Kpi label="Units" value={s.sealed?.units ?? 0} />
-        <Kpi label="Stacks" value={s.sealed?.stacks ?? 0} />
+        <Kpi label="Sealed value" value={money(sealedS?.value)} hint={sealedS?.unpriced > 0 ? `${sealedS.unpriced} stack${sealedS.unpriced === 1 ? "" : "s"} without a price` : "not part of the card Value"} />
+        <Kpi label="Sealed cost" value={money(sealedS?.cost)} hint={sealedS?.cost_missing > 0 ? `${sealedS.cost_missing} stack${sealedS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
+        <Kpi label="Units" value={sealedS?.units ?? 0} />
+        <Kpi label="Stacks" value={sealedS?.stacks ?? 0} />
       </div>}
-      {s && !sealedView && <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-        <Kpi label="Cards" value={s.cards} hint={`${s.distinct} distinct`} />
-        <Kpi label="Value" value={money(s.value)} />
+      {s && !sealedView && f.ownership === "own" && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Kpi label="Own cards" value={s.own?.cards ?? 0} hint={`${s.own?.stacks ?? 0} stacks`} />
+        <Kpi label="Own value" value={money(s.own?.value)} hint={s.own?.unpriced > 0 ? `${s.own.unpriced} stack${s.own.unpriced === 1 ? "" : "s"} without a price` : "not part of the selling stock"} />
+      </div>}
+      {s && !sealedView && f.ownership !== "own" && <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+        <Kpi label="Cards (selling)" value={s.cards} hint={`${s.distinct} distinct`} />
+        <Kpi label="Selling stock value" value={money(s.value)} />
         <Kpi label="Cost" value={money(s.cost)} hint={s.cost_missing > 0 ? `${s.cost_missing} stack${s.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
         <Kpi label="P/L" value={s.pl == null ? "—" : money(s.pl)} tone={s.pl == null ? undefined : s.pl >= 0 ? "ok" : "danger"}
           hint={s.pl != null && s.cost_basis_cost ? `${s.pl >= 0 ? "+" : ""}${((s.pl / s.cost_basis_cost) * 100).toFixed(1)}% of cost` : undefined} />
@@ -215,8 +228,9 @@ export default function Collection() {
         <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
         <Button size="sm" onClick={() => { bulk.reset(); setBulkOpen(true); }}>Edit cost &amp; type</Button>
         <Button size="sm" variant="secondary" disabled={!!running || fetchPicked.isPending} onClick={() => fetchPicked.mutate()}>Fetch prices</Button>
-        <Button size="sm" variant="secondary" onClick={() => { saleBulk.reset(); setSaleOpen(true); }}>Sale status</Button>
-        <Button size="sm" variant="secondary" onClick={() => { setPackIds(pickedIds); setPackOpen(true); }}>Listing pack</Button>
+        {!anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => { saleBulk.reset(); setSaleOpen(true); }}>Sale status</Button>}
+        {!anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => { setPackIds(pickedIds); setPackOpen(true); }}>Listing pack</Button>}
+        <BulkMoveOwnership kind="collection" ids={pickedIds} onDone={() => setPicked(new Set())} />
         <Button size="sm" variant="secondary" onClick={() => setRemoveOpen(true)}>Remove</Button>
         <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
         {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows at the top of the page.</span>}
@@ -239,7 +253,7 @@ export default function Collection() {
                 <Td>{i.card?.images?.small && <img src={i.card.images.small} alt="" loading="lazy" className="h-12 rounded-sm" />}</Td>
                 <Td><Link className="font-medium hover:underline" to={`/cards/${encodeURIComponent(i.card_id)}`} onClick={(e) => e.stopPropagation()}>{i.card?.name}</Link></Td>
                 <Td className="text-muted">{i.card?.set?.name}{i.card?.kind === "sealed" ? "" : ` #${i.card?.number}`}</Td>
-                <Td className="text-muted">{detail(i)} <SaleBadge sale={i.sale} /></Td>
+                <Td className="text-muted">{detail(i)} {i.ownership === "own" && <Badge tone="accent">Own</Badge>} <SaleBadge sale={i.sale} /></Td>
                 <Td num>{i.quantity}</Td>
                 <Td num><Value i={i} /></Td>
                 <Td num><div>{money(i.cost)}</div><AcqBadge type={i.acquired?.type} /></Td>

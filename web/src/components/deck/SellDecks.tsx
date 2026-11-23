@@ -54,8 +54,9 @@ function Create() {
       </div>
       {kind !== "mystery" && (ready.length === 0 ? <p className="text-sm text-muted">No ready decks yet.</p> :
         <div className="grid gap-1 sm:grid-cols-2">{ready.map((d) => (
-          <Checkbox key={d.id} label={<span>{d.name} <span className="text-xs text-muted">{d.level} · {d.estimate.value == null ? "no price" : money(d.estimate.value)}</span></span>}
-            checked={ids.includes(d.id)} onChange={() => toggle(d.id)} />))}</div>)}
+          <Checkbox key={d.id} label={<span>{d.name} <span className="text-xs text-muted">{d.level} · {d.estimate.value == null ? "no price" : money(d.estimate.value)}</span>
+            {d.has_own && <span className="text-xs text-warn"> · uses an own card: move it to Selling first</span>}</span>}
+            disabled={!!d.has_own} checked={ids.includes(d.id)} onChange={() => toggle(d.id)} />))}</div>)}
       {kind === "mystery" && <p className="text-xs text-muted">The deck is drawn at random from decks marked random-eligible at this level when you mark the listing sold.</p>}
       {make.error && <p role="alert" className="text-sm text-danger">{(make.error as Error).message}</p>}
     </section>);

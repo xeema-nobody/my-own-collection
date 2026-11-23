@@ -7,6 +7,7 @@ from app.game import current, gf
 from app.config import DEFAULT_GAME
 from app.db.models import CollectionIn
 from app.services import acquisition
+from app.services import ownership as own
 from app.services import slab
 from app.config import settings
 from app.providers.price import registry
@@ -35,16 +36,16 @@ def _company(g: dict | None) -> str:
 
 
 def make_stack_key(card_id: str, variant: str | None, language: str, condition: str | None,
-                   grading) -> str:
-    """`grading` is a Grading model, a stored dict or None."""
+                   grading, ownership: str | None = None) -> str:
+    """`grading` is a Grading model, a stored dict or None. Selling keeps the pre-ownership key, own adds `|own`."""
     g = grading.model_dump() if hasattr(grading, "model_dump") else grading
-    return "|".join(map(str, [card_id, variant or "", language, condition or "",
-                              _company(g), g["grade"] if g else "",
-                              g.get("cert_number") or "" if g else ""]))
+    return own.key("|".join(map(str, [card_id, variant or "", language, condition or "",
+                                      _company(g), g["grade"] if g else "",
+                                      g.get("cert_number") or "" if g else ""])), ownership)
 
 
 def stack_key(i: CollectionIn) -> str:
-    return make_stack_key(i.card_id, i.variant, i.language, i.condition, i.grading)
+    return make_stack_key(i.card_id, i.variant, i.language, i.condition, i.grading, i.ownership)
 
 
 async def add(db, i: CollectionIn) -> dict:
@@ -60,9 +61,13 @@ async def _add(db, i: CollectionIn) -> dict:
     now = datetime.now(timezone.utc)
     key = stack_key(i)
     existing = await db.collection_items.find_one({"stack_key": key})
-    if existing is not None and i.grading and i.grading.cert_number:
-        # one physical slab: scanning it again changes nothing (idempotent), the caller is told
-        return _out(existing) | {"type_conflict": False, "duplicate": True}
+    if i.grading and i.grading.cert_number:
+        # one physical slab: scanning it again changes nothing (idempotent), the caller is told. Own or selling:
+        # the same cert is never two stacks.
+        base = own.base_key(key)
+        twin = existing or await db.collection_items.find_one({"stack_key": {"$in": [base, own.key(base, own.OWN)]}})
+        if twin is not None:
+            return _out(twin) | {"type_conflict": False, "duplicate": True}
     doc = i.model_dump(mode="json", exclude={"quantity"})
     if doc.get("grading"):
         doc["grading"] = await slab.enrich_grading(db, doc["grading"])
@@ -152,15 +157,19 @@ async def in_game(db, items: list[dict]) -> list[dict]:
     return [i for i in items if tcg.get(i["card_id"], DEFAULT_GAME) == current()]
 
 
-async def valuate(db, filt: dict | None = None, as_of: datetime | None = None, kind: str = "cards") -> list[dict]:
+async def valuate(db, filt: dict | None = None, as_of: datetime | None = None, kind: str = "cards",
+                  ownership: str = "all") -> list[dict]:
     """Items joined with card + best price (see services/valuation.py). Base-currency cents for the
     whole stack; None = unpriced. `values[source]` = value when only that source is used.
     `as_of` revalues the same items at a past date from the observation log + sales (see services/movers.py).
     `kind` keeps sealed products out of every card total unless asked (`sealed` / `all`).
+    `ownership` (`all` default | `own` | `selling`; a row with none is selling) keeps one side: headline totals,
+    P/L and snapshots use `selling`, the lists use `all`.
     The unfiltered, current valuation is cached (services/valuation_cache.py): treat its rows as read-only."""
     if not filt and as_of is None:
-        return by_game(by_kind(await valuation_cache.get_rows(db, _valuate_all), kind))
-    return by_game(by_kind(await valuate_items(db, await db.collection_items.find(filt or {}).to_list(None), as_of), kind))
+        return own.by_scope(by_game(by_kind(await valuation_cache.get_rows(db, _valuate_all), kind)), ownership)
+    rows = await valuate_items(db, await db.collection_items.find(filt or {}).to_list(None), as_of)
+    return own.by_scope(by_game(by_kind(rows, kind)), ownership)
 
 
 async def _valuate_all(db) -> list[dict]:
@@ -207,7 +216,7 @@ async def valuate_wishlist(db, as_of: datetime | None = None) -> list[dict]:
 def present(v: dict) -> dict:
     c = v["card"] or {}
     pl = None if v["value"] is None or v["cost"] is None else v["value"] - v["cost"]
-    return {**_out(v["item"]), "cost": v["cost"], "pl": pl, "card": {k: c.get(k) for k in (
+    return {**_out(v["item"]), "ownership": own.of(v["item"]), "cost": v["cost"], "pl": pl, "card": {k: c.get(k) for k in (
         "_id", "name", "number", "rarity", "set", "images", "kind", "sealed_type", "edition")} if c else None,
         **{k: v[k] for k in ("value", "values", "sources", "estimated", "price_kind", "source", "match",
                              "grade_key_used", "thin", "sample_size", "as_of", "observed_on", "stale",
@@ -237,6 +246,8 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
     it = await db.collection_items.find_one({"_id": oid(item_id)})
     if not it:
         raise HTTPException(404, "item not found")
+    if reason == "sold":
+        own.guard_selling(it, "a sale")
     qty = min(quantity, it["quantity"])
     now = datetime.now(timezone.utc)
     sold = reason == "sold"

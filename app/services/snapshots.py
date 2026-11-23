@@ -6,6 +6,7 @@ from app.config import DEFAULT_GAME, enabled_games
 from app.game import current, gf, use_game
 from app.config import settings
 from app.services import acquisition, alerts, reprice, sealed
+from app.services import ownership as own
 from app.services.collection import source_ids, valuate
 
 log = logging.getLogger(__name__)
@@ -15,7 +16,9 @@ VALUATION_VERSION = 2
 
 async def take_snapshot(db) -> dict:
     """Idempotent per UTC date. Same valuation as the collection screens (graded-aware)."""
-    vals = await valuate(db)
+    every = await valuate(db)                       # alerts judge stack / card rules on both sides
+    vals = own.by_scope(every, own.SELLING)         # headline, cost and P/L stay on the selling stock
+    mine = own.by_scope(every, own.OWN)
     srcs = [s for s in source_ids() if any(v["values"][s] is not None for v in vals)]
     totals = {s: 0 for s in srcs}
     unpriced = {s: 0 for s in srcs}
@@ -47,12 +50,16 @@ async def take_snapshot(db) -> dict:
            "card_count": sum(v["item"]["quantity"] for v in vals), "unpriced_count": unpriced,
            "needs_price_count": sum(1 for v in vals if v["needs_price"]),
            "ref_raw_value": sum(v["ref_raw_value"] or 0 for v in vals), "valuation_version": VALUATION_VERSION,
-           "sealed_value": (await sealed.summary(db))["value"],
+           "sealed_value": (await sealed.summary(db, own.SELLING))["value"],
+           # Step 10A: the own collection beside the selling stock (older docs lack these)
+           "own_value": sum(v["value"] or 0 for v in mine), "own_cards": sum(v["item"]["quantity"] for v in mine),
+           "own_stacks": len(mine), "own_unpriced": sum(1 for v in mine if v["value"] is None),
+           "own_sealed_value": (await sealed.summary(db, own.OWN))["value"],
            "breakdowns": {"by_set": dict(by_set), "by_rarity": dict(by_rarity), "by_tcg": dict(by_tcg)},
            "taken_at": datetime.now(timezone.utc)}
     await db.collection_snapshots.update_one(gf(date=date), {"$set": doc}, upsert=True)
     try:
-        await alerts.evaluate(db, vals)
+        await alerts.evaluate(db, every)
     except Exception:  # noqa: BLE001 - alerts must never break a snapshot
         log.exception("alert evaluation failed")
     await reprice.evaluate(db)   # listed stacks: price moves + sold comps (never raises)

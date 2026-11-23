@@ -5,7 +5,7 @@ even at 10k stacks. Money = integer cents. Rows are read-only."""
 from dataclasses import dataclass, field
 
 from app.providers.catalog.common import norm
-from app.services import acquisition, sale
+from app.services import acquisition, ownership, sale
 from app.services.collection import present
 
 SORTS = ("added", "value", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed")
@@ -35,6 +35,7 @@ class Query:
     sale: str | None = None                 # none|ready|listed|reserved|withdrawn|active (anything but none)
     platform: str | None = None             # a listing exists on this platform
     has_photos: bool | None = None          # needs extra["photo_ids"] (stack ids that have photos)
+    ownership: str | None = None            # own | selling (a row with none is selling); None / all = both
     sort: str = "added"
     order: str | None = None
     page: int = 1
@@ -71,6 +72,8 @@ def _matches(r: dict, q: Query, text: str) -> bool:
     it, c = r["item"], _card(r)
     g = it.get("grading")
     if q.card_id and it["card_id"] != q.card_id:
+        return False
+    if q.ownership in ("own", "selling") and ownership.of(it) != q.ownership:
         return False
     if q.graded is not None and bool(g) != q.graded:
         return False
@@ -192,4 +195,5 @@ def facets(rows: list[dict]) -> dict:
             "conditions": count(r["item"].get("condition") for r in rows),
             "graders": count(g.get("company") for g in gr), "grades": grades,
             "sale_statuses": count(sale.status_of(r["item"]) for r in rows),
+            "ownerships": count(ownership.of(r["item"]) for r in rows),
             "platforms": count(l["platform"] for r in rows for l in sale.sale_of(r["item"]).get("listings") or [])}

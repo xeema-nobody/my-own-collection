@@ -87,7 +87,7 @@ export type BulkRemoveResult = { removed: number; copies?: number; failed: numbe
 export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; card: { name: string; number: string; set: string; image: string | null } | null };
 
 export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other";
-export type SealedIn = { set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null };
+export type SealedIn = { ownership?: "own" | "selling"; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null };
 export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
 
 /** One card version offered by the phone scanner (`/api/scan/*`). Money = cents in the base currency. */
@@ -165,13 +165,15 @@ export type FacetValue = { value: string; count: number; label?: string };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
 export type DeckPool = { stacks: number; cards: number; value: number; unpriced: number };
-export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number };
+export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number; ownership?: "own" | "selling" };
+export type OwnershipMoveResult = { to: "own" | "selling"; moved: number; failed: number; copies: number;
+  results: { id: string; ok: boolean; moved?: number; stack_id?: string; error?: string }[] };
 export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
 export type DeckLevel = "beginner" | "intermediate" | "advanced";
 export type DeckPower = "casual" | "mid" | "strong";
 export type DeckEstimate = { value: number | null; unpriced: number };
 export type DeckHead = { id: string; name: string; level: DeckLevel; power: DeckPower; theme: string | null; notes: string | null;
-  energy: Record<string, number>; allow_missing: boolean; random_eligible: boolean; total: number; ready: boolean; verdict: string; estimate: DeckEstimate; updated_at: string };
+  energy: Record<string, number>; allow_missing: boolean; random_eligible: boolean; total: number; ready: boolean; verdict: string; estimate: DeckEstimate; has_own?: boolean; updated_at: string };
 export type DeckEntryOut = { stack_id: string; card_id: string; variant: string | null; quantity: number; max: number; stack_quantity: number; name: string;
   supertype: string | null; subtypes: string[]; value: number | null; unit: number | null; image: string | null; set: string | null; number: string | null };
 export type ListingKind = "single" | "bundle" | "mystery";
@@ -231,7 +233,9 @@ export const api = {
   filters: () => req<any>("/api/filters"),
   ownedItems: (cardId: string) => req<any>("/api/collection" + qs({ card_id: cardId })),
   collection: (p: Record<string, unknown>) => req<CollectionPage>("/api/collection" + qs(p)),
-  collectionFacets: (kind?: string) => req<CollectionFacets>("/api/collection/facets" + qs({ kind })),
+  collectionFacets: (kind?: string, ownership?: string) => req<CollectionFacets>("/api/collection/facets" + qs({ kind, ownership })),
+  moveOwnership: (kind: "collection" | "deck", moves: { id: string; quantity?: number }[], to: "own" | "selling") =>
+    req<OwnershipMoveResult>(kind === "deck" ? "/api/deck-cards/move-ownership" : "/api/collection/move-ownership", post({ moves, to })),
   presets: (scope: PresetScope) => req<Preset[]>("/api/collection/presets" + qs({ scope })),
   savePreset: (b: { name: string; scope: PresetScope; query: Record<string, string> }) => req<Preset>("/api/collection/presets", post(b)),
   deletePreset: (id: string) => req<void>(`/api/collection/presets/${id}`, { method: "DELETE" }),
@@ -342,10 +346,10 @@ export const api = {
   deletePhoto: (id: string) => req<void>(`/api/photos/${id}`, { method: "DELETE" }),
   photoStats: () => req<{ count: number; bytes: number }>("/api/photos/stats"),
   scanUndo: (eventId: string) => req<ScanUndone>("/api/scan/undo", post({ event_id: eventId })),
-  scanAddDeck: (b: { card_id: string; variant: string | null; language: string; quantity: number }, sessionId?: string | null) =>
+  scanAddDeck: (b: { card_id: string; variant: string | null; language: string; quantity: number; ownership?: "own" | "selling" }, sessionId?: string | null) =>
     req<ScanAdded>("/api/scan/add-deck" + qs({ session_id: sessionId }), post(b)),
   deckCards: (p: Record<string, unknown>) => req<DeckCardsPage>("/api/deck-cards" + qs(p)),
-  deckCardsFacets: () => req<DeckCardsFacets>("/api/deck-cards/facets"),
+  deckCardsFacets: (ownership?: string) => req<DeckCardsFacets>("/api/deck-cards/facets" + qs({ ownership })),
   deckCardsCalculatePrices: (onlyMissing = true) => req<{ started: boolean }>("/api/deck-cards/prices" + qs({ only_missing: onlyMissing }), { method: "POST" }),
   deckCardsBulkAdd: (items: DeckBulkItem[]) => req<{ added_cards: number; added_copies: number; stacks: number }>("/api/deck-cards/bulk-add", post({ items })),
   deckCardsSetCounts: (set: string) => req<Record<string, number>>("/api/deck-cards/set-counts" + qs({ set })),
@@ -384,7 +388,7 @@ export const api = {
     req<{ state: PlaytestState }>(`/api/decks/${id}/playtest/act`, post({ state, action, slot })),
   playtestStats: (id: string, n: number) => req<PlaytestStats>(`/api/decks/${id}/playtest/stats` + qs({ n })),
   deckPrices: (id: string) => req<{ started: boolean; cards: number }>(`/api/decks/${id}/prices`, { method: "POST" }),
-  deckCardsSummary: () => req<DeckPool>("/api/deck-cards/summary"),
+  deckCardsSummary: (ownership?: string) => req<DeckPool>("/api/deck-cards/summary" + qs({ ownership })),
   deckCardPatch: (id: string, b: { quantity?: number; notes?: string }) => req<any>(`/api/deck-cards/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   deckCardRemove: (id: string, quantity?: number) => req<{ deleted: boolean; quantity: number; removed: number }>(`/api/deck-cards/${id}` + qs({ quantity }), { method: "DELETE" }),
   deckCardToCollection: (id: string, quantity: number, condition: string) => req<{ moved: number; deck_left: number }>(`/api/deck-cards/${id}/move-to-collection`, post({ quantity, condition })),

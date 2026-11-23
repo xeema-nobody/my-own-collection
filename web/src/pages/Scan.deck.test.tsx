@@ -27,7 +27,7 @@ describe("Scan page: Deck cards mode", () => {
     await user.click(screen.getByRole("button", { name: /Add 3 to Deck cards/ }));
     expect(await screen.findByText(/Added: Charizard, Base \(deck cards\)/)).toBeInTheDocument();
     const call = api.mock.calls.find(([u]) => String(u).includes("/api/scan/add-deck"))!;
-    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ card_id: "pokemon:base1-4", variant: "holofoil", language: "en", quantity: 3 });
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ card_id: "pokemon:base1-4", variant: "holofoil", language: "en", quantity: 3, ownership: "selling" });
     expect(api.mock.calls.some(([u]) => String(u).endsWith("/api/scan/add"))).toBe(false);
     expect(localStorage.getItem("scan.deckCopies")).toBe("3");
   });

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.game import current, gf
 from app.db.models import ENERGY_TYPES, CandPlaytest, DeckIn, DeckPatch, DeckEntry, ProposalAccept, ProposeIn
 from app.services import deck_cards as inv
+from app.services import ownership as own
 from app.services import deck_proposals, deck_rules, playtest
 from app.services.refresh import refresh_prices
 
@@ -40,7 +41,7 @@ def _entry(row: dict, qty: int) -> dict:
             "types": c.get("types") or [], "evolves_from": c.get("evolves_from"), "attacks": c.get("attacks") or [],
             "abilities": c.get("abilities") or [], "has_data": "attacks" in c, "hp": c.get("hp"), "retreat": c.get("retreat"), "weaknesses": c.get("weaknesses") or [],
             "regulation_mark": c.get("regulation_mark"), "trainer_type": c.get("trainer_type"), "effect_text": c.get("effect_text"),
-            "value": None if unit is None else round(unit * qty), "unit": None if unit is None else round(unit),
+            "ownership": own.of(it), "value": None if unit is None else round(unit * qty), "unit": None if unit is None else round(unit),
             "image": (c.get("images") or {}).get("small"), "set": (c.get("set") or {}).get("name"), "number": c.get("number")}
 
 
@@ -79,7 +80,7 @@ def _head(d: dict, entries: list[dict], rep: dict) -> dict:
     return {"id": str(d["_id"]), "name": d["name"], "level": d["level"], "power": d["power"], "theme": d.get("theme"),
             "notes": d.get("notes"), "energy": d.get("energy") or {}, "allow_missing": bool(d.get("allow_missing")), "random_eligible": bool(d.get("random_eligible")),
             "total": rep["counts"]["total"], "ready": rep["ready"], "verdict": rep["verdict"],
-            "estimate": estimate(entries), "updated_at": d["updated_at"].isoformat()}
+            "estimate": estimate(entries), "has_own": any(e.get("ownership") == "own" for e in entries), "updated_at": d["updated_at"].isoformat()}
 
 
 async def list_decks(db) -> list[dict]:
