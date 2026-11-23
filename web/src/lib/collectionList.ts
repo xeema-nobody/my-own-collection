@@ -2,11 +2,11 @@
 export const COLLECTION_DEFAULTS = {
   q: "", set: "", rarity: "", type: "", language: "", condition: "", graded: "", grader: "", grade: "", acquisition: "",
   price_min: "", price_max: "", pl: "", sale: "", platform: "", has_photos: "", needs_price: "", stale: "", cost_missing: "",
-  place: "", group: "", kind: "", ownership: "selling", sort: "added", order: "", page: "1", size: "50",
+  place: "", in_own: "", group: "", kind: "", ownership: "selling", sort: "added", order: "", page: "1", size: "50",
 };
 export type CollectionParams = typeof COLLECTION_DEFAULTS;
 export const FILTER_KEYS = ["q", "set", "rarity", "type", "language", "condition", "graded", "grader", "grade", "acquisition",
-  "price_min", "price_max", "pl", "sale", "platform", "has_photos", "needs_price", "stale", "cost_missing", "place"] as const;
+  "price_min", "price_max", "pl", "sale", "platform", "has_photos", "needs_price", "stale", "cost_missing", "place", "in_own"] as const;
 /** What a saved preset covers: the filters plus the sort. */
 export const PRESET_KEYS = [...FILTER_KEYS, "sort", "order"] as const;
 export const DEFAULT_DESC = ["added", "value", "cost", "pl", "qty", "updated", "listed"];

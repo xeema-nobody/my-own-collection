@@ -12,6 +12,7 @@ import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
 import type { OwnershipScope } from "../lib/ownership";
 import { BulkMoveToPlace } from "../components/MoveToPlace";
 import PlaceChips from "../components/PlaceChips";
+import OwnedBadge from "../components/OwnedBadge";
 import { groupOf, placeOptions, usePlaces } from "../lib/place";
 import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
 
@@ -28,6 +29,7 @@ export default function DeckCards() {
   const [resv, setResv] = useState("");
   const [own, setOwn] = useState<OwnershipScope>("selling");
   const [place, setPlace] = useState("");
+  const [inOwn, setInOwn] = useState("");
   const [group, setGroup] = useState(false);
   const places = usePlaces();
   const rowInfo = useRef(new Map<string, { quantity: number; name: string }>());
@@ -41,7 +43,7 @@ export default function DeckCards() {
   const [added, setAdded] = useState("");
   const [sel, setSel] = useState<any>(null);
   const params = { q: q.trim() || undefined, set: set || undefined, rarity: rarity || undefined, supertype: supertype || undefined,
-    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, ownership: own, place: place || undefined, ...(group ? { sort: "place", order: "asc" } : { sort, order }), page, page_size: size };
+    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, ownership: own, place: place || undefined, in_own: inOwn || undefined, ...(group ? { sort: "place", order: "asc" } : { sort, order }), page, page_size: size };
   const facets = useQuery({ queryKey: ["deck-cards", "facets", own], queryFn: () => api.deckCardsFacets(own), staleTime: 30_000 });
   const list = useQuery({ queryKey: ["deck-cards", "list", params], queryFn: () => api.deckCards(params), placeholderData: keepPreviousData });
   const calc = useMutation({ mutationFn: () => api.deckCardsCalculatePrices(true),
@@ -49,7 +51,7 @@ export default function DeckCards() {
   const pool = list.data?.pool;
   const items = list.data?.items ?? [];
   items.forEach((x: any) => rowInfo.current.set(x.id, { quantity: x.quantity, name: `${x.card?.name ?? x.card_id}` }));
-  const dirty = !!(q || set || rarity || supertype || copies || resv || place);
+  const dirty = !!(q || set || rarity || supertype || copies || resv || place || inOwn);
   const sortBy = (k: Sort) => { if (k === sort) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(k); setOrder(k === "name" || k === "set" ? "asc" : "desc"); } setPage(1); };
   const th = (label: string, k: Sort, num?: boolean) => <SortTh label={label} num={num} active={sort === k} dir={order} onSort={() => sortBy(k)} />;
   const f = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); };
@@ -81,8 +83,9 @@ export default function DeckCards() {
         <div className="w-36"><Select aria-label="Owned copies" value={copies} onChange={f(setCopies)} allLabel="Any copies" options={[2, 3, 4].map((n) => ({ value: String(n), label: `${n}+ copies` }))} /></div>
         <div className="w-36"><Select aria-label="Reservation" value={resv} onChange={f(setResv)} allLabel="Free + reserved" options={[{ value: "free", label: "Free only" }, { value: "reserved", label: "Reserved only" }]} /></div>
         <div className="w-48"><Select aria-label="Place" value={place} onChange={f(setPlace)} allLabel="Any place" options={[{ value: "none", label: "No place" }, ...placeOptions(places.data ?? [])]} /></div>
+        <div className="w-44"><Select aria-label="In own collection" value={inOwn} onChange={f(setInOwn)} allLabel="Own: any" options={[{ value: "yes", label: "In own collection" }, { value: "no", label: "Not in own collection" }]} /></div>
         <Checkbox label="Group by place" checked={group} onChange={(e) => { setGroup(e.target.checked); setPage(1); }} />
-        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPlace(""); setPage(1); }}>Clear filters</Button>}
+        {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPlace(""); setInOwn(""); setPage(1); }}>Clear filters</Button>}
       </div>
       {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
         <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
@@ -106,7 +109,7 @@ export default function DeckCards() {
               <div><div className="font-medium">{i.card?.name ?? i.card_id} {i.ownership === "own" && <Badge tone="accent">Own</Badge>}</div><div className="text-xs text-muted">{i.card?.rarity}{i.variant ? ` · ${i.variant}` : ""} · {String(i.language).toUpperCase()}</div></div></div></Td>
             <Td className="text-muted">{i.card?.set?.name} · #{i.card?.number}</Td>
             <Td num>{i.quantity}</Td>
-            <Td><PlaceChips i={i} /></Td>
+            <Td><PlaceChips i={i} /><div><OwnedBadge i={i} /></div></Td>
             <Td num>{i.value == null ? <span className="text-muted">no price</span> : money(Math.round(i.value / i.quantity))}</Td>
             <Td num>{i.value == null ? "—" : money(i.value)}</Td>
             <Td>{(i.reserved ?? 0) === 0 ? <Badge>free</Badge> : <div className="text-xs"><Badge>{`free ${i.free ?? 0} / reserved ${i.reserved}`}</Badge>
@@ -137,7 +140,7 @@ function Details({ i, onDone }: { i: any; onDone: () => void }) {
           <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">Open card</Button></Link></div></div>
       <div className="flex items-center gap-3"><span className="text-muted">Copies</span><Stepper label="deck copies" value={qty} min={1} max={999} onChange={setQty} />
         <Button size="sm" disabled={qty === i.quantity || save.isPending} onClick={() => save.mutate()}>Save</Button></div>
-      <section className="space-y-1 rounded border border-line p-3" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /></section>
+      <section className="space-y-1 rounded border border-line p-3" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       <MoveOwnership kind="deck" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onDone} />
       <form className="space-y-2 rounded border border-line p-3" aria-label="Move to collection" onSubmit={(e) => { e.preventDefault(); back.mutate(); }}>
         <div className="font-medium">Move to Collection</div>

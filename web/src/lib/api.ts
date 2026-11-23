@@ -168,6 +168,12 @@ export type DeckPool = { stacks: number; cards: number; value: number; unpriced:
 export type DeckBulkItem = { card_id: string; variant: string | null; language: string; quantity: number; ownership?: "own" | "selling"; place_id?: string | null };
 export type OwnershipMoveResult = { to: "own" | "selling"; moved: number; failed: number; copies: number;
   results: { id: string; ok: boolean; moved?: number; stack_id?: string; error?: string }[] };
+// ---- missing cards / owned check (Step 10C) ----
+export type OwnWhere = { source: "collection" | "deck"; id: string; quantity: number; grader: string | null; grade: string | null; places: { place_id: string; path: string; quantity: number }[]; unplaced: number };
+export type CompletionSet = { set_id: string; name: string | null; release_date: string | null; official_total: number | null; language: string; base_total: number; base_owned: number; secret_total: number; secret_owned: number; copies: number };
+export type CompletionCard = { id: string; name: string; number: string; rarity: string | null; images: any; kind: "base" | "secret"; owned: boolean; copies: number; where: OwnWhere[] };
+export type CompletionDetail = { set_id: string; name: string | null; official_total: number | null; scope: string; show: string; total: number; owned: number; cards: CompletionCard[] };
+
 // ---- storage places (Step 10B) ----
 export type PlaceType = "box" | "binder" | "ETB" | "folder" | "slab case" | "other";
 export const PLACE_TYPES: PlaceType[] = ["box", "binder", "ETB", "folder", "slab case", "other"];
@@ -250,6 +256,8 @@ export const api = {
   collectionFacets: (kind?: string, ownership?: string) => req<CollectionFacets>("/api/collection/facets" + qs({ kind, ownership })),
   moveOwnership: (kind: "collection" | "deck", moves: { id: string; quantity?: number }[], to: "own" | "selling") =>
     req<OwnershipMoveResult>(kind === "deck" ? "/api/deck-cards/move-ownership" : "/api/collection/move-ownership", post({ moves, to })),
+  completionSets: (language?: string) => req<CompletionSet[]>("/api/completion/sets" + qs({ language })),
+  completionSet: (id: string, p: { scope?: string; show?: string; language?: string } = {}) => req<CompletionDetail>(`/api/completion/sets/${encodeURIComponent(id)}` + qs(p)),
   places: () => req<Place[]>("/api/places"),
   createPlace: (b: { name: string; type: PlaceType; parent_id: string | null; note?: string | null }) => req<Place>("/api/places", post(b)),
   patchPlace: (id: string, b: Partial<{ name: string; type: PlaceType; parent_id: string | null; note: string | null }>) =>

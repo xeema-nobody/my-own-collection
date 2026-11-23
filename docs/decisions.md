@@ -533,3 +533,10 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Group by place** uses the place holding most copies of a stack (a split stack appears once, under that place, with chips for the rest); unplaced rows sort last under "No place". The where-view and "cards per place" count each copy in its own place.
 - **Gaps**: collection export / import carries no placements; places are not in the valuation cache (the value per place is the stack value x copies placed / quantity).
 
+### 10C missing cards and owned check: built decisions (2026-11-23, user answers)
+
+- **UI (user answers)**: new `/sets` page + nav entry for the completion view (set list with base / secret progress, click a set for the card list with All | Base | Secret and Missing | Owned | All); a badge "Own x n" plus the place chips of the own copy on Selling and Deck cards rows and in their detail panels; the "not in own collection" list is a filter ("In own collection": Any | Yes | No) on the Collection and Deck cards lists, not a separate page. The actions are the existing multi-select Move to Own and Move to place; the row's own place chips show where the selling / deck copy sits so the physical card can be found.
+- **Same card = same `card_id`**: any variant, language, condition, grader and grade. Own deck cards count as own as well as own collection stacks (assumption, not yet confirmed); sealed products never count.
+- **Base / secret**: base = all-digit number <= the set's official total (`printed_total`, fallback `total`); anything above it or non-numeric (TG01, GG05, SV...) is secret / special; a set without a known total counts every card as base. Only imported catalog cards can show as missing.
+- **Gaps**: own rows themselves show no badge (they are the own copy); `in_own` is ignored on the Sealed view; completion is per card, not per variant; no Dashboard widget yet.
+

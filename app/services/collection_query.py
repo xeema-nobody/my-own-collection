@@ -37,6 +37,7 @@ class Query:
     has_photos: bool | None = None          # needs extra["photo_ids"] (stack ids that have photos)
     ownership: str | None = None            # own | selling (a row with none is selling); None / all = both
     place: str | None = None                # Step 10B: `none` (has unplaced copies) or a place id; extra["place_ids"] = it + below
+    in_own: bool | None = None              # Step 10C: the card is (True) / is not (False) in the own collection; own rows count as in
     sort: str = "added"
     order: str | None = None
     page: int = 1
@@ -90,6 +91,8 @@ def _matches(r: dict, q: Query, text: str) -> bool:
     if q.ownership in ("own", "selling") and ownership.of(it) != q.ownership:
         return False
     if q.place and not _in_place(it, q):
+        return False
+    if q.in_own is not None and (ownership.is_own(it) or it["card_id"] in q.extra.get("own_index", {})) != q.in_own:
         return False
     if q.graded is not None and bool(g) != q.graded:
         return False
@@ -187,6 +190,9 @@ def query(rows: list[dict], q: Query) -> dict:
     if "place_rows" in q.extra:
         from app.services import places
         places.annotate(items, q.extra["place_rows"])
+    if "own_index" in q.extra:
+        from app.services import owned
+        owned.annotate(items, q.extra["own_index"], q.extra.get("place_paths") or {})
     return {"total": len(hit), "items": items, "totals": totals(hit)}
 
 
