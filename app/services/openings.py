@@ -14,6 +14,7 @@ from app.game import current, gf
 from app.config import settings
 from app.db.models import CollectionIn, OpenIn, PullIn
 from app.services import collection as coll
+from app.services import ownership as own
 from app.services.pricing import get_rates
 
 
@@ -50,7 +51,8 @@ async def _add_pulls(db, opening: dict, pulled: list[PullIn]) -> list[dict]:
     out = []
     for p in pulled:
         r = await coll.add(db, CollectionIn(card_id=p.card_id, variant=p.variant, language=p.language,
-                                            condition=p.condition, quantity=p.quantity, acquired=acquired))
+                                            condition=p.condition, quantity=p.quantity, acquired=acquired,
+                                            ownership=opening.get("ownership") or "selling"))
         out.append({"card_id": p.card_id, "variant": p.variant, "language": p.language, "condition": p.condition,
                     "quantity": p.quantity, "stack_id": r["id"], "type_conflict": r.get("type_conflict", False)})
     if out:
@@ -72,6 +74,7 @@ async def open_product(db, item_id: str, body: OpenIn) -> dict:
     day = (body.date or now.date()).isoformat()
     op = {"_id": ObjectId(), "game": current(), "card_id": it["card_id"], "name": card.get("name") or it["card_id"], "quantity": qty,
           "date": day, "note": body.note, "extras": body.extras,
+          "ownership": own.of(it),   # pulled cards stay on the same side as the opened product
           "acquired": it.get("acquired"),  # cost snapshot of the opened units (informational, no allocation)
           "pulls": [], "created_at": now}
     await db.openings.insert_one(op)

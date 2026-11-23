@@ -19,13 +19,14 @@ export default function ValueChart({ full = false, height = "h-48" }: { full?: b
   const q = useQuery({ queryKey: ["history", range], queryFn: () => api.history(RANGES[range]) });
   const rows = (q.data ?? []).filter((s: any) => s.total_value != null)
     .map((s: any) => ({
-      date: s.date, value: s.total_value / 100, cost: s.total_cost != null ? s.total_cost / 100 : undefined,
+      date: s.date, value: s.total_value / 100, own: s.own_value != null ? s.own_value / 100 : undefined, cost: s.total_cost != null ? s.total_cost / 100 : undefined,
       ...Object.fromEntries(Object.entries(s.totals_by_source ?? {}).flatMap(([k, v]: any) => [[k, v / 100], [`weak_${k}`, !!s.weak_by_source?.[k]]])),
     }));
   const sources = Object.keys(SOURCE_COLOR).filter((k) => rows.some((r: any) => k in r));
   // Hollow dot = that source valued something thin or not exact (bucket / lower / raw fallback) that day.
   const dotFor = (color: string, weakKey: string) => (p: any) =>
     <circle key={`${weakKey}-${p.index}`} cx={p.cx} cy={p.cy} r={3} stroke={color} strokeWidth={2} fill={p.payload[weakKey] ? "none" : color} />;
+  const hasOwn = rows.some((r: any) => (r.own ?? 0) > 0);
   const hasCost = rows.some((r: any) => r.cost != null);
   return (
     <Section title="Value over time" actions={
@@ -45,9 +46,10 @@ export default function ValueChart({ full = false, height = "h-48" }: { full?: b
               <XAxis dataKey="date" tick={{ fill: "currentColor", fontSize: 11 }} stroke="currentColor" strokeOpacity={0.3} minTickGap={32} />
               <YAxis tick={{ fill: "currentColor", fontSize: 11 }} stroke="currentColor" strokeOpacity={0.3} width={56} tickFormatter={(v) => String(Math.round(v))} />
               <Tooltip formatter={(v: any, n: any) => [eur(v), n]} contentStyle={{ background: "rgb(var(--surface))", border: "1px solid rgb(var(--line))", borderRadius: 8, color: "rgb(var(--fg))" }} />
-              <Line type="monotone" dataKey="value" name="Value" dot={rows.length < 15} strokeWidth={2} className="text-accent" stroke="currentColor" />
+              <Line type="monotone" dataKey="value" name={hasOwn ? "Selling value" : "Value"} dot={rows.length < 15} strokeWidth={2} className="text-accent" stroke="currentColor" />
               {compare && <Legend wrapperStyle={{ fontSize: 11 }} />}
               {compare && sources.map((k) => <Line key={k} dataKey={k} dot={dotFor(SOURCE_COLOR[k], `weak_${k}`)} strokeWidth={1.5} stroke={SOURCE_COLOR[k]} connectNulls />)}
+              {hasOwn && <Line type="monotone" dataKey="own" name="Own value" dot={false} strokeWidth={2} stroke="rgb(var(--ok))" />}
               {hasCost && <Line type="stepAfter" dataKey="cost" name="Cost" dot={false} strokeWidth={1.5} strokeDasharray="4 3" stroke="currentColor" />}
             </LineChart>
           </ResponsiveContainer>

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { money, type ScanCard } from "../../lib/api";
 import { LANGUAGES, loadDeckCopies } from "../../lib/scan";
+import OwnershipPick from "../OwnershipPick";
+import { useOwnership, type Ownership } from "../../lib/ownership";
 import { Badge, Button, Field, Select, Stepper } from "../ui";
 
-export type DeckAddBody = { card_id: string; variant: string | null; language: string; quantity: number };
+export type DeckAddBody = { card_id: string; variant: string | null; language: string; quantity: number; ownership?: Ownership };
 
 /** Deck cards mode: the picked print, a copies stepper (remembered between cards) and one Add. No condition or cost. */
 export default function DeckAddSheet({ card, language, busy, error, onBack, onAdd }: {
@@ -11,6 +13,7 @@ export default function DeckAddSheet({ card, language, busy, error, onBack, onAd
 }) {
   const [qty, setQty] = useState(loadDeckCopies);
   const [lang, setLang] = useState(language);
+  const [ownership, setOwnership] = useOwnership();
   const [variant, setVariant] = useState<string | null>(card.variants[0] ?? null);
   return (
     <div className="space-y-4">
@@ -28,13 +31,14 @@ export default function DeckAddSheet({ card, language, busy, error, onBack, onAd
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Which print">
           {card.variants.map((v) => <Button key={v} variant={v === variant ? "primary" : "secondary"} role="radio" aria-checked={v === variant} onClick={() => setVariant(v)}>{v === "reverseHolofoil" ? "Reverse holo" : v === "holofoil" ? "Holo" : v}</Button>)}
         </div></Field>}
+      <OwnershipPick value={ownership} onChange={setOwnership} />
       <div className="flex items-end gap-4">
         <Field label="Language"><Select aria-label="Language" value={lang} onChange={setLang} options={LANGUAGES.map(([value, label]) => ({ value, label }))} /></Field>
         <Field label="Copies"><Stepper label="copies" value={qty} min={1} max={99} onChange={setQty} /></Field>
       </div>
-      <p className="text-xs text-muted">For your Deck cards: not part of the collection value. Copies are remembered for the next card.</p>
+      <p className="text-xs text-muted">For your Deck cards: not part of the collection value. Copies and Own / Selling are remembered for the next card.</p>
       {error && <p role="alert" className="rounded bg-danger/15 px-3 py-2 text-sm text-danger">{error}</p>}
-      <Button className="w-full py-3 text-base" disabled={busy} onClick={() => onAdd({ card_id: card.id, variant, language: lang, quantity: qty })}>
+      <Button className="w-full py-3 text-base" disabled={busy} onClick={() => onAdd({ card_id: card.id, variant, language: lang, quantity: qty, ownership })}>
         {busy ? "Adding…" : `Add ${qty} to Deck cards`}</Button>
     </div>);
 }

@@ -10,7 +10,7 @@ from app.services.catalog_import import import_catalog, incomplete_sets
 from app.services import catalog_audit, catalog_enrich, catalog_images, catalog_ja, jobs as jobs_svc
 from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
-from app.db import migrate_game_v1
+from app.db import migrate_game_v1, migrate_ownership_v1
 from app.services.snapshots import take_all
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -193,4 +193,13 @@ async def migrate_game(dry_run: bool = True):
     reports how many documents per collection are missing `game` and changes nothing. It also runs on every boot."""
     db = get_db()
     counts = await (migrate_game_v1.dry_run(db) if dry_run else migrate_game_v1.migrate(db))
+    return {"dry_run": dry_run, "counts": counts}
+
+
+@router.post("/migrate/ownership")
+async def migrate_ownership(dry_run: bool = True):
+    """Step 10A: `ownership: "selling"` on every collection stack / deck card that has none. Dry run by default;
+    never runs on boot (back up first: scripts/backup.sh). A missing value already counts as selling."""
+    db = get_db()
+    counts = await (migrate_ownership_v1.dry_run(db) if dry_run else migrate_ownership_v1.migrate(db))
     return {"dry_run": dry_run, "counts": counts}

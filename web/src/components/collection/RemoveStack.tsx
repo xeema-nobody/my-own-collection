@@ -10,10 +10,10 @@ const HINT: Partial<Record<ExitReason, string>> = {
   sold: "Keeps a record with the sale price.", gifted: "Keeps a record, no money.", removed: "Keeps a record (mistake, lost, other)." };
 
 /** Take copies of a stack out of the collection. Always leaves a history row, so nothing disappears silently. */
-export default function RemoveStack({ id, quantity, name, cost, onDone }: { id: string; quantity: number; name: string; cost?: number | null; onDone?: () => void }) {
+export default function RemoveStack({ id, quantity, name, cost, own, onDone }: { id: string; quantity: number; name: string; cost?: number | null; own?: boolean; onDone?: () => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<ExitReason>("sold");
+  const [reason, setReason] = useState<ExitReason>(own ? "gifted" : "sold");
   const [qty, setQty] = useState("1");
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
@@ -43,7 +43,7 @@ export default function RemoveStack({ id, quantity, name, cost, onDone }: { id: 
     <form className="space-y-3 rounded border border-line p-3" aria-label="Remove from collection"
       onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
       <div className="text-sm font-medium">Remove {name}</div>
-      <SegmentedControl label="Reason" value={reason} onChange={setReason} options={REASONS} />
+      <SegmentedControl label="Reason" value={reason} onChange={setReason} options={own ? REASONS.filter((r) => r.value !== "sold") : REASONS} />
       <p className="text-xs text-muted">{HINT[reason]}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={`Copies (of ${quantity})`}>

@@ -23,8 +23,8 @@ async def history(days: int = Query(90, ge=1, le=3650), include_legacy: bool = F
 
 
 @router.get("/breakdown")
-async def breakdown(by: str = "set"):
-    rows = await svc.valuate(get_db())
+async def breakdown(by: str = "set", ownership: str = Query("selling", pattern="^(all|own|selling)$")):
+    rows = await svc.valuate(get_db(), ownership=ownership)
     out: dict[str, int] = {}
     for r in rows:
         if r["value"] is None or not r["card"]:

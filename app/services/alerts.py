@@ -17,6 +17,7 @@ from app.game import current, gf, stamp
 from app.config import settings
 from app.db.models import AlertIn, AlertPatch
 from app.services.collection import is_sealed, oid, valuate, valuate_wishlist
+from app.services import ownership as own
 from app.services.movers import comparable
 
 log = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ def _select(vals: list[dict], rule: dict) -> list[dict]:
         return [v for v in vals if str(v["item"]["_id"]) == rule["wish_id"]]
     if rule["scope"] == "card":
         return [v for v in vals if v["item"]["card_id"] == rule["card_id"]]
-    return [v for v in vals if not is_sealed(v)]   # total = cards only (sealed is reported apart)
+    return [v for v in vals if not is_sealed(v) and not own.is_own(v["item"])]   # total = selling cards only (sealed and own are reported apart)
 
 
 def measure(rule: dict, vals: list[dict], past: dict | None) -> dict | None:

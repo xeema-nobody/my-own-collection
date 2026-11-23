@@ -8,6 +8,7 @@ from app.providers.price import SCRAPED
 Condition = Literal["NM", "LP", "MP", "HP", "DMG"]
 Language = Literal["en", "ja", "es", "it", "fr", "de", "pt", "ko", "zh"]
 Grader = Literal["PSA", "BGS", "CGC", "SGC", "ACE", "OTHER"]
+Ownership = Literal["own", "selling"]   # second axis on every inventory row (Step 10A); missing = selling
 
 
 class Grading(BaseModel):
@@ -86,6 +87,7 @@ class CollectionIn(BaseModel):
     acquired: Acquired | None = None
     notes: str | None = None
     tags: list[str] = []
+    ownership: Ownership = "selling"
 
     @model_validator(mode="after")
     def _check(self):
@@ -356,6 +358,7 @@ class DeckCardIn(BaseModel):
     language: Language = "en"
     quantity: int = Field(default=1, ge=1, le=999)
     notes: str | None = Field(default=None, max_length=300)
+    ownership: Ownership = "selling"
 
 
 class DeckCardBulkIn(BaseModel):
@@ -366,6 +369,17 @@ class DeckCardBulkIn(BaseModel):
 class DeckCardPatch(BaseModel):
     quantity: int | None = Field(default=None, ge=1, le=999)
     notes: str | None = Field(default=None, max_length=300)
+
+
+class OwnershipMove(BaseModel):
+    id: str
+    quantity: int | None = Field(default=None, ge=1, description="copies to move; missing = the whole stack")
+
+
+class OwnershipMoveIn(BaseModel):
+    """Move copies between Own and Selling (collection stacks, sealed and deck cards)."""
+    moves: list[OwnershipMove] = Field(min_length=1, max_length=200)
+    to: Ownership
 
 
 class DeckMoveIn(BaseModel):
@@ -461,6 +475,7 @@ class SealedIn(BaseModel):
     quantity: int = Field(default=1, ge=1, le=10000)
     acquired: Acquired | None = None
     notes: str | None = None
+    ownership: Ownership = "selling"
 
 
 ListingKind = Literal["single", "bundle", "mystery"]

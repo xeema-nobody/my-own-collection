@@ -7,6 +7,9 @@ import { QueryError } from "../components/QueryState";
 import ScanSession from "../components/scan/ScanSession";
 import PhoneLink from "../components/scan/PhoneLink";
 import AddFromSet from "../components/deck/AddFromSet";
+import OwnershipSwitch from "../components/OwnershipSwitch";
+import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
+import type { OwnershipScope } from "../lib/ownership";
 import { Badge, Button, Card, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
 
 type Sort = "added" | "value" | "qty" | "name" | "set";
@@ -20,6 +23,8 @@ export default function DeckCards() {
   const [supertype, setSupertype] = useState("");
   const [copies, setCopies] = useState("");
   const [resv, setResv] = useState("");
+  const [own, setOwn] = useState<OwnershipScope>("selling");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<Sort>("added");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -29,8 +34,8 @@ export default function DeckCards() {
   const [added, setAdded] = useState("");
   const [sel, setSel] = useState<any>(null);
   const params = { q: q.trim() || undefined, set: set || undefined, rarity: rarity || undefined, supertype: supertype || undefined,
-    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, sort, order, page, page_size: size };
-  const facets = useQuery({ queryKey: ["deck-cards", "facets"], queryFn: api.deckCardsFacets, staleTime: 30_000 });
+    copies_min: copies ? Number(copies) : undefined, reservation: resv || undefined, ownership: own, sort, order, page, page_size: size };
+  const facets = useQuery({ queryKey: ["deck-cards", "facets", own], queryFn: () => api.deckCardsFacets(own), staleTime: 30_000 });
   const list = useQuery({ queryKey: ["deck-cards", "list", params], queryFn: () => api.deckCards(params), placeholderData: keepPreviousData });
   const calc = useMutation({ mutationFn: () => api.deckCardsCalculatePrices(true),
     onSuccess: () => { for (const ms of [4000, 12000, 30000, 60000]) setTimeout(() => qc.invalidateQueries({ queryKey: ["deck-cards"] }), ms); } });
@@ -46,7 +51,8 @@ export default function DeckCards() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-semibold">Deck cards</h1>
           <p className="text-sm text-muted">Cards kept for building decks. Not part of the collection: no collection value, no P/L, no selling as singles.</p></div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <OwnershipSwitch value={own} onChange={(v) => { setOwn(v); setPicked(new Set()); setPage(1); }} />
           <Button variant="secondary" disabled={calc.isPending} onClick={() => calc.mutate()}>Calculate prices</Button>
           <Button variant="secondary" onClick={() => setSetOpen(true)}>Add from set</Button>
           <Button onClick={() => setPhoneOpen(true)}>Add by scanning</Button></div>
@@ -55,7 +61,7 @@ export default function DeckCards() {
       {calc.isSuccess && <p role="status" className="text-sm text-muted">Fetching catalog prices for the cards without one. The list refreshes as they arrive.</p>}
       {calc.error && <p role="alert" className="text-sm text-danger">{(calc.error as Error).message}</p>}
       {pool && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Deck-pool value" value={money(pool.value)} hint={pool.unpriced > 0 ? `${pool.unpriced} stack${pool.unpriced === 1 ? "" : "s"} without a price: press Calculate prices` : undefined} />
+        <Kpi label={own === "own" ? "Own deck-card value" : own === "selling" ? "Selling deck-card value" : "Deck-pool value"} value={money(pool.value)} hint={pool.unpriced > 0 ? `${pool.unpriced} stack${pool.unpriced === 1 ? "" : "s"} without a price: press Calculate prices` : undefined} />
         <Kpi label="Cards" value={pool.cards} />
         <Kpi label="Distinct prints" value={pool.stacks} />
       </div>}
@@ -68,15 +74,22 @@ export default function DeckCards() {
         <div className="w-36"><Select aria-label="Reservation" value={resv} onChange={f(setResv)} allLabel="Free + reserved" options={[{ value: "free", label: "Free only" }, { value: "reserved", label: "Reserved only" }]} /></div>
         {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPage(1); }}>Clear filters</Button>}
       </div>
+      {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
+        <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
+        <BulkMoveOwnership kind="deck" ids={[...picked]} onDone={() => setPicked(new Set())} />
+        <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
+      </div>}
       <QueryError q={list} label="Deck cards" />
       {list.isLoading && <Skeleton className="h-64 w-full" />}
       {list.data && items.length === 0 && <EmptyState title="No deck cards">{dirty ? "No cards match these filters." : "Scan bulk with Add by scanning (Deck cards mode), or move a stack from the Collection."}</EmptyState>}
       {items.length > 0 && <Table>
-        <THead><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
+        <THead><Th className="w-8"><span className="sr-only">Select</span></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
         <tbody>{items.map((i) => (
           <Tr key={i.id} className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
+            <Td><span onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4" aria-label={`Select ${i.card?.name ?? i.card_id}`} checked={picked.has(i.id)}
+              onChange={() => setPicked((p) => { const n = new Set(p); n.has(i.id) ? n.delete(i.id) : n.add(i.id); return n; })} /></span></Td>
             <Td><div className="flex items-center gap-2">{i.card?.images?.small && <img src={i.card.images.small} alt="" className="h-10 rounded" />}
-              <div><div className="font-medium">{i.card?.name ?? i.card_id}</div><div className="text-xs text-muted">{i.card?.rarity}{i.variant ? ` · ${i.variant}` : ""} · {String(i.language).toUpperCase()}</div></div></div></Td>
+              <div><div className="font-medium">{i.card?.name ?? i.card_id} {i.ownership === "own" && <Badge tone="accent">Own</Badge>}</div><div className="text-xs text-muted">{i.card?.rarity}{i.variant ? ` · ${i.variant}` : ""} · {String(i.language).toUpperCase()}</div></div></div></Td>
             <Td className="text-muted">{i.card?.set?.name} · #{i.card?.number}</Td>
             <Td num>{i.quantity}</Td>
             <Td num>{i.value == null ? <span className="text-muted">no price</span> : money(Math.round(i.value / i.quantity))}</Td>
@@ -108,6 +121,7 @@ function Details({ i, onDone }: { i: any; onDone: () => void }) {
           <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">Open card</Button></Link></div></div>
       <div className="flex items-center gap-3"><span className="text-muted">Copies</span><Stepper label="deck copies" value={qty} min={1} max={999} onChange={setQty} />
         <Button size="sm" disabled={qty === i.quantity || save.isPending} onClick={() => save.mutate()}>Save</Button></div>
+      <MoveOwnership kind="deck" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onDone} />
       <form className="space-y-2 rounded border border-line p-3" aria-label="Move to collection" onSubmit={(e) => { e.preventDefault(); back.mutate(); }}>
         <div className="font-medium">Move to Collection</div>
         <p className="text-xs text-muted">The copies become a raw stack in the collection (no cost) and count toward its value.</p>

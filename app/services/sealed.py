@@ -76,7 +76,8 @@ async def add(db, body: SealedIn) -> dict:
     """Define-or-find the product, then add the stack. Returns the stack plus its catalog entry."""
     entry = await ensure_entry(db, body)
     stack = await coll.add(db, CollectionIn(card_id=entry["_id"], language=body.language, condition=SEALED_CONDITION,
-                                            quantity=body.quantity, acquired=body.acquired, notes=body.notes))
+                                            quantity=body.quantity, acquired=body.acquired, notes=body.notes,
+                                            ownership=body.ownership))
     return {**stack, "entry": {k: entry.get(k) for k in ("_id", "name", "sealed_type", "edition", "set", "language")}}
 
 
@@ -92,9 +93,10 @@ async def list_entries(db, q: str | None = None, set_id: str | None = None, limi
             async for c in cur]
 
 
-async def summary(db) -> dict:
-    """Sealed stacks only. value = sum of priced stacks; unpriced stacks are counted, never valued at 0."""
-    rows = await coll.valuate(db, kind="sealed")
+async def summary(db, ownership: str = "all") -> dict:
+    """Sealed stacks only (`ownership` all | own | selling). value = sum of priced stacks; unpriced stacks are
+    counted, never valued at 0."""
+    rows = await coll.valuate(db, kind="sealed", ownership=ownership)
     return {"stacks": len(rows), "units": sum(r["item"]["quantity"] for r in rows),
             "value": sum(r["value"] or 0 for r in rows), "cost": sum(r["cost"] or 0 for r in rows),
             "unpriced": sum(1 for r in rows if r["value"] is None),

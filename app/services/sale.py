@@ -10,6 +10,7 @@ from fastapi import HTTPException
 
 from app.game import gf
 from app.db.models import BulkSaleIn, StackSaleIn
+from app.services import ownership as own
 from app.services import valuation_cache
 from app.services.collection import in_game, oid
 from app.services.pricing import get_rates
@@ -32,6 +33,10 @@ def listed_base(item: dict) -> int:
 
 
 async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
+    if body.status != "none":      # clearing a sale is always fine; an own row cannot take one
+        it = await db.collection_items.find_one({"_id": oid(item_id)}, {"ownership": 1})
+        if it is not None:
+            own.guard_selling(it, "a sale list")
     rates = await get_rates(db)
     listings = []
     for l in body.listings:

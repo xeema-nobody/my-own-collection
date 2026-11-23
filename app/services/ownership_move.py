@@ -1,0 +1,134 @@
+"""Move copies between Own and Selling (Step 10A): collection stacks (sealed too) and deck cards.
+
+Quantity-aware. A whole stack with no twin on the other side flips in place (same id, photos, reservations). A
+partial move, or one that meets a twin, adds to the target first (weighted cost merge) and shrinks the source last, so
+a crash duplicates a copy rather than losing it. Moving to Own is refused while the row is on a sale list, in the
+publish queue or in an open deck listing. Each row reports its own result; one bad row never blocks the others."""
+from datetime import datetime, timezone
+
+from bson import ObjectId
+from fastapi import HTTPException
+
+from app.db.models import OwnershipMove
+from app.game import gf
+from app.services import acquisition, deck_cards, valuation_cache
+from app.services import collection as coll
+from app.services import ownership as own
+from app.services import sale
+from app.services.deck_sale import OPEN as LISTING_OPEN
+from app.services.publish_queue import ACTIVE
+
+
+def _tidy(moves: list[OwnershipMove]) -> list[OwnershipMove]:
+    seen: dict[str, OwnershipMove] = {}
+    for m in moves:
+        seen.setdefault(m.id, m)
+    return list(seen.values())
+
+
+async def _run(moves: list[OwnershipMove], to: str, one) -> dict:
+    results = []
+    try:
+        for m in _tidy(moves):
+            try:
+                results.append({"id": m.id, "ok": True, **await one(m, to)})
+            except HTTPException as e:
+                results.append({"id": m.id, "ok": False, "error": e.detail})
+    finally:
+        valuation_cache.bump()
+    return {"to": to, "moved": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results),
+            "copies": sum(r.get("moved", 0) for r in results if r["ok"]), "results": results}
+
+
+def _fresh(it: dict, key: str, qty: int, now: datetime) -> dict:
+    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key")}
+    return {**doc, "stack_key": key, "quantity": qty, "created_at": now, "updated_at": now}
+
+
+# ---- collection stacks -------------------------------------------------------
+
+async def move_collection(db, moves: list[OwnershipMove], to: str) -> dict:
+    return await _run(moves, to, lambda m, t: _one_collection(db, m, t))
+
+
+async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
+    it = await db.collection_items.find_one({"_id": coll.oid(m.id)})
+    if not it:
+        raise HTTPException(404, "item not found")
+    if own.of(it) == to:
+        raise HTTPException(409, f"already {to}")
+    if to == own.OWN:
+        if sale.status_of(it) != "none":
+            raise HTTPException(409, "this stack is on a sale list: clear it first")
+        if await db.publish_queue.find_one({"item_id": m.id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
+            raise HTTPException(409, "this stack is in the publish queue: cancel it first")
+    qty = min(m.quantity or it["quantity"], it["quantity"])
+    now = datetime.now(timezone.utc)
+    key = own.key(own.base_key(it["stack_key"]), to)
+    twin = await db.collection_items.find_one({"stack_key": key})
+    whole = qty == it["quantity"]
+    if whole and twin is None:
+        await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"ownership": to, "stack_key": key, "updated_at": now}})
+        return {"moved": qty, "stack_id": m.id}
+    if twin is None:
+        target = (await db.collection_items.insert_one(_fresh(it, key, qty, now) | {"ownership": to})).inserted_id
+    else:
+        merged, _ = acquisition.weighted_merge(twin.get("acquired"), it.get("acquired"), twin["quantity"], qty)
+        await db.collection_items.update_one({"_id": twin["_id"]}, {
+            "$inc": {"quantity": qty}, "$set": {"acquired": merged, "updated_at": now}})
+        before = acquisition.norm(twin.get("acquired"))
+        if merged != before:
+            await acquisition.log_edit(db, twin, "merge", before, merged)
+        target = twin["_id"]
+    if whole:                                   # source is gone: its photos follow the stack
+        await db.photos.update_many({"stack_id": m.id}, {"$set": {"stack_id": str(target)}})
+        await db.collection_items.delete_one({"_id": it["_id"]})
+    else:
+        await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"quantity": it["quantity"] - qty, "updated_at": now}})
+    return {"moved": qty, "stack_id": str(target)}
+
+
+# ---- deck cards -----------------------------------------------------------------
+
+async def move_deck(db, moves: list[OwnershipMove], to: str) -> dict:
+    return await _run(moves, to, lambda m, t: _one_deck(db, m, t))
+
+
+async def _in_open_listing(db, stack_id: str) -> bool:
+    decks = [d["_id"] async for d in db.decks.find(gf(**{"cards.stack_id": stack_id}), {"_id": 1})]
+    if not decks:
+        return False
+    ids = [str(d) for d in decks]
+    return bool(await db.deck_listings.find_one(gf(deck_ids={"$in": ids}, state={"$in": list(LISTING_OPEN)}), {"_id": 1}))
+
+
+async def _one_deck(db, m: OwnershipMove, to: str) -> dict:
+    it = await db.deck_cards.find_one(gf(_id=deck_cards.oid(m.id)))
+    if not it:
+        raise HTTPException(404, "deck card not found")
+    if own.of(it) == to:
+        raise HTTPException(409, f"already {to}")
+    if to == own.OWN and await _in_open_listing(db, m.id):
+        raise HTTPException(409, "a deck using this card is in an open listing: take it out of the listing first")
+    qty = min(m.quantity or it["quantity"], it["quantity"])
+    now = datetime.now(timezone.utc)
+    key = own.key(own.base_key(it["stack_key"]), to)
+    twin = await db.deck_cards.find_one(gf(stack_key=key))
+    whole = qty == it["quantity"]
+    if whole and twin is None:      # same stack id: decks keep their reservation
+        await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {"ownership": to, "stack_key": key, "updated_at": now}})
+        return {"moved": qty, "stack_id": m.id}
+    free = it["quantity"] - (await deck_cards.reserved_map(db)).get(m.id, 0)
+    if qty > free:                  # a new stack id would drop the reservation: only free copies may leave
+        held = it["quantity"] - free
+        raise HTTPException(409, f"{held} cop{'y is' if held == 1 else 'ies are'} reserved by decks: only {free} can move")
+    if twin is None:
+        target = (await db.deck_cards.insert_one(_fresh(it, key, qty, now) | {"ownership": to})).inserted_id
+    else:
+        await db.deck_cards.update_one({"_id": twin["_id"]}, {"$inc": {"quantity": qty}, "$set": {"updated_at": now}})
+        target = twin["_id"]
+    if whole:
+        await db.deck_cards.delete_one({"_id": it["_id"]})
+    else:
+        await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {"quantity": it["quantity"] - qty, "updated_at": now}})
+    return {"moved": qty, "stack_id": str(target)}

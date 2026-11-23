@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.game import current, gf
 from app.db.models import DeckListingIn, DeckListingPatch, DeckSaleSettings, DeckSellIn
 from app.services import decks as decks_svc
+from app.services import ownership as own
 from app.services import photos as photos_svc
 
 OPEN = ("draft", "queued", "listed")
@@ -119,6 +120,8 @@ async def _deck_facts(db, deck_id: str) -> dict:
     d = await decks_svc._get(db, deck_id)
     rows = await decks_svc._rows_by_stack(db)
     ents = decks_svc._deck_entries(d, rows)
+    if any(own.is_own(rows[c["stack_id"]]["item"]) for c in d.get("cards") or [] if c["stack_id"] in rows):
+        raise HTTPException(409, f"{d['name']} uses an own card: move it to Selling (or swap it) before listing the deck")
     rep = decks_svc._analyse(d, ents)
     if not rep["ready"]:
         raise HTTPException(409, f"{d['name']} is not ready: {rep['verdict']}")
@@ -241,9 +244,14 @@ def realised(price: int, fees: int | None, shipping: int | None) -> int:
     return price - (fees or 0) - (shipping or 0)
 
 
+async def _has_own(db, deck: dict) -> bool:
+    ids = [ObjectId(c["stack_id"]) for c in deck.get("cards") or [] if ObjectId.is_valid(c["stack_id"])]
+    return bool(ids) and bool(await db.deck_cards.find_one({"_id": {"$in": ids}, "ownership": own.OWN}, {"_id": 1}))
+
+
 async def _pick_mystery(db, d: dict, deck_id: str | None) -> str:
     q = gf(random_eligible=True, level=d["level"])
-    pool = [str(x["_id"]) async for x in db.decks.find(q, {"_id": 1})]
+    pool = [str(x["_id"]) async for x in db.decks.find(q, {"_id": 1, "cards": 1}) if not await _has_own(db, x)]   # own cards are never sold
     if deck_id:
         if deck_id not in pool:
             raise HTTPException(422, "that deck is not random-eligible at this level")

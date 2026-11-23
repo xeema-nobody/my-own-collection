@@ -11,6 +11,7 @@ from bson import ObjectId
 from app.game import current, gf
 from app.config import settings
 from app.db.models import PublishConfirmIn, PublishResultIn, StackSaleIn
+from app.services import ownership as own
 from app.services import photos as photos_svc, sale, valuation_cache
 
 ACTIVE = ("confirmed", "publishing")
@@ -71,6 +72,9 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
         stack = await db.collection_items.find_one({"_id": oid})
         if not stack:
             results.append({"item_id": it.item_id, "ok": False, "error": "stack not found"})
+            continue
+        if own.is_own(stack):
+            results.append({"item_id": it.item_id, "ok": False, "error": "an own card cannot be published: move it to Selling first"})
             continue
         if await db.publish_queue.find_one({"item_id": it.item_id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
             results.append({"item_id": it.item_id, "ok": False, "error": "already in the queue"})

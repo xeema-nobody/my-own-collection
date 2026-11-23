@@ -7,6 +7,7 @@ import zipfile
 from bson import ObjectId
 
 from app.services import collection as svc, photos as photos_svc
+from app.services import ownership as own
 
 VINTED_TITLE_MAX = 100  # Vinted's own limits; truncation is reported as a warning
 VINTED_DESC_MAX = 2000
@@ -141,6 +142,8 @@ async def build_pack(db, ids: list[str], platform: str, strategy: str = "market"
         raise ValueError(f"strategy must be one of {', '.join(STRATEGIES)}")
     oids = [svc.oid(i) for i in dict.fromkeys(ids)]
     items = await db.collection_items.find({"_id": {"$in": oids}}).to_list(None)
+    for it in items:
+        own.guard_selling(it, "a listing pack")
     found = {str(i["_id"]) for i in items}
     rows = {str(r["item"]["_id"]): r for r in await svc.valuate_items(db, items)}
     out, missing = [], [i for i in ids if i not in found]

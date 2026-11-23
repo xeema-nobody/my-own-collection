@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import decks_game, ensure_idle, get_db, spawn
-from app.db.models import DeckCardBulkIn, DeckCardPatch, DeckMoveIn
+from app.db.models import DeckCardBulkIn, DeckCardPatch, DeckMoveIn, OwnershipMoveIn
 from app.security import require_laptop
 from app.services import collection_query as cq
 from app.services import deck_cards as svc
+from app.services import ownership_move
 from app.services.refresh import refresh_prices
 
 # Laptop only: the phone may add through /api/scan/add-deck and nothing here.
@@ -17,23 +18,30 @@ async def list_items(q: str | None = None, set: str | None = None, rarity: str |
                      price_min: int | None = Query(None, ge=0), price_max: int | None = Query(None, ge=0),
                      needs_price: bool | None = None,
                      reservation: str | None = Query(None, pattern="^(free|reserved)$"),
+                     ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      sort: str = Query("added", pattern="^(added|value|qty|name|set|updated)$"),
                      order: str | None = Query(None, pattern="^(asc|desc)$"),
                      page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
     query = cq.Query(q=q, set=set, rarity=rarity, type=type, language=language, price_min=price_min,
                      price_max=price_max, needs_price=needs_price, sort=sort, order=order, page=page, page_size=page_size)
-    return await svc.list_items(get_db(), query, supertype, copies_min, reservation)
+    return await svc.list_items(get_db(), query, supertype, copies_min, reservation, ownership)
 
 
 @router.get("/facets")
-async def facets():
-    return await svc.facets(get_db())
+async def facets(ownership: str = Query("all", pattern="^(all|own|selling)$")):
+    return await svc.facets(get_db(), ownership)
 
 
 @router.get("/summary")
-async def summary():
+async def summary(ownership: str = Query("all", pattern="^(all|own|selling)$")):
     """Deck-pool value on its own (never added to the collection value)."""
-    return await svc.summary(get_db())
+    return await svc.summary(get_db(), ownership)
+
+
+@router.post("/move-ownership")
+async def move_ownership(body: OwnershipMoveIn):
+    """Move deck-card copies between Own and Selling (only free copies when the stack would change id)."""
+    return await ownership_move.move_deck(get_db(), body.moves, body.to)
 
 
 @router.post("/bulk-add", status_code=201)

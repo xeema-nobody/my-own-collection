@@ -6,14 +6,14 @@ from fastapi.responses import Response
 from app.services import valuation_cache
 from app.api.deps import get_game, get_db, spawn
 from app.config import settings
-from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, PresetIn,
-                           RemoveIn, StackSaleIn)
+from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
+                           PresetIn, RemoveIn, StackSaleIn)
 from app.services import acquisition
 from app.services import collection_query as cq
 from app.services import listing_pack as listing_svc, photos as photos_svc, presets, sale
 from app.services import collection as svc
 from app.services import openings as openings_svc
-from app.services import portability
+from app.services import ownership_move, portability
 from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
 from app.services.refresh import price_new_tracked
@@ -73,6 +73,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      platform: str | None = Query(None, pattern="^(vinted|cardmarket|ebay|marktplaats|other)$"),
                      has_photos: bool | None = None,
                      kind: str = Query("cards", pattern="^(cards|sealed)$"),
+                     ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      sort: str = Query("added", pattern=f"^({'|'.join(cq.SORTS)})$"),
                      order: str | None = Query(None, pattern="^(asc|desc)$"),
                      page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
@@ -80,7 +81,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
     query = cq.Query(q=q, tcg=tcg, set=set, rarity=rarity, type=type, graded=graded, grader=grader, grade=grade,
                      language=language, condition=condition, card_id=card_id, needs_price=needs_price, stale=stale,
                      cost_missing=cost_missing, acquisition=acquisition_type, price_min=price_min,
-                     price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos,
+                     price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos, ownership=ownership,
                      sort=sort, order=order, page=page, page_size=page_size)
     db = get_db()
     if has_photos is not None:
@@ -142,9 +143,16 @@ async def put_sale(item_id: str, body: StackSaleIn):
 
 
 @router.get("/facets")
-async def facets(kind: str = Query("cards", pattern="^(cards|sealed)$")):
+async def facets(kind: str = Query("cards", pattern="^(cards|sealed)$"),
+                 ownership: str = Query("all", pattern="^(all|own|selling)$")):
     """Distinct sets / rarities / types / languages / conditions / graders / grades with stack counts."""
-    return cq.facets(await svc.valuate(get_db(), kind=kind))
+    return cq.facets(await svc.valuate(get_db(), kind=kind, ownership=ownership))
+
+
+@router.post("/move-ownership")
+async def move_ownership(body: OwnershipMoveIn):
+    """Move copies (or whole stacks) between Own and Selling, sealed products included. Per-row results."""
+    return await ownership_move.move_collection(get_db(), body.moves, body.to)
 
 
 @router.get("/presets")
@@ -164,7 +172,9 @@ async def delete_preset(preset_id: str):
 
 @router.get("/summary")
 async def summary():
-    rows = await svc.valuate(get_db())
+    """Headline numbers = the Selling stock (value, cost, P/L, listed); `own` = the own collection beside it."""
+    rows = await svc.valuate(get_db(), ownership="selling")
+    own_rows = await svc.valuate(get_db(), ownership="own")
     value = {s: sum(r["values"][s] or 0 for r in rows) if any(r["values"][s] is not None for r in rows)
              else None for s in svc.source_ids()}
     costs = acquisition.cost_stats(rows)
@@ -191,7 +201,10 @@ async def summary():
             "ref_raw_value": sum(r["ref_raw_value"] or 0 for r in rows),
             "estimated": sum(1 for r in rows if r["estimated"]),
             "prices": await price_freshness(get_db()),
-            "sealed": await sealed_summary(get_db())}
+            "sealed": await sealed_summary(get_db(), "selling"),
+            "own": {"stacks": len(own_rows), "cards": sum(r["item"]["quantity"] for r in own_rows),
+                    "value": sum(r["value"] or 0 for r in own_rows), "unpriced": sum(1 for r in own_rows if r["value"] is None),
+                    "sealed": await sealed_summary(get_db(), "own")}}
 
 
 @router.post("/bulk-acquired")
