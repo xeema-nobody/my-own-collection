@@ -127,6 +127,7 @@ async def list_items(db, q: cq.Query, supertype: str | None = None, copies_min: 
         rows = [r for r in rows if r["item"]["quantity"] >= copies_min]
     from app.services import places
     await places.prepare(db, q)
+    await places.prepare_owned(db, q)
     page = cq.query(rows, q)
     for i in page["items"]:
         n = held.get(i["id"], 0)

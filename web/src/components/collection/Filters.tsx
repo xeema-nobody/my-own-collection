@@ -55,6 +55,8 @@ export default function Filters({ f, set, facets, dir, onDir }: {
           options={opts(facets?.platforms, ["vinted", "cardmarket", "ebay", "marktplaats", "other"], (v) => PLATFORM_LABEL[v as Platform] ?? v)} /></div>
         <div className="w-48"><Select aria-label="Place" value={f.place} onChange={(v) => set({ place: v })} allLabel="Any place"
           options={[{ value: "none", label: "No place" }, ...placeOptions(places.data ?? [])]} /></div>
+        <div className="w-44"><Select aria-label="In own collection" value={f.in_own} onChange={(v) => set({ in_own: v })} allLabel="Own: any"
+          options={[{ value: "yes", label: "In own collection" }, { value: "no", label: "Not in own collection" }]} /></div>
         <div className="flex items-center gap-1" role="group" aria-label="Price per copy">
           <div className="w-24"><Input aria-label="Min price per copy" type="number" min="0" step="0.01" placeholder="Min €" value={f.price_min} onChange={(e) => set({ price_min: e.target.value })} /></div>
           <span className="text-muted">–</span>

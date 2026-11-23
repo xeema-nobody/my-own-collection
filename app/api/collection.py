@@ -74,6 +74,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      platform: str | None = Query(None, pattern="^(vinted|cardmarket|ebay|marktplaats|other)$"),
                      has_photos: bool | None = None,
                      place: str | None = Query(None, max_length=40, description="`none` or a place id (with everything below)"),
+                     in_own: str | None = Query(None, pattern="^(yes|no)$", description="card is / is not in the own collection"),
                      kind: str = Query("cards", pattern="^(cards|sealed)$"),
                      ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      sort: str = Query("added", pattern=f"^({'|'.join(cq.SORTS)})$"),
@@ -84,9 +85,11 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      language=language, condition=condition, card_id=card_id, needs_price=needs_price, stale=stale,
                      cost_missing=cost_missing, acquisition=acquisition_type, price_min=price_min,
                      price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos, ownership=ownership, place=place,
-                     sort=sort, order=order, page=page, page_size=page_size)
+                     in_own=None if in_own is None or kind != "cards" else in_own == "yes", sort=sort, order=order, page=page, page_size=page_size)
     db = get_db()
     await places_svc.prepare(db, query)
+    if kind == "cards":
+        await places_svc.prepare_owned(db, query)
     if has_photos is not None:
         query.extra["photo_ids"] = {x for x in await db.photos.distinct("stack_id")}  # `set` is a query param here
     out = cq.query(await svc.valuate(db, kind=kind), query)

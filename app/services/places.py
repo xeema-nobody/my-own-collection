@@ -204,6 +204,12 @@ async def prepare(db, q) -> None:
         q.extra["place_ids"] = descendants(rows, q.place)
 
 
+async def prepare_owned(db, q) -> None:
+    """Own index for the owned check (Step 10C): `in_own` filter and the `own` field on selling rows. Call after `prepare`."""
+    from app.services import owned
+    q.extra["own_index"] = await owned.own_index(db)
+
+
 def annotate(items: list[dict], rows: list[dict]) -> None:
     """Add `places` [{place_id, path, quantity}] and `unplaced` to presented rows (in place)."""
     pm = path_map(rows)

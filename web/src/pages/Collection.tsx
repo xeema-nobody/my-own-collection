@@ -20,6 +20,7 @@ import OwnershipSwitch from "../components/OwnershipSwitch";
 import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
 import { BulkMoveToPlace } from "../components/MoveToPlace";
 import PlaceChips from "../components/PlaceChips";
+import OwnedBadge from "../components/OwnedBadge";
 import { groupOf } from "../lib/place";
 import type { OwnershipScope } from "../lib/ownership";
 import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, activeFilterCount, toApiQuery } from "../lib/collectionList";
@@ -98,7 +99,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
         </div>
       </div>
       <CostSection i={i} />
-      <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /></section>
+      <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       {i.ownership === "own"
         ? <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
         : <SalePanel key={`${i.id}-${JSON.stringify(i.sale)}`} id={i.id} sale={i.sale} onPublish={onPublish} />}
@@ -264,7 +265,7 @@ export default function Collection() {
                 <Td className="text-muted">{i.card?.set?.name}{i.card?.kind === "sealed" ? "" : ` #${i.card?.number}`}</Td>
                 <Td className="text-muted">{detail(i)} {i.ownership === "own" && <Badge tone="accent">Own</Badge>} <SaleBadge sale={i.sale} /></Td>
                 <Td num>{i.quantity}</Td>
-                <Td><PlaceChips i={i} /></Td>
+                <Td><PlaceChips i={i} /><div><OwnedBadge i={i} /></div></Td>
                 <Td num><Value i={i} /></Td>
                 <Td num><div>{money(i.cost)}</div><AcqBadge type={i.acquired?.type} /></Td>
                 <Td num className={i.pl == null ? "text-muted" : i.pl >= 0 ? "text-ok" : "text-danger"}>{i.pl == null ? "—" : money(i.pl)}</Td>
