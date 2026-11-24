@@ -13,8 +13,8 @@ app/                 Python backend
   main.py            FastAPI app, lifespan (indexes, scheduler), CORS, /health, /health/ready
   config.py          pydantic-settings (.env)
   db/                mongo.py (client, init_indexes), models.py (request models)
-  api/               routers per domain: cards, collection, wishlist, dashboard, alerts, admin, places
-  services/          catalog_import, search, collection (valuation), places + placement (storage), wishlist, pricing, fx, snapshots, alerts, refresh, jobs
+  api/               routers per domain: cards, collection, wishlist, dashboard, alerts, admin, places, mystery
+  services/          catalog_import, search, collection (valuation), places + placement (storage), mystery + mystery_pick (mystery boxes), wishlist, pricing, fx, snapshots, alerts, refresh, jobs
   providers/         catalog/ (CatalogProvider, pokemontcg), price/ (fx), ocr/ (tesseract)
   security.py        phone-mode gate (X-Moc-Gate allowlist), see architecture.md 'Phone scanning'
   jobs/scheduler.py  APScheduler, only if SCHEDULER_ENABLED

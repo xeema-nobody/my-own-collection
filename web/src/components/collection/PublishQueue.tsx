@@ -31,7 +31,7 @@ export default function PublishQueueView() {
   const qc = useQueryClient();
   const queue = useQuery({ queryKey: ["publish-queue", "all"], refetchInterval: 5000, queryFn: () => api.publishQueue() });
   const act = useMutation({ mutationFn: ({ id, a }: { id: string; a: QueueAct }) => api.publishAct(id, a),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["publish-queue"] }) });
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["publish-queue"] }); qc.invalidateQueries({ queryKey: ["mystery"] }); } });
   if (queue.isLoading) return <Skeleton className="h-16 w-full" />;
   if (queue.error) return <p role="alert" className="text-sm text-danger">{String((queue.error as Error).message)}</p>;
   if (!queue.data?.length) return <p className="text-sm text-muted">Nothing queued. Confirm a stack with "Publish on Vinted" in the collection drawer.</p>;

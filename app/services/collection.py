@@ -268,6 +268,8 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         raise HTTPException(404, "item not found")
     if reason == "sold":
         own.guard_selling(it, "a sale")
+    from app.services import mystery   # local: mystery imports this module
+    await mystery.guard_remove(db, it, reason)
     qty = min(quantity, it["quantity"])
     now = datetime.now(timezone.utc)
     sold = reason == "sold"
@@ -298,6 +300,8 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         else:
             await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
                 "quantity": left, "updated_at": now, "placements": placement.trim(it["quantity"], it.get("placements"), left)}})
+        if left <= 0:
+            await mystery.on_removed(db, it, reason)
     finally:
         valuation_cache.bump()
     return {"deleted": left <= 0, "quantity": max(left, 0), "removed": qty,
