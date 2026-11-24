@@ -10,14 +10,14 @@ const KINDS: { value: PhotoKind; label: string }[] = [
 const kindLabel = (k: PhotoKind) => KINDS.find((x) => x.value === k)?.label ?? k;
 
 /** Photos of one stack (kept compressed in the database, used for listings). Cover = first shown. */
-export default function PhotosPanel({ id, graded, listing }: { id: string; graded?: boolean; listing?: boolean }) {
+export default function PhotosPanel({ id, graded, listing, mystery }: { id: string; graded?: boolean; listing?: boolean; mystery?: boolean }) {
   const qc = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<PhotoKind>(graded ? "slab_front" : "front");
-  const list = useQuery({ queryKey: ["photos", id], queryFn: () => (listing ? api.listingPhotos(id) : api.photos(id)) });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["photos", id] }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["deck-listings"] }); qc.invalidateQueries({ queryKey: ["photos", "stats"] }); };
+  const list = useQuery({ queryKey: ["photos", id], queryFn: () => (listing ? api.listingPhotos(id) : mystery ? api.mysteryPhotos(id) : api.photos(id)) });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["photos", id] }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["deck-listings"] }); qc.invalidateQueries({ queryKey: ["mystery"] }); qc.invalidateQueries({ queryKey: ["photos", "stats"] }); };
   const upload = useMutation({
-    mutationFn: async (files: File[]) => { for (const f of files) await (listing ? api.uploadListingPhoto(id, f, kind) : api.uploadPhoto(id, f, kind)); },
+    mutationFn: async (files: File[]) => { for (const f of files) await (listing ? api.uploadListingPhoto(id, f, kind) : mystery ? api.uploadMysteryPhoto(id, f, kind) : api.uploadPhoto(id, f, kind)); },
     onSettled: refresh,
   });
   const patch = useMutation({ mutationFn: ({ pid, b }: { pid: string; b: Parameters<typeof api.patchPhoto>[1] }) => api.patchPhoto(pid, b), onSettled: refresh });

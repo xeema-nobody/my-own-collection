@@ -64,6 +64,13 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
     """Queue the confirmed items. A stack that is already queued (confirmed / publishing) is refused, not duplicated."""
     results = []
     for it in body.items:
+        if it.item_id.startswith("mystery:"):
+            try:
+                r = await confirm_mystery(db, it.item_id[8:], it)
+                results.append({"item_id": it.item_id, "ok": True, **r})
+            except QueueError as e:
+                results.append({"item_id": it.item_id, "ok": False, "error": str(e)})
+            continue
         try:
             oid = ObjectId(it.item_id)
         except Exception:
@@ -124,6 +131,37 @@ async def confirm_listing(db, listing_id: str) -> dict:
     return {"id": str(r.inserted_id), "mode": doc["mode"]}
 
 
+async def confirm_mystery(db, product_id: str, row=None) -> dict:
+    """Queue a mystery product (Step 10E). item_id `mystery:<id>`; text / price come from the user's confirmed row when
+    given, else from the product. Same queue and extension as cards and deck listings. Needs a photo."""
+    pid = ObjectId(product_id) if ObjectId.is_valid(product_id) else None
+    p = await db.mystery_products.find_one(gf(_id=pid)) if pid else None
+    if not p:
+        raise QueueError(404, "mystery product not found")
+    if p["state"] not in ("active", "queued", "listed"):
+        raise QueueError(409, f"product is {p['state']}")
+    if not p["items"]:
+        raise QueueError(422, "the product has no items")
+    item = f"mystery:{product_id}"
+    if await db.publish_queue.find_one({"item_id": item, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
+        raise QueueError(409, "already in the queue")
+    n = await db.photos.count_documents({"stack_id": item})
+    if n == 0:
+        raise QueueError(422, "no photos: add at least one")
+    g = row.model_dump() if row is not None else {}
+    price = g.get("price") or p["price"]
+    link = p.get("url")
+    now = datetime.now(timezone.utc)
+    payload = {"item_id": item, "title": g.get("title") or p["title"], "description": g.get("description") or p["description"], "price": price,
+               "currency": p.get("currency", "EUR"), "condition": g.get("condition") or p.get("condition", "Good"),
+               "parcel": g.get("parcel") or p.get("parcel", "medium"), "category": p.get("category") or "Trading card lots", "brand": "Pokémon"}
+    doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
+           "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
+    r = await db.publish_queue.insert_one(doc)
+    await db.mystery_products.update_one({"_id": pid}, {"$set": {"state": "queued", "updated_at": now}})
+    return {"id": str(r.inserted_id), "mode": doc["mode"]}
+
+
 async def list_queue(db, states: list[str] | None = None, limit: int = 200, item_id: str | None = None) -> list[dict]:
     q: dict = gf(**({"state": {"$in": states}} if states else {}))
     if item_id:
@@ -169,6 +207,9 @@ async def claim_next(db) -> dict | None:
     if d["item_id"].startswith("listing:"):
         l = await db.deck_listings.find_one({"_id": ObjectId(d["item_id"][8:])}, {"url": 1})
         link = (l or {}).get("url") or d.get("url")
+    elif d["item_id"].startswith("mystery:"):
+        m = await db.mystery_products.find_one({"_id": ObjectId(d["item_id"][8:])}, {"url": 1})
+        link = (m or {}).get("url") or d.get("url")
     else:
         stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])}, {"sale": 1})
         link = vinted_link(stack or {}) or d.get("url")
@@ -207,6 +248,8 @@ async def cancel(db, qid: str) -> dict:
     _clean(qid)
     if r["item_id"].startswith("listing:"):
         await db.deck_listings.update_one({"_id": ObjectId(r["item_id"][8:]), "state": "queued"}, {"$set": {"state": "draft"}})
+    elif r["item_id"].startswith("mystery:"):
+        await _mystery_back(db, r["item_id"])
     return _view(r)
 
 
@@ -225,6 +268,10 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
             await db.deck_listings.update_one({"_id": ObjectId(d["item_id"][8:])}, {"$set": {
                 "state": "listed", "url": url, "updated_at": datetime.now(timezone.utc)}})
             stack = None
+        elif d["item_id"].startswith("mystery:"):
+            await db.mystery_products.update_one({"_id": ObjectId(d["item_id"][8:])}, {"$set": {
+                "state": "listed", "url": url, "price": d["payload"]["price"], "updated_at": datetime.now(timezone.utc)}})
+            stack = None
         else:
             stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])})
         if stack:
@@ -241,10 +288,20 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
         upd = {"state": "published", "url": url, "error": None}
     else:
         upd = {"state": "failed", "error": body.error or "failed"}
+        if d["item_id"].startswith("mystery:"):
+            await _mystery_back(db, d["item_id"])
     upd["updated_at"] = datetime.now(timezone.utc)
     r = await db.publish_queue.find_one_and_update({"_id": d["_id"]}, {"$set": upd}, return_document=True)
     _clean(qid)
     return _view(r)
+
+
+async def _mystery_back(db, item_id: str) -> None:
+    """A queue entry that did not publish: the product is editable again (listed products stay listed)."""
+    pid = ObjectId(item_id[8:])
+    p = await db.mystery_products.find_one({"_id": pid}, {"url": 1, "state": 1})
+    if p and p["state"] == "queued":
+        await db.mystery_products.update_one({"_id": pid}, {"$set": {"state": "listed" if p.get("url") else "active"}})
 
 
 async def retry(db, qid: str) -> dict:
@@ -253,6 +310,8 @@ async def retry(db, qid: str) -> dict:
         return_document=True)
     if not r:
         raise QueueError(409, "only failed items can be retried")
+    if r["item_id"].startswith("mystery:"):
+        await db.mystery_products.update_one({"_id": ObjectId(r["item_id"][8:]), "state": {"$in": ["active", "listed"]}}, {"$set": {"state": "queued"}})
     return _view(r)
 
 

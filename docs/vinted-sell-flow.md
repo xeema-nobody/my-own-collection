@@ -79,6 +79,9 @@ Limits to verify on the form during the dry run (type past the limit, read the c
 ## Selling decks (2026-11-14, unproven)
 Deck listings (Decks > Sell decks) use the same queue and extension. Payload category `Card decks` (editable on the listing), condition `Good`, parcel `medium`, brand Pokémon, photos from the listing. The extension recipe now compares the auto-filled category with the payload's category (it used to be hard-coded to single cards). **Dry run needed first:** Vinted may not auto-fill "Card decks" from the title. Queue one listing with Dry run ticked; if the guard says `category not auto-filled as expected`, the category must be picked by hand in the recipe (or the label fixed in the listing). Do not Upload for real until the dry run passes and you OK it.
 
+## Mystery products (2026-11-24, unproven)
+Mystery boosters / boxes (Others > Mystery products) use the same queue with item id `mystery:<id>`: payload category `Trading card lots` (editable on the product), condition `Good`, parcel `medium`, brand Pokémon, photos = the 3 generic images plus your own. The extension only checks that Vinted auto-filled this category from the title (`Mystery booster - N cards`); not verified, a dry run is open. Text never reveals the contents.
+
 ## Sealed products (2026-11-12, unproven)
 Sealed stacks go through the same queue. Pack defaults: title `<product> - sealed`, condition **New with tags**, parcel **medium**, payload category `Sealed trading card products`. Not verified on Vinted: which category Vinted picks from that title and whether it offers the same condition list. The extension recipe still requires the auto-filled category to contain `single trading cards`, so a sealed CREATE stops with `category not auto-filled as expected` and releases the item. Next: user dry run of one sealed stack, report the category Vinted shows, then loosen the recipe check per product kind.
 

@@ -59,6 +59,8 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
     if own.of(it) == to:
         raise HTTPException(409, f"already {to}")
     if to == own.OWN:
+        from app.services import mystery
+        await mystery.guard_not_product(db, it, "moved to Own")
         if sale.status_of(it) != "none":
             raise HTTPException(409, "this stack is on a sale list: clear it first")
         if await db.publish_queue.find_one({"item_id": m.id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):

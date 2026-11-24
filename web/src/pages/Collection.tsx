@@ -35,6 +35,7 @@ import SalePanel, { SaleBadge } from "../components/collection/SalePanel";
 import PhotosPanel from "../components/collection/PhotosPanel";
 import AddSealed from "../components/collection/AddSealed";
 import AddOther from "../components/collection/AddOther";
+import MysteryPanel from "../components/collection/MysteryPanel";
 import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
 
 const COLS: { key: string; label: string; num?: boolean }[] = [
@@ -202,6 +203,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
       </div>
       <AddSealed open={sealedOpen} onClose={() => setSealedOpen(false)} />
       <AddOther open={otherOpen} onClose={() => setOtherOpen(false)} />
+      {otherView && f.ownership !== "own" && <MysteryPanel />}
       <Drawer open={phoneOpen} onClose={() => setPhoneOpen(false)} title="Add by scanning"><div className="space-y-5"><ScanSession /><PhoneLink /></div></Drawer>
       <QueryError q={sum} label="Summary" />
       {sum.isLoading && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[0, 1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-20" />)}</div>}

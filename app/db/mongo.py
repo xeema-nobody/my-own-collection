@@ -66,6 +66,7 @@ async def init_indexes() -> None:
     await db.deck_moves.create_index([("at", DESCENDING)])
     await db.deck_listings.create_index([("state", ASCENDING), ("created_at", ASCENDING)])
     await db.deck_listings.create_index([("deck_ids", ASCENDING)])
+    await db.mystery_products.create_index([("game", 1), ("state", ASCENDING), ("created_at", ASCENDING)])
     await db.deck_exits.create_index([("created_at", ASCENDING)])
     await db.decks.create_index([("cards.stack_id", ASCENDING)])   # reservation lookups (Step 8b)
     await db.publish_queue.create_index([("game", 1), ("state", ASCENDING), ("created_at", ASCENDING)])
