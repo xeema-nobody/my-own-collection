@@ -6,6 +6,7 @@ import re
 
 from fastapi import HTTPException
 
+from app.game import current
 from app.services import owned
 from app.services import places as places_svc
 from app.services.sets import language_filter
@@ -32,22 +33,22 @@ async def _paths(db) -> dict[str, str]:
     return places_svc.path_map(await places_svc.all_places(db))
 
 
-def _cards_q(set_id: str, language: str | None) -> dict:
-    return {"set.id": set_id, "kind": {"$nin": ["sealed", "other"]}, **language_filter(language)}
+def _cards_q(set_id: str, language: str | None, tcg: str) -> dict:
+    return {"tcg": tcg, "set.id": set_id, "kind": {"$nin": ["sealed", "other"]}, **language_filter(language)}
 
 
 async def sets(db, tcg: str | None = None, language: str | None = None) -> list[dict]:
     """Per set (newest first): base / secret card counts in the catalog and how many are in the own collection."""
     idx = await owned.own_index(db)
-    cards: dict[str, list] = {}
+    cards: dict[tuple, list] = {}   # (tcg, set id): set codes can repeat across games
     async for c in db.cards.find({"kind": {"$nin": ["sealed", "other"]}, **language_filter(language), **({"tcg": tcg} if tcg else {})},
-                                 {"number": 1, "set.id": 1}):
-        cards.setdefault((c.get("set") or {}).get("id"), []).append(c)
+                                 {"number": 1, "set.id": 1, "tcg": 1}):
+        cards.setdefault((c.get("tcg"), (c.get("set") or {}).get("id")), []).append(c)
     out = []
     async for s in db.sets.find({**language_filter(language), **({"tcg": tcg} if tcg else {})}).sort("release_date", -1):
         total = s.get("printed_total") or s.get("total")
         agg = {"base_total": 0, "base_owned": 0, "secret_total": 0, "secret_owned": 0, "copies": 0}
-        for c in cards.get(s["external_id"], []):
+        for c in cards.get((s.get("tcg"), s["external_id"]), []):
             k = number_kind(c.get("number"), total)
             agg[f"{k}_total"] += 1
             e = idx.get(c["_id"])
@@ -63,12 +64,13 @@ async def set_cards(db, set_id: str, scope: str = "all", show: str = "all", lang
     """The catalog cards of one set (by number) with owned / copies / where; `total` and `owned` count the scope, not `show`."""
     if scope not in SCOPES or show not in SHOWS:
         raise HTTPException(422, "bad scope or show")
-    s = await db.sets.find_one({"external_id": set_id, **language_filter(language)})
+    tcg = current()
+    s = await db.sets.find_one({"tcg": tcg, "external_id": set_id, **language_filter(language)})
     if not s:
         raise HTTPException(404, "set not found")
     total = s.get("printed_total") or s.get("total")
     idx, paths = await owned.own_index(db), await _paths(db)
-    docs = await db.cards.find(_cards_q(set_id, language)).sort([("number_sort", 1), ("number", 1)]).to_list(None)
+    docs = await db.cards.find(_cards_q(set_id, language, tcg)).sort([("number_sort", 1), ("number", 1)]).to_list(None)
     rows = [r for r in (_row(c, total, idx, paths) for c in docs) if scope == "all" or r["kind"] == scope]
     shown = [r for r in rows if show == "all" or r["owned"] == (show == "owned")]
     return {"set_id": set_id, "name": s.get("name"), "official_total": total, "scope": scope, "show": show,

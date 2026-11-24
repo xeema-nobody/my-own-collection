@@ -4,10 +4,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Heart, Search as SearchIcon, X } from "lucide-react";
 import { api, money } from "../lib/api";
+import { useGame } from "../lib/game";
 import { Badge, Button, Card, Chip, Combobox, cx, EmptyState, Field, Input, Select, Skeleton } from "../components/ui";
 import { activeFilters, SORT_OPTIONS, withoutKeys } from "../lib/searchFilters";
 
 export default function Search() {
+  const { game } = useGame();
   const [sp, setSp] = useSearchParams();
   const [text, setText] = useState(sp.get("q") ?? "");
   const set = (k: string, v: string) => {
@@ -66,14 +68,14 @@ export default function Search() {
       <main>
         <div className="relative mb-4">
           <SearchIcon size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <Input className="py-2.5 pl-10 text-base" autoFocus placeholder="Search name, set, number (4/102), text…" value={text} onChange={(e) => setText(e.target.value)} />
+          <Input className="py-2.5 pl-10 text-base" autoFocus placeholder={game === "mtg" ? "Search name, set, number, text…" : "Search name, set, number (4/102), text…"} value={text} onChange={(e) => setText(e.target.value)} />
         </div>
         {curSet && (
           <Card className="mb-4 flex items-center gap-4">
             {curSet.logo_url && <img src={curSet.logo_url} alt={curSet.name} className="h-12 max-w-40 object-contain" />}
             <div className="min-w-0 text-sm">
               <div className="truncate font-semibold">{curSet.name}</div>
-              <div className="text-muted">{curSet.series} · {curSet.printed_total ?? curSet.total} printed · {String(curSet.release_date ?? "").slice(0, 10)}</div>
+              <div className="text-muted">{curSet.series} · {curSet.printed_total ?? curSet.total} {game === "mtg" ? "cards" : "printed"} · {String(curSet.release_date ?? "").slice(0, 10)}</div>
             </div>
           </Card>)}
         <div className="mb-4 flex flex-wrap items-center gap-2">

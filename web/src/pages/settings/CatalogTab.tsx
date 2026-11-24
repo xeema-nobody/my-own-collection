@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { api } from "../../lib/api";
+import { useGame } from "../../lib/game";
 import JaSets from "./JaSets";
 import CardImages from "./CardImages";
 import DeckData from "./DeckData";
@@ -26,24 +27,36 @@ export default function CatalogTab({ sets, jobs, picked, setPicked }: {
   sets: UseQueryResult<any[]>; jobs: UseQueryResult<any[]>; picked: Set<string>; setPicked: (s: Set<string>) => void;
 }) {
   const qc = useQueryClient();
+  const { game } = useGame();
+  const pokemon = game === "pokemon";   // the Pokémon-only tools (Japanese sets, deck data, image repoint) hide for other games
   const [filter, setFilter] = useState("");
   const [flags, setFlags] = useState<Filter[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<null | "import_all">(null);
   const done = () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["sets"] }); };
-  const imp = useMutation({ mutationFn: (ids?: string[]) => api.importCatalog(ids), onSettled: done });
-  const retry = useMutation({ mutationFn: api.retryIncompleteImports, onSettled: done });
-  const ref = useMutation({ mutationFn: (a: { scope: string; sets?: string[] }) => api.refreshPrices(a.scope, a.sets), onSettled: done });
+  const imp = useMutation({ mutationFn: (ids?: string[]) => api.importCatalog(ids, game), onSettled: done });
+  const retry = useMutation({ mutationFn: () => api.retryIncompleteImports(game), onSettled: done });
+  const ref = useMutation({ mutationFn: (a: { scope: string; sets?: string[] }) => api.refreshPrices(a.scope, a.sets, game), onSettled: done });
 
-  const audit = useMutation({ mutationFn: api.catalogAudit });
+  const audit = useMutation({ mutationFn: () => api.catalogAudit(game) });
   const a = audit.data;
 
   const running = (type: string) => jobs.data?.find((j: any) => j.type === type && j.status === "running");
   const importing = !!running("catalog_import"), refreshing = !!running("price_refresh");
   const lastFull = jobs.data?.find((j: any) => j.type === "catalog_import" && j.status !== "running" &&
-    (["full", "retry"].includes(j.stats?.origin) || (!j.stats?.origin && !j.stats?.set)));
+    (["full", "retry"].includes(j.stats?.origin) || (!j.stats?.origin && !j.stats?.set)) && (j.stats?.tcg ?? "pokemon") === game);
   const failed: string[] = lastFull?.stats?.failed_sets ?? [];
-  const all: any[] = sets.data ?? [];
+  // A game with nothing stored has no sets to pick from: its provider's live set list fills the gaps (stored rows win)
+  const live = useQuery({ queryKey: ["catalog", "available", game], queryFn: () => api.availableSets(game), enabled: !pokemon, staleTime: 5 * 60_000 });
+  const all: any[] = useMemo(() => {
+    const stored: any[] = sets.data ?? [];
+    if (pokemon || !live.data) return stored;
+    const have = new Set(stored.map((x) => x.external_id));
+    return [...stored, ...live.data.filter((x) => !have.has(x.id)).map((x) => ({
+      external_id: x.id, name: x.name, series: x.series, release_date: x.release_date, cards_total: x.imported,
+      cards_expected: x.total, cards_missing: 0, cards_priced: 0 }))]
+      .sort((a, b) => String(b.release_date ?? "").localeCompare(String(a.release_date ?? "")));
+  }, [sets.data, live.data, pokemon]);
   const incomplete = [...new Set([...all.filter((x) => x.cards_missing > 0).map((x) => x.external_id), ...failed])];
 
   const shown = useMemo(() => all.filter((x) =>
@@ -151,12 +164,12 @@ export default function CatalogTab({ sets, jobs, picked, setPicked }: {
           </Table>)}
       </Section>
 
-      <JaSets jobs={jobs} />
-      <DeckData jobs={jobs} />
-      <CardImages jobs={jobs} />
+      {pokemon && <JaSets jobs={jobs} />}
+      {pokemon && <DeckData jobs={jobs} />}
+      {pokemon && <CardImages jobs={jobs} />}
 
       <Drawer open={confirm !== null} onClose={() => setConfirm(null)} title="Import all sets?">
-        <p className="text-sm text-muted">Imports every set from the catalog source (cards only, no prices). This can take 30 minutes or more and runs in the background.</p>
+        <p className="text-sm text-muted">{pokemon ? "Imports every set from the catalog source (cards only, no prices). This can take 30 minutes or more and runs in the background." : "Downloads the catalog file once (hundreds of MB), then imports every set (cards only, no prices). Runs in the background."}</p>
         <div className="mt-4 flex gap-2">
           <Button onClick={() => { imp.mutate(undefined); setConfirm(null); }}>Start</Button>
           <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>

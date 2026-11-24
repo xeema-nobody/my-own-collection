@@ -48,3 +48,10 @@ async def decks_game(game: str = Depends(get_game)) -> str:
     if not enabled_games()[game].get("decks"):
         raise HTTPException(404, "not available for this game")
     return game
+
+
+async def deck_cards_game(game: str = Depends(get_game)) -> str:
+    """Deck cards inventory routers: any game with `deck_cards` (MTG has the inventory before its deck builder)."""
+    if not enabled_games()[game].get("deck_cards"):
+        raise HTTPException(404, "not available for this game")
+    return game

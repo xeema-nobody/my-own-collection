@@ -15,6 +15,7 @@ from pathlib import Path
 from bson import ObjectId
 from fastapi import HTTPException
 
+from app.config import TCG_NAMES
 from app.db.models import CollectionIn, MysteryCreateIn, MysteryPatch, MysteryPick, MysteryProposeIn, MysterySettings, OtherIn
 from app.game import current, gf, stamp
 from app.services import collection as coll
@@ -172,13 +173,14 @@ def _counts(items: list[dict]) -> dict:
 def draft_text(kind: str, items: list[dict]) -> tuple[str, str]:
     """Title + description of a mystery listing. Says what the buyer gets, never what is inside or how much it is worth."""
     c = _counts(items)
-    parts = [f"{c['cards']} Pokémon TCG card{'s' if c['cards'] != 1 else ''}"] if c["cards"] else []
+    tcg = TCG_NAMES.get(current(), TCG_NAMES["pokemon"])
+    parts = [f"{c['cards']} {tcg} card{'s' if c['cards'] != 1 else ''}"] if c["cards"] else []
     if c["sealed"]:
         parts.append(f"{c['sealed']} sealed product{'s' if c['sealed'] != 1 else ''}")
     if c["other"]:
         parts.append(f"{c['other']} extra{'s' if c['other'] != 1 else ''} (sleeves or accessories)")
-    what = ", ".join(parts) or "Pokémon TCG items"
-    title = (f"Mystery booster - {c['cards']} cards" if kind == "booster" else "Mystery box - Pokémon TCG")[:100]
+    what = ", ".join(parts) or f"{tcg} items"
+    title = (f"Mystery booster - {c['cards']} cards" if kind == "booster" else f"Mystery box - {tcg}")[:100]
     desc = (f"🎁 Mystery {kind}: {what}, picked at random from my collection.\n\n"
             "What is inside is a surprise: the contents are not revealed and cannot be chosen or swapped. "
             "A specific card or a hit is not guaranteed.\n\n"

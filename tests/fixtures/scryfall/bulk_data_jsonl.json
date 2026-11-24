@@ -1,0 +1,17 @@
+{
+ "object": "list",
+ "has_more": false,
+ "data": [
+  {
+   "object": "bulk_data",
+   "type": "oracle_cards",
+   "jsonl_download_uri": "http://up/oracle.jsonl.gz"
+  },
+  {
+   "object": "bulk_data",
+   "type": "default_cards",
+   "jsonl_download_uri": "http://up/default.jsonl.gz",
+   "compressed_size": 123
+  }
+ ]
+}

@@ -33,14 +33,14 @@ def classify(provider: dict | None, stored: dict | None, have: int) -> list[str]
     return tags
 
 
-async def audit(db=None, provider=None) -> dict:
+async def audit(db=None, provider=None, tcg: str = "pokemon") -> dict:
     """One provider `list_sets` call, no card downloads. Rows hold every set with at least one issue plus totals."""
     db = get_db() if db is None else db
-    provider = provider or await get_catalog()
+    provider = provider or await get_catalog(tcg)
     theirs = {s["external_id"]: s for s in await provider.list_sets()}
-    ours = {s["external_id"]: s async for s in db.sets.find({"tcg": "pokemon", "language": {"$ne": "ja"}})}
+    ours = {s["external_id"]: s async for s in db.sets.find({"tcg": tcg, "language": {"$ne": "ja"}})}
     have = {r["_id"]: r["n"] async for r in db.cards.aggregate(
-        [{"$match": {"tcg": "pokemon", "language": {"$ne": "ja"}}}, {"$group": {"_id": "$set.id", "n": {"$sum": 1}}}])}
+        [{"$match": {"tcg": tcg, "language": {"$ne": "ja"}}}, {"$group": {"_id": "$set.id", "n": {"$sum": 1}}}])}
     rows = []
     for sid in sorted(set(theirs) | set(ours)):
         p, o = theirs.get(sid), ours.get(sid)

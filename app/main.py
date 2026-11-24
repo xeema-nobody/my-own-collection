@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import others, admin, alerts, cards, collection, completion, dashboard, deck_cards, deck_listings, decks, mystery, openings, photos, places, sealed, publish, reprice, scan, wishlist
-from app.config import DEFAULT_GAME, enabled_games, settings
+from app.config import DEFAULT_GAME, PLANNED_GAMES, enabled_games, settings
 from app.db.mongo import get_db, init_indexes
 from app.jobs.scheduler import start_scheduler
 from app.security import gate
@@ -65,7 +65,8 @@ for r in (cards.router, collection.router, dashboard.router, wishlist.router, al
 @app.get("/api/games")
 async def games():
     """Games the selector offers (the nav hides it with one). Never gated: the FE asks before it knows its game."""
-    return {"default": DEFAULT_GAME, "games": [{"id": k, **v} for k, v in enabled_games().items()]}
+    return {"default": DEFAULT_GAME, "games": [{"id": k, **v} for k, v in enabled_games().items()],
+            "planned": [p for p in PLANNED_GAMES if p["id"] not in enabled_games()]}
 
 
 @app.get("/health")

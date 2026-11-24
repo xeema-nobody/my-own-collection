@@ -2,7 +2,7 @@ import * as RS from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 import { cx } from "./cx";
 
-export type Option = { value: string; label: string };
+export type Option = { value: string; label: string; disabled?: boolean };
 /** Radix forbids an empty item value, so the "no filter" option uses this sentinel. */
 const NONE = "__none__";
 
@@ -20,16 +20,16 @@ export function Select({ value, onChange, options, allLabel, placeholder, classN
         <RS.Content position="popper" sideOffset={4} className="z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-surface shadow-lg">
           <RS.Viewport className="p-1">
             {allLabel && <Item value={NONE} label={allLabel} />}
-            {options.map((o) => <Item key={o.value} value={o.value} label={o.label} />)}
+            {options.map((o) => <Item key={o.value} value={o.value} label={o.label} disabled={o.disabled} />)}
           </RS.Viewport>
         </RS.Content>
       </RS.Portal>
     </RS.Root>);
 }
 
-function Item({ value, label }: Option) {
+function Item({ value, label, disabled }: Option) {
   return (
-    <RS.Item value={value} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2">
+    <RS.Item value={value} disabled={disabled} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2 data-[disabled]:cursor-not-allowed data-[disabled]:text-muted">
       <RS.ItemText>{label}</RS.ItemText>
       <RS.ItemIndicator><Check size={14} className="text-accent" /></RS.ItemIndicator>
     </RS.Item>);

@@ -31,8 +31,9 @@ export type RepriceTable = { markup_pct: number; threshold_pct: number; rows: Re
 let activeGame = "pokemon";
 export const setApiGame = (g: string) => { activeGame = g; };
 export const getApiGame = () => activeGame;
-export type GameInfo = { id: string; label: string; decks: boolean };
-export type GamesResponse = { default: string; games: GameInfo[] };
+export type GameInfo = { id: string; label: string; decks: boolean; deck_cards?: boolean };
+export type PlannedGame = { id: string; label: string };
+export type GamesResponse = { default: string; games: GameInfo[]; planned?: PlannedGame[] };
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -86,7 +87,8 @@ export type SalesReport = { by_status: Record<string, { stacks: number; cards: n
 export type BulkRemoveResult = { removed: number; copies?: number; failed: number; results: { id: string; ok: boolean; removed?: number; error?: string }[] };
 export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; card: { name: string; number: string; set: string; image: string | null } | null };
 
-export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other";
+export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other" | "bundle" | "commander_deck" | "prerelease_kit";
+export type AvailableSet = { id: string; name: string; series: string | null; release_date: string | null; total: number | null; code: string | null; imported: number };
 export type SealedIn = { ownership?: "own" | "selling"; place_id?: string | null; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null };
 export type OtherIn = { name: string; unit_price?: number | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; ownership?: "own" | "selling"; place_id?: string | null };
 export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
@@ -330,7 +332,8 @@ export const api = {
   movers: (days = 7) => req<any>(`/api/dashboard/movers?days=${days}`),
   jobs: () => req<any[]>("/api/admin/jobs"),
   status: () => req<any>("/api/admin/status"),
-  importCatalog: (sets?: string[]) => req<any>("/api/admin/catalog/import" + qs({ sets }), { method: "POST" }),
+  importCatalog: (sets?: string[], tcg?: string) => req<any>("/api/admin/catalog/import" + qs({ sets, tcg }), { method: "POST" }),
+  availableSets: (tcg: string) => req<AvailableSet[]>("/api/admin/catalog/available-sets" + qs({ tcg })),
   jaSets: () => req<{ id: string; name: string; total: number | null; printed_total: number | null; imported: number }[]>("/api/admin/catalog/ja/sets"),
   importJaSets: (sets: string[]) => req<any>("/api/admin/catalog/ja/import" + qs({ sets }), { method: "POST" }),
   catalogImagesStatus: () => req<{ legacy: number; restorable: number; top_sets: { set: string; cards: number }[] }>("/api/admin/catalog/images/status"),
@@ -338,11 +341,11 @@ export const api = {
   restoreCatalogImages: () => req<{ restored: number }>("/api/admin/catalog/images/restore", { method: "POST" }),
   catalogEnrichStatus: () => req<{ missing: { deck: number; collection: number; all: number }; last: { status: string; stats: any } | null }>("/api/admin/catalog/enrich"),
   runCatalogEnrich: (scope: "deck" | "collection" | "all") => req<{ started: boolean }>("/api/admin/catalog/enrich" + qs({ scope }), { method: "POST" }),
-  catalogAudit: () => req<any>("/api/admin/catalog/audit"),
-  retryIncompleteImports: () => req<{ started: boolean; sets: string[] }>("/api/admin/catalog/import/retry-incomplete", { method: "POST" }),
+  catalogAudit: (tcg?: string) => req<any>("/api/admin/catalog/audit" + qs({ tcg })),
+  retryIncompleteImports: (tcg?: string) => req<{ started: boolean; sets: string[] }>("/api/admin/catalog/import/retry-incomplete" + qs({ tcg }), { method: "POST" }),
   refreshCardPrice: (id: string) => req<{ found: boolean; prices: number; tracked: boolean }>(`/api/cards/${encodeURIComponent(id)}/refresh-price`, { method: "POST" }),
-  refreshPrices: (scope = "tracked", sets?: string[]) =>
-    req<any>("/api/admin/prices/refresh" + qs({ scope, sets }), { method: "POST" }),
+  refreshPrices: (scope = "tracked", sets?: string[], tcg?: string) =>
+    req<any>("/api/admin/prices/refresh" + qs({ scope, sets, tcg }), { method: "POST" }),
   fetchPrices: (b: { cards?: string[]; sets?: string[]; owned?: boolean; missing?: boolean; wishlist?: boolean; sources?: string[]; force?: boolean;
     mode?: FetchMode; stale_days?: number; stack_id?: string; scope?: FetchScope }) =>
     req<{ started: boolean; cards: number }>("/api/admin/prices/fetch", post(b)),

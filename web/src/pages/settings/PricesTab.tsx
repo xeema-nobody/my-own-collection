@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { api, ApiError, FETCHER_START_CMD, SCRAPED_SOURCES } from "../../lib/api";
 import { errorText } from "../../components/QueryState";
+import { useGame } from "../../lib/game";
 import FetcherBadge from "../../components/FetcherBadge";
 import FetchProgress from "../../components/FetchProgress";
 import BulkFetch from "../../components/BulkFetch";
@@ -15,6 +16,7 @@ const SCOPE_HINT: Record<Scope, string> = {
 
 export default function PricesTab({ status, jobs, picked }: { status: UseQueryResult<any>; jobs: UseQueryResult<any[]>; picked: Set<string> }) {
   const qc = useQueryClient();
+  const { game } = useGame();
   const [scope, setScope] = useState<Scope>("sets");
   const [sources, setSources] = useState<string[]>([...SCRAPED_SOURCES]);
   const [force, setForce] = useState(false);
@@ -29,6 +31,20 @@ export default function PricesTab({ status, jobs, picked }: { status: UseQueryRe
   const fetchErr = e instanceof ApiError && e.status === 503 ? `Fetcher not reachable. Start it on the host: ${FETCHER_START_CMD}`
     : e instanceof ApiError && e.status === 409 ? "A price fetch is already running." : e ? errorText(e) : null;
   const s = status.data;
+  if (game !== "pokemon") {   // the scraped sources (PriceCharting, Cardmarket, alt.xyz) are Pokémon-only
+    return (
+      <div className="space-y-4">
+        <Section title="Prices">
+          <p className="text-sm text-muted">Prices come from Scryfall with the catalog: TCGplayer (USD) and Cardmarket (EUR) per finish. Only cards you track (collection, wishlist) get prices: use Refresh tracked prices on the Catalog tab, or Fetch price on a card.</p>
+        </Section>
+        {s && <Section title="Price sources">
+          <Table><THead><Th>Source</Th><Th>Kinds</Th><Th>Grades</Th><Th>Status</Th></THead><tbody>
+            {s.price_sources.filter((p: any) => ["tcgplayer", "cardmarket"].includes(p.id)).map((p: any) => <Tr key={p.id} title={p.note}><Td>{p.label}</Td><Td className="text-muted">{p.kinds.join(", ")}</Td><Td className="text-muted">{p.grades}</Td>
+              <Td><Badge tone={p.enabled ? "ok" : "neutral"}>{p.enabled ? "enabled" : "not available yet"}</Badge></Td></Tr>)}
+          </tbody></Table>
+        </Section>}
+      </div>);
+  }
   return (
     <div className="space-y-4">
       <Section title="Fetch all prices">

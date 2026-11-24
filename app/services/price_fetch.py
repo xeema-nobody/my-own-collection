@@ -28,6 +28,15 @@ REASON = {"needs_match": "no match", "blocked": "blocked", "login_timeout": "blo
 SOURCE_SITE = {"cardmarket_web": "cardmarket"}   # source id -> fetcher site id (default identity)
 
 
+async def scrapable(db, ids: list[str]) -> list[str]:
+    """The ids the scraped sources can price: Pokémon cards only (the sites and matchers are Pokémon-specific;
+    other games take their prices from the catalog provider)."""
+    if not ids:
+        return []
+    other = {c["_id"] async for c in db.cards.find({"_id": {"$in": list(ids)}, "tcg": {"$nin": ["pokemon", None]}}, {"_id": 1})}
+    return [i for i in ids if i not in other]
+
+
 async def resolve_targets(db, cards: list[str] | None = None, sets: list[str] | None = None,
                           owned: bool = False, missing: bool = False, wishlist: bool = False) -> list[str]:
     """Card ids from explicit ids, set external ids and/or the collection; deduped, in order."""
@@ -44,7 +53,7 @@ async def resolve_targets(db, cards: list[str] | None = None, sets: list[str] | 
         ids += await needs_price_card_ids(db)
     if wishlist:
         ids += sorted(await db.wishlist.distinct("card_id"))
-    return list(dict.fromkeys(ids))
+    return await scrapable(db, list(dict.fromkeys(ids)))
 
 
 async def _last_ok(db) -> dict[str, datetime]:
@@ -115,7 +124,7 @@ async def resolve_bulk(db, mode: str, stale_days: int = 7, stack_id: str | None 
     if scope in ("wishlist", "both"):
         wish = set(await db.wishlist.distinct("card_id"))
         out += await _order_pool(db, list(wish - owned if scope == "both" else wish), mode, stale_days, True)
-    return out
+    return await scrapable(db, out)
 
 
 async def stalest_owned(db, limit: int, wishlist: bool = True) -> list[str]:
@@ -130,7 +139,7 @@ async def stalest_owned(db, limit: int, wishlist: bool = True) -> list[str]:
     owned = set(await db.collection_items.distinct("card_id"))
     if wishlist:
         owned |= set(await db.wishlist.distinct("card_id"))
-    owned = sorted(owned)
+    owned = await scrapable(db, sorted(owned))
     owned.sort(key=lambda c: last.get(c, epoch))
     return owned[:limit]
 
@@ -199,6 +208,7 @@ async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, fo
                        provider_for=get_provider, client: FetcherClient | None = None, trigger: str = "manual",
                        mode: str | None = None, scope: str | None = None) -> dict:
     db = get_db()
+    card_ids = await scrapable(db, card_ids)
     client = client or FetcherClient()
     sources = [s for s in SCRAPED if not sources or s in sources]
     job = await jobs.start(db, "price_fetch", trigger)

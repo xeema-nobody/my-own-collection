@@ -9,7 +9,7 @@ from pathlib import Path
 from bson import ObjectId
 
 from app.game import current, gf
-from app.config import settings
+from app.config import BRANDS, settings
 from app.db.models import PublishConfirmIn, PublishResultIn, StackSaleIn
 from app.services import ownership as own
 from app.services import photos as photos_svc, sale, valuation_cache
@@ -96,7 +96,7 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
         link = vinted_link(stack)
         sealed = ((await db.cards.find_one({"_id": stack["card_id"]}, {"kind": 1})) or {}).get("kind") == "sealed"
         doc = {"game": current(), "item_id": it.item_id, "card_id": stack["card_id"], "state": "confirmed", "mode": "update" if link else "create",
-               "url": link, "payload": {**it.model_dump(), "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": "Pokémon"},
+               "url": link, "payload": {**it.model_dump(), "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": BRANDS.get(current(), BRANDS["pokemon"])},
                "photos": min(n_photos, VINTED_MAX_PHOTOS), "error": None,
                "created_at": datetime.now(timezone.utc), "updated_at": datetime.now(timezone.utc)}
         r = await db.publish_queue.insert_one(doc)
@@ -123,7 +123,7 @@ async def confirm_listing(db, listing_id: str) -> dict:
     link = l.get("url")
     now = datetime.now(timezone.utc)
     payload = {"item_id": item, "title": l["title"], "description": l["description"], "price": l["price"], "currency": l.get("currency", "EUR"),
-               "condition": l.get("condition", "Good"), "parcel": l.get("parcel", "medium"), "category": l.get("category") or "Card decks", "brand": "Pokémon"}
+               "condition": l.get("condition", "Good"), "parcel": l.get("parcel", "medium"), "category": l.get("category") or "Card decks", "brand": BRANDS.get(current(), BRANDS["pokemon"])}
     doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
            "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
     r = await db.publish_queue.insert_one(doc)
@@ -154,7 +154,7 @@ async def confirm_mystery(db, product_id: str, row=None) -> dict:
     now = datetime.now(timezone.utc)
     payload = {"item_id": item, "title": g.get("title") or p["title"], "description": g.get("description") or p["description"], "price": price,
                "currency": p.get("currency", "EUR"), "condition": g.get("condition") or p.get("condition", "Good"),
-               "parcel": g.get("parcel") or p.get("parcel", "medium"), "category": p.get("category") or "Trading card lots", "brand": "Pokémon"}
+               "parcel": g.get("parcel") or p.get("parcel", "medium"), "category": p.get("category") or "Trading card lots", "brand": BRANDS.get(current(), BRANDS["pokemon"])}
     doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
            "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
     r = await db.publish_queue.insert_one(doc)

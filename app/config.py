@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # catalog + aggregate price source: tcgdex (default since 2026-11) | pokemontcg (rollback; its keys expire 2027-03-01)
     catalog_provider: str = "tcgdex"
     tcgdex_base_url: str = "https://api.tcgdex.net/v2/en"
+    scryfall_base_url: str = "https://api.scryfall.com"
     pokemontcg_api_key: str = ""
     pokemontcg_base_url: str = "https://api.pokemontcg.io/v2"
     pricecharting_token: str = ""
@@ -81,11 +82,21 @@ settings = Settings()
 
 # --- Games: one database, every game-scoped doc carries `game`; cards keep `tcg` (same value as the game id).
 DEFAULT_GAME = "pokemon"
-# decks = the deck builder / deck cards pages exist for this game (Pokémon-only today)
+# decks = the deck builder / deck selling pages exist for this game (Pokémon-only until MTG 9d);
+# deck_cards = the Deck cards inventory (cards kept for decks, Own | Selling, places) exists for this game
 GAMES: dict[str, dict] = {
-    "pokemon": {"label": "Pokémon", "decks": True},
-    "mtg": {"label": "Magic: The Gathering", "decks": False},
+    "pokemon": {"label": "Pokémon", "decks": True, "deck_cards": True},
+    "mtg": {"label": "Magic: The Gathering", "decks": False, "deck_cards": True},
 }
+# Names used in listing text and the Vinted brand field
+TCG_NAMES = {"pokemon": "Pokémon TCG", "mtg": "Magic: The Gathering"}
+BRANDS = {"pokemon": "Pokémon", "mtg": "Magic: The Gathering"}
+# Shown greyed in the selector ("soon"): no data, no behaviour behind them
+PLANNED_GAMES: list[dict] = [
+    {"id": "yugioh", "label": "Yu-Gi-Oh!"}, {"id": "lorcana", "label": "Disney Lorcana"},
+    {"id": "onepiece", "label": "One Piece Card Game"}, {"id": "fab", "label": "Flesh and Blood"},
+    {"id": "digimon", "label": "Digimon Card Game"}, {"id": "swu", "label": "Star Wars: Unlimited"},
+]
 _extra_games: dict[str, dict] = {}   # test hook: register_game() adds a fake second game
 
 
@@ -94,8 +105,8 @@ def enabled_games() -> dict[str, dict]:
     return {**out, **_extra_games}
 
 
-def register_game(game_id: str, label: str = "Fake", decks: bool = False) -> None:
-    _extra_games[game_id] = {"label": label, "decks": decks}
+def register_game(game_id: str, label: str = "Fake", decks: bool = False, deck_cards: bool | None = None) -> None:
+    _extra_games[game_id] = {"label": label, "decks": decks, "deck_cards": decks if deck_cards is None else deck_cards}
 
 
 def unregister_game(game_id: str) -> None:

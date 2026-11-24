@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import decks_game, ensure_idle, get_db, spawn
+from app.api.deps import deck_cards_game, ensure_idle, get_db, spawn
 from app.db.models import DeckCardBulkIn, DeckCardPatch, DeckMoveIn, OwnershipMoveIn
 from app.security import require_laptop
 from app.services import collection_query as cq
@@ -9,7 +9,7 @@ from app.services import ownership_move
 from app.services.refresh import refresh_prices
 
 # Laptop only: the phone may add through /api/scan/add-deck and nothing here.
-router = APIRouter(prefix="/api/deck-cards", tags=["deck-cards"], dependencies=[Depends(require_laptop), Depends(decks_game)])
+router = APIRouter(prefix="/api/deck-cards", tags=["deck-cards"], dependencies=[Depends(require_laptop), Depends(deck_cards_game)])
 
 
 @router.get("")
