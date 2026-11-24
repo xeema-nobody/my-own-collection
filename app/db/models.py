@@ -484,7 +484,8 @@ class PlaytestAct(BaseModel):
     slot: int | None = Field(default=None, ge=0)
 
 
-SealedType = Literal["booster_box", "booster_bundle", "etb", "booster_pack", "tin", "collection_box", "blister", "other"]
+SealedType = Literal["booster_box", "booster_bundle", "etb", "booster_pack", "tin", "collection_box", "blister", "other",
+                     "bundle", "commander_deck", "prerelease_kit"]   # the last three: MTG (services/sealed.GAME_TYPES)
 
 
 class SealedIn(BaseModel):

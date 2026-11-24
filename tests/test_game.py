@@ -65,8 +65,26 @@ async def test_games_endpoint_lists_enabled_games(client, fake):
     body = (await client.get("/api/games")).json()
     assert body["default"] == "pokemon"
     assert [g["id"] for g in body["games"]] == ["pokemon", "fake"]
-    assert body["games"][0] == {"id": "pokemon", "label": "Pokémon", "decks": True}
+    assert body["games"][0] == {"id": "pokemon", "label": "Pokémon", "decks": True, "deck_cards": True}
     assert set(enabled_games()) == {"pokemon", "fake"}
+
+
+async def test_games_endpoint_lists_planned_games_as_not_enabled(client):
+    planned = (await client.get("/api/games")).json()["planned"]
+    assert planned and all(set(p) == {"id", "label"} for p in planned)
+    assert {"yugioh", "lorcana"} <= {p["id"] for p in planned}
+    assert not {"pokemon", "mtg"} & {p["id"] for p in planned}   # a game that exists is never "soon"
+
+
+async def test_mtg_has_deck_cards_but_no_deck_builder(client, monkeypatch):
+    monkeypatch.setattr(settings, "mtg_enabled", True)
+    body = (await client.get("/api/games")).json()
+    mtg = next(g for g in body["games"] if g["id"] == "mtg")
+    assert mtg["decks"] is False and mtg["deck_cards"] is True
+    M = {"X-Moc-Game": "mtg"}
+    assert (await client.get("/api/deck-cards", headers=M)).status_code == 200
+    assert (await client.get("/api/decks", headers=M)).status_code == 404
+    assert (await client.get("/api/deck-listings", headers=M)).status_code == 404
 
 
 async def test_one_game_by_default(client):

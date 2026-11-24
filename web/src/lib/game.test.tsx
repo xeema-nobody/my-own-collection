@@ -86,3 +86,37 @@ describe("nav", () => {
     await waitFor(() => expect(within(document.body).queryByRole("heading", { name: /not found/i }) ?? screen.queryByText(/not found/i)).toBeTruthy());
   });
 });
+
+const MTG = {
+  default: "pokemon",
+  games: [{ id: "pokemon", label: "Pokémon", decks: true, deck_cards: true }, { id: "mtg", label: "Magic: The Gathering", decks: false, deck_cards: true }],
+  planned: [{ id: "yugioh", label: "Yu-Gi-Oh!" }, { id: "lorcana", label: "Disney Lorcana" }],
+};
+
+describe("selector with planned games", () => {
+  it("shows the selector for one enabled game when others are planned, and lists them as soon", async () => {
+    mockApi({ ...base, "/api/games": { default: "pokemon", games: [{ id: "pokemon", label: "Pokémon", decks: true, deck_cards: true }], planned: MTG.planned } });
+    renderPage(<GameProvider><App /></GameProvider>);
+    await userEvent.click(await screen.findByRole("combobox", { name: "Game" }));
+    const soon = await screen.findByRole("option", { name: /Yu-Gi-Oh!.*soon/i });
+    expect(soon).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: /Disney Lorcana.*soon/i })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: "Pokémon" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("a game with deck cards but no deck builder (MTG)", () => {
+  it("shows Deck cards and a Decks link", async () => {
+    localStorage.setItem("moc.game", "mtg");
+    mockApi({ ...base, "/api/games": MTG });
+    renderPage(<GameProvider><App /></GameProvider>);
+    expect(await screen.findByRole("link", { name: "Deck cards" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Decks" })).toBeInTheDocument();
+  });
+  it("Decks shows a coming-soon page, not the deck builder", async () => {
+    localStorage.setItem("moc.game", "mtg");
+    mockApi({ ...base, "/api/games": MTG });
+    renderPage(<GameProvider><App /></GameProvider>, "/decks");
+    expect(await screen.findByRole("heading", { name: /decks are coming soon/i })).toBeInTheDocument();
+  });
+});

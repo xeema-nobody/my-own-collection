@@ -24,7 +24,18 @@ from app.services.pricing import PRICE_SCHEMA
 TYPES: dict[str, str] = {
     "booster_box": "Booster Box", "booster_bundle": "Booster Bundle", "etb": "Elite Trainer Box",
     "booster_pack": "Booster Pack", "tin": "Tin", "collection_box": "Collection Box", "blister": "Blister",
-    "other": "Sealed Product"}
+    "other": "Sealed Product",
+    "bundle": "Bundle", "commander_deck": "Commander Deck", "prerelease_kit": "Prerelease Kit"}
+# Which product types a game offers (the labels live in TYPES; a key is in TYPES once, whatever the game)
+GAME_TYPES: dict[str, tuple[str, ...]] = {
+    "pokemon": ("booster_box", "booster_bundle", "etb", "booster_pack", "tin", "collection_box", "blister", "other"),
+    "mtg": ("booster_box", "booster_pack", "bundle", "commander_deck", "prerelease_kit", "collection_box", "other"),
+}
+
+
+def types_for(game: str) -> dict[str, str]:
+    """Product types of a game (a game with no table, e.g. a test game, gets the Pokémon list)."""
+    return {k: TYPES[k] for k in GAME_TYPES.get(game, GAME_TYPES["pokemon"])}
 SEALED_CONDITION = "NM"
 
 
@@ -50,6 +61,8 @@ async def _set(db, set_id: str, language: str) -> dict:
 
 async def ensure_entry(db, body: SealedIn) -> dict:
     """The catalog entry for this product; created once, never overwritten (prices live on it)."""
+    if body.type not in types_for(current()):
+        raise HTTPException(422, f"{TYPES[body.type]} is not a product type of this game")
     s = await _set(db, body.set_id, body.language)
     edition = (body.edition or "").strip() or None
     cid = entry_id(body.set_id, body.type, body.language, edition)

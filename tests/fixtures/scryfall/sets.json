@@ -1,0 +1,56 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "code": "c21",
+   "name": "Commander 2021",
+   "set_type": "commander",
+   "released_at": "2021-04-23",
+   "card_count": 330,
+   "printed_size": null,
+   "digital": false,
+   "icon_svg_uri": "http://i/c21.svg"
+  },
+  {
+   "code": "tc21",
+   "name": "Commander 2021 Tokens",
+   "set_type": "token",
+   "released_at": "2021-04-23",
+   "card_count": 10,
+   "digital": false
+  },
+  {
+   "code": "dig",
+   "name": "Digital Set",
+   "set_type": "expansion",
+   "released_at": "2021-04-23",
+   "card_count": 10,
+   "digital": true
+  },
+  {
+   "code": "mh3",
+   "name": "Modern Horizons 3",
+   "set_type": "draft_innovation",
+   "released_at": "2024-06-14",
+   "card_count": 303,
+   "printed_size": 303,
+   "digital": false
+  },
+  {
+   "code": "sld",
+   "name": "Secret Lair Drop",
+   "set_type": "box",
+   "released_at": "2020-01-01",
+   "card_count": 50,
+   "digital": false
+  },
+  {
+   "code": "mem",
+   "name": "Memorabilia",
+   "set_type": "memorabilia",
+   "released_at": "2020-01-01",
+   "card_count": 5,
+   "digital": false
+  }
+ ]
+}

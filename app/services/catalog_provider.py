@@ -3,6 +3,7 @@ because its ids differ from the pokemontcg.io ids every collection row is keyed 
 from app.config import settings
 from app.db.mongo import get_db
 from app.providers.catalog.pokemontcg import PokemonTcgCatalog
+from app.providers.catalog.scryfall import ScryfallCatalog
 from app.providers.catalog.tcgdex import CatalogIndex, TcgdexCatalog, TcgdexJaCatalog
 
 
@@ -14,7 +15,18 @@ async def build_index(db) -> CatalogIndex:
     return CatalogIndex(sets=sets, numbers=numbers)
 
 
-async def get_catalog():
+_scryfall: ScryfallCatalog | None = None
+
+
+async def get_catalog(tcg: str = "pokemon"):
+    """Catalog provider of a game. Pokémon follows `CATALOG_PROVIDER`; MTG is Scryfall (one shared instance, so the
+    bulk file and its index are reused between refreshes, one-card price fetches and imports)."""
+    if tcg == "mtg":
+        global _scryfall
+        _scryfall = _scryfall or ScryfallCatalog()
+        return _scryfall
+    if tcg != "pokemon":
+        raise ValueError(f"no catalog provider for game {tcg!r}")
     name = settings.catalog_provider
     if name == "tcgdex":
         return TcgdexCatalog(await build_index(get_db()))

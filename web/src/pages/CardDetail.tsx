@@ -32,7 +32,7 @@ export default function CardDetail() {
       <img src={c.images?.large} alt={c.name} className="w-full max-w-sm self-start rounded-lg shadow-card md:sticky md:top-20" />
       <div className="max-w-5xl space-y-5">
         <div><h1 className="text-3xl font-semibold tracking-tight">{c.name}{c.language === "ja" && <span className="ml-3 align-middle"><Badge title="Japanese print">JA</Badge></span>}</h1>
-          <p className="text-muted">{c.set?.name} · #{c.number}/{c.set?.printed_total} · {c.rarity} · {c.types?.join(", ")}</p>
+          <p className="text-muted">{c.set?.name} · #{c.number}{c.set?.printed_total ? `/${c.set.printed_total}` : ""} · {c.rarity} · {c.types?.join(", ")}</p>
           {c.flavor_text && <p className="mt-1 text-sm italic">{c.flavor_text}</p>}</div>
 
         <Section title="Prices" collapsible id="card-prices">

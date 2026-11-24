@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from app.api.deps import ensure_idle, get_db, spawn
-from app.config import settings
+from app.config import enabled_games, settings
 from app.jobs import scheduler as sched
 from app.db.models import FetchControlIn, FetchIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
@@ -16,19 +16,44 @@ from app.services.snapshots import take_all
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
-@router.get("/catalog/audit")
-async def catalog_audit_route():
-    """Provider's live set list vs the database (one upstream call, no card download)."""
+def _tcg(tcg: str) -> str:
+    """Admin routes are not game-gated: the UI passes the active game as `tcg`."""
+    if tcg not in enabled_games():
+        raise HTTPException(400, f"game {tcg!r} is not enabled")
+    return tcg
+
+
+@router.get("/catalog/available-sets")
+async def catalog_available_sets(tcg: str = "mtg"):
+    """The provider's live set list for a game (one request, no cards) with how many cards we hold: a game with
+    nothing imported yet has no sets in the database to pick from."""
+    from app.services.catalog_provider import get_catalog
+    tcg = _tcg(tcg)
     try:
-        return await catalog_audit.audit(get_db())
+        theirs = await (await get_catalog(tcg)).list_sets()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"catalog provider unavailable: {e}") from None
+    have = {r["_id"]: r["n"] async for r in get_db().cards.aggregate(
+        [{"$match": {"tcg": tcg}}, {"$group": {"_id": "$set.id", "n": {"$sum": 1}}}])}
+    return [{"id": s["external_id"], "name": s["name"], "series": s.get("series"), "release_date": s.get("release_date"),
+             "total": s.get("total"), "code": s.get("ptcgo_code"), "imported": have.get(s["external_id"], 0)} for s in theirs]
+
+
+@router.get("/catalog/audit")
+async def catalog_audit_route(tcg: str = "pokemon"):
+    """Provider's live set list vs the database (one upstream call, no card download)."""
+    tcg = _tcg(tcg)
+    try:
+        return await catalog_audit.audit(get_db(), tcg=tcg)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"catalog provider unavailable: {e}") from None
 
 
 @router.post("/catalog/import", status_code=202)
 async def catalog_import(tcg: str = "pokemon", sets: list[str] | None = Query(None)):
+    tcg = _tcg(tcg)
     await ensure_idle("catalog_import")
-    spawn(import_catalog(sets or None))
+    spawn(import_catalog(sets or None, tcg=tcg))
     return {"started": True}
 
 
@@ -84,21 +109,24 @@ async def catalog_images_restore():
 
 
 @router.post("/catalog/import/retry-incomplete", status_code=202)
-async def catalog_import_retry_incomplete():
+async def catalog_import_retry_incomplete(tcg: str = "pokemon"):
+    tcg = _tcg(tcg)
     await ensure_idle("catalog_import")
-    todo = await incomplete_sets(get_db())
+    todo = await incomplete_sets(get_db(), tcg)
     if not todo:
         return {"started": False, "sets": []}
-    spawn(import_catalog(todo, retry=True))
+    spawn(import_catalog(todo, retry=True, tcg=tcg))
     return {"started": True, "sets": todo}
 
 
 @router.post("/prices/refresh", status_code=202)
-async def prices_refresh(scope: str = "tracked", sets: list[str] | None = Query(None)):
+async def prices_refresh(scope: str = "tracked", sets: list[str] | None = Query(None), tcg: str | None = None):
+    if tcg:
+        _tcg(tcg)
     if scope not in SCOPES:
         raise HTTPException(422, f"scope must be one of {', '.join(SCOPES)} (prices are stored for tracked cards only)")
     await ensure_idle("price_refresh")
-    spawn(refresh_prices(scope, sets or None))
+    spawn(refresh_prices(scope, sets or None, tcg=tcg))
     return {"started": True}
 
 

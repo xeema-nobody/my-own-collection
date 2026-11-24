@@ -168,7 +168,7 @@ async def move(db, body: PlaceMoveIn) -> dict:
     """Put copies in a place (or none). One result per row; a bad row never blocks the others."""
     if body.place_id:
         await get(db, body.place_id)
-    if body.source == "deck" and not enabled_games()[current()].get("decks"):
+    if body.source == "deck" and not enabled_games()[current()].get("deck_cards"):
         raise HTTPException(404, "not available for this game")
     cname = SOURCES[body.source]
     oid = deck_cards.oid if body.source == "deck" else coll.oid
@@ -226,7 +226,7 @@ async def valued_rows(db, ownership: str = "all", source: str = "all") -> list[t
     out: list[tuple[str, dict]] = []
     if source in ("all", "collection"):
         out += [("collection", r) for r in await coll.valuate(db, kind="all", ownership=ownership)]
-    if source in ("all", "deck") and enabled_games()[current()].get("decks"):
+    if source in ("all", "deck") and enabled_games()[current()].get("deck_cards"):
         out += [("deck", r) for r in await deck_cards.valuate(db, ownership)]
     return out
 

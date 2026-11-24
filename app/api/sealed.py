@@ -1,6 +1,7 @@
 from fastapi import Depends, APIRouter, Query
 
 from app.api.deps import get_game, get_db
+from app.game import current
 from app.db.models import SealedIn
 from app.services import sealed as svc
 
@@ -9,7 +10,7 @@ router = APIRouter(prefix="/api/sealed", tags=["sealed"], dependencies=[Depends(
 
 @router.get("/types")
 async def types():
-    return [{"value": k, "label": v} for k, v in svc.TYPES.items()]
+    return [{"value": k, "label": v} for k, v in svc.types_for(current()).items()]
 
 
 @router.get("")

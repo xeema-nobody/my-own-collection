@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, type CompletionCard, type CompletionSet } from "../lib/api";
 import { QueryError } from "../components/QueryState";
+import { useGame } from "../lib/game";
 import { Badge, Button, Card, Checkbox, EmptyState, Input, SegmentedControl, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -59,6 +60,7 @@ function Detail({ set, language, onBack }: { set: CompletionSet; language: strin
 }
 
 export default function Sets() {
+  const { game } = useGame();
   const [language, setLanguage] = useState("en");
   const [started, setStarted] = useState(true);
   const [find, setFind] = useState("");
@@ -70,7 +72,7 @@ export default function Sets() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-semibold">Sets</h1>
           <p className="text-sm text-muted">What of each set is in your own collection (any copy, any grader / grade). Selling copies do not count.</p></div>
-        <SegmentedControl label="Language" value={language} onChange={(v) => { setLanguage(v); setSel(null); }} options={[{ value: "en", label: "English" }, { value: "ja", label: "Japanese" }]} />
+        {game === "pokemon" && <SegmentedControl label="Language" value={language} onChange={(v) => { setLanguage(v); setSel(null); }} options={[{ value: "en", label: "English" }, { value: "ja", label: "Japanese" }]} />}
       </div>
       <QueryError q={list} label="Sets" />
       {sel ? <Detail set={sel} language={language} onBack={() => setSel(null)} /> : <>

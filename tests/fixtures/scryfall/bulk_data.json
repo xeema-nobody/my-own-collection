@@ -1,0 +1,14 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "type": "oracle_cards",
+   "download_uri": "http://up/oracle.json"
+  },
+  {
+   "type": "default_cards",
+   "download_uri": "http://up/default.json",
+   "size": 123
+  }
+ ]
+}

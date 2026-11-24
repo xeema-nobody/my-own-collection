@@ -187,7 +187,7 @@ async def _log_move(db, direction: str, it: dict, qty: int, extra: dict) -> None
 async def move_to_deck(db, item_id: str, quantity: int) -> dict:
     """Collection stack -> Deck cards. Raw cards only; condition, cost and photos stay in the log / are dropped by the
     user's choice. The log row is written first and the source is decremented last, so a crash duplicates, never loses."""
-    if not enabled_games()[current()].get("decks"):
+    if not enabled_games()[current()].get("deck_cards"):
         raise HTTPException(404, "not available for this game")
     it = await db.collection_items.find_one({"_id": collection_svc.oid(item_id)})
     if not it:

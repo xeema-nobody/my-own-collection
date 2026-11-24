@@ -21,6 +21,7 @@ import FetcherBadge from "./components/FetcherBadge";
 import Reprice from "./pages/Reprice";
 import ThemeToggle from "./components/ThemeToggle";
 import GameSelect from "./components/GameSelect";
+import DecksSoon from "./pages/DecksSoon";
 import { useGame } from "./lib/game";
 
 const link = ({ isActive }: { isActive: boolean }) =>
@@ -37,7 +38,8 @@ export default function App() {
   // only reach /api/scan/*).
   const loc = useLocation();
   const { game, info } = useGame();
-  const decks = info?.decks ?? true;   // deck builder pages are Pokémon-only today
+  const decks = info?.decks ?? true;                    // the deck builder exists (Pokémon; MTG from Step 9d)
+  const deckCards = info?.deck_cards ?? decks;           // the Deck cards inventory exists (Pokémon, MTG)
   if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Scan /></ErrorBoundary>;
   return (
     <div className="min-h-screen">
@@ -48,8 +50,8 @@ export default function App() {
           <NavLink to="/slabs" className={link}>Slabs</NavLink>
           <NavLink to="/singles" className={link}>Singles</NavLink>
           <NavLink to="/wishlist" className={link}>Wishlist</NavLink>
-          {decks && <NavLink to="/deck-cards" className={link}>Deck cards</NavLink>}
-          {decks && <NavLink to="/decks" className={link}>Decks</NavLink>}
+          {deckCards && <NavLink to="/deck-cards" className={link}>Deck cards</NavLink>}
+          {deckCards && <NavLink to="/decks" className={link}>Decks</NavLink>}
           <NavLink to="/sealed" className={link}>Sealed</NavLink>
           <NavLink to="/others" className={link}>Others</NavLink>
           <NavLink to="/sets" className={link}>Sets</NavLink>
@@ -71,9 +73,10 @@ export default function App() {
         <Route path="/others" element={<Collection kind="other" />} />
         <Route path="/collection" element={<LegacyCollection />} />
         <Route path="/wishlist" element={<Wishlist />} />
-        {decks && <Route path="/deck-cards" element={<DeckCards />} />}
+        {deckCards && <Route path="/deck-cards" element={<DeckCards />} />}
         {decks && <Route path="/decks" element={<Decks />} />}
         {decks && <Route path="/decks/:id" element={<Decks />} />}
+        {deckCards && !decks && <Route path="/decks/*" element={<DecksSoon />} />}
         <Route path="/sets" element={<Sets />} />
         <Route path="/places" element={<Places />} />
         <Route path="/dashboard" element={<Dashboard />} />
