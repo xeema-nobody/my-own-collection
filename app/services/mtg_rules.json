@@ -1,0 +1,5 @@
+{
+  "_note": "Hand-checked overrides for the MTG deck reader (docs/mtg-deck-rules.md section 6). cards: {name: {role, dead, theme[]}}; caps: {name: max copies}. Empty until a misread card is found.",
+  "cards": {},
+  "caps": {}
+}

@@ -47,6 +47,12 @@ def no_price_on_add(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def mtg_off_unless_asked(monkeypatch):
+    """The dev `.env` may set MTG_ENABLED=true; tests run with Pokémon only and turn Magic on themselves."""
+    monkeypatch.setattr(settings, "mtg_enabled", False)
+
+
+@pytest.fixture(autouse=True)
 def no_valuation_cache(monkeypatch):
     """Tests write straight to mongo, so the in-memory valuation cache is off unless a test turns it on."""
     from app.services import valuation_cache
