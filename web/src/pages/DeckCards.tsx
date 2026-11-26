@@ -51,6 +51,20 @@ export default function DeckCards() {
   const pool = list.data?.pool;
   const items = list.data?.items ?? [];
   items.forEach((x: any) => rowInfo.current.set(x.id, { quantity: x.quantity, name: `${x.card?.name ?? x.card_id}` }));
+  const allOnPage = items.length > 0 && items.every((x: any) => picked.has(x.id));
+  const togglePage = () => setPicked((p) => { const n = new Set(p); items.forEach((x: any) => allOnPage ? n.delete(x.id) : n.add(x.id)); return n; });
+  const total = list.data?.total ?? 0;
+  // every stack matching the current filters, past the page: fetched in pages of 200
+  const pickAll = useMutation({ mutationFn: async () => {
+    const { page: _p, page_size: _s, ...rest } = params;
+    const ids: string[] = [];
+    for (let pg = 1; ids.length < total; pg++) {
+      const r = await api.deckCards({ ...rest, page: pg, page_size: 200 });
+      if (!r.items.length) break;
+      r.items.forEach((x: any) => { rowInfo.current.set(x.id, { quantity: x.quantity, name: `${x.card?.name ?? x.card_id}` }); ids.push(x.id); });
+    }
+    return ids; },
+    onSuccess: (ids) => setPicked(new Set(ids)) });
   const dirty = !!(q || set || rarity || supertype || copies || resv || place || inOwn);
   const sortBy = (k: Sort) => { if (k === sort) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(k); setOrder(k === "name" || k === "set" ? "asc" : "desc"); } setPage(1); };
   const th = (label: string, k: Sort, num?: boolean) => <SortTh label={label} num={num} active={sort === k} dir={order} onSort={() => sortBy(k)} />;
@@ -89,6 +103,8 @@ export default function DeckCards() {
       </div>
       {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
         <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
+        {picked.size < total && allOnPage && <Button variant="ghost" size="sm" disabled={pickAll.isPending} onClick={() => pickAll.mutate()}>Select all {total} matching</Button>}
+        {pickAll.error && <span role="alert" className="text-danger">{(pickAll.error as Error).message}</span>}
         <BulkMoveOwnership kind="deck" ids={[...picked]} onDone={() => setPicked(new Set())} />
         <BulkMoveToPlace source="deck" onDone={() => setPicked(new Set())}
           rows={[...picked].map((id) => ({ id, quantity: rowInfo.current.get(id)?.quantity ?? 1, name: rowInfo.current.get(id)?.name ?? id }))} />
@@ -98,7 +114,7 @@ export default function DeckCards() {
       {list.isLoading && <Skeleton className="h-64 w-full" />}
       {list.data && items.length === 0 && <EmptyState title="No deck cards">{dirty ? "No cards match these filters." : "Scan bulk with Add by scanning (Deck cards mode), or move a stack from the Collection."}</EmptyState>}
       {items.length > 0 && <Table>
-        <THead><Th className="w-8"><span className="sr-only">Select</span></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}{th("Place", "place")}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
+        <THead><Th className="w-8"><Checkbox aria-label="Select all on this page" label="" checked={allOnPage} onChange={togglePage} /></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}{th("Place", "place")}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
         <tbody>{items.map((i, n) => (
           <Fragment key={i.id}>
           {group && (n === 0 || groupOf(items[n - 1]) !== groupOf(i)) && <Tr className="bg-surface-2"><Td colSpan={8} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
