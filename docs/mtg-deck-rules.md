@@ -91,7 +91,7 @@ Flow: user picks a commander (and optional partner), power level, the Singles to
 6. A candidate that misses role targets with owned cards says so and is still shown (never an empty answer).
 7. The why-list names the commander theme, the role counts, the land count, the curve and what was left out. Pokémon ideas that carry over: one-card-away hints, `Not used and why`.
 
-Constants live in `app/services/mtg_deck.py` / `mtg_proposals.py` (to be created) and are tuned only with the user.
+Constants live in `app/services/mtg_deck.py` / `mtg_proposals.py` (to be created) and are tuned only with the user; the numbers agreed in section 10 are the starting values.
 
 ## 8. Thin pool
 
@@ -107,16 +107,22 @@ If the owned in-identity pool cannot reach 100 real cards: fill with free basics
 - Deck-vs-deck battle simulation (parked).
 - MTG playtest / opening hands (the Pokémon 8c playtest stays Pokémon-only until asked).
 
-## 10. Open numbers (ask the user before code)
+## 10. Agreed numbers and fixtures (decided with the user 2026-11-26, before any code)
 
-- Land target (36-38) and MDFC land weight.
-- Role counts in section 7.2 and per-power variations.
-- Theme list and how strongly a theme match beats a plain role card.
-- Price thresholds for casual / mid / strong.
-- Whether Regenerate may vary the theme or only the cards.
-- What the sell-leftover flow ("Card decks" on Vinted) needs for MTG (singleton decks of 100: pricing, listing text).
-- Whether the report gets a mana curve chart and colour pip balance in 9d or a follow-up.
-- Cap on colourless utility nonbasic lands when the pips are tight (section 5).
-- Test fixtures (*review*, `tests/fixtures/`, no live network): a DFC commander, a partner pair, a Partner-with pair, Seven Dwarves, Relentless Rats, Cyclonic Rift, Cultivate, Expedition Map, Command Tower, Reliquary Tower, a colourless commander, a back-face-only legend. They are written first and the parser is built against them.
+| Item | Agreed |
+| ---- | ------ |
+| Lands | Target **37** (36-38 is fine). MDFC land counts **0.5**. Warning below 34 or above 40, never an error. Same for every power level. |
+| Role counts (soft targets, every power) | ramp 10, draw 10, removal 8, sweeper 3. **Tutors by power: casual 0, mid 1-2, strong 3-4.** Rest = theme cards / creatures / win-cons. |
+| Theme weight | A theme match **beats** a plain role card: an on-theme card scores about **1.5x** a plain role card, so role slots fill from on-theme cards first and plain role cards after. A missed role target is still reported in the why-list. |
+| Price bands | **Relative to the pool, no fixed euros**: casual prefers the cheapest 60 % of the in-identity pool, strong prefers the top 40 %, mid is neutral. Price = lowest non-foil market price of the name across owned prints; a card with no price is neutral (`None`, never 0). |
+| Regenerate | **Cards only, theme fixed**: the seed changes which near-equal cards are picked; the commander theme is the same every time (same inputs, same theme, section 6). |
+| Colourless utility nonbasic lands | Capped at **3** when the pips are tight (3+ colours or heavy pips); see section 5 for the weighing. |
+| Charts | Mana **curve** (cmc 0..7+) and **colour pip balance** are in 9d, as simple bar rows in the report. |
+| 9d scope | Everything in one slice: rules + validator + manual editor + generator with why-list + wishlist hints. Lives on the game-aware `/decks` page. |
+| Sell-leftover flow | Parked (own slice, see below). |
+
+Test fixtures (*review*, `tests/fixtures/`, no live network): a DFC commander, a partner pair, a Partner-with pair, Seven Dwarves, Relentless Rats, Cyclonic Rift, Cultivate, Expedition Map, Command Tower, Reliquary Tower, a colourless commander, a back-face-only legend. They are written first and the parser is built against them.
+
+UI (decided with the user 2026-11-26): `/decks` is game-aware (Magic shows Commander decks, same page and nav); commander picker = searchable list of eligible owned cards (image, name, colour identity, copies; partner as a second step showing only legal pairs); deck page = cards grouped by role / type with qty +/- and an add-card picker (pool in identity) beside a report panel (errors / warnings / info, counts, curve + pip bars, value); generate = pick commander -> options (power, Singles toggle, seed) -> up to 3 candidates with why-list, hints (wishlist button), Regenerate (new seed) and Accept.
 
 **Sell-leftover flow ideas (parked for its own slice, not 9d):** for a 100-card Commander deck listing: commander(s) with an identity label, card count split basic / nonbasic, estimated value, a highlights list of the top 5-8 cards by value, a clean `1 Sol Ring` text list for the listing, optional notes for sleeves / condition / missing cards.
