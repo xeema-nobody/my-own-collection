@@ -66,4 +66,35 @@ describe("Deck cards page", () => {
     await user.click(await screen.findByRole("option", { name: "Reserved only" }));
     await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("reservation=reserved"))).toBe(true));
   });
+
+  it("select-all header ticks every stack on the page", async () => {
+    setup();
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    await screen.findByText("Card 1");
+    await user.click(screen.getByLabelText("Select all on this page"));
+    expect(screen.getByText("2 stacks selected")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Select all \d+ matching/ })).toBeNull();
+    await user.click(screen.getByLabelText("Select all on this page"));
+    expect(screen.queryByText(/stacks selected/)).toBeNull();
+  });
+
+  it("'Select all N matching' picks stacks past the page with the current filters, then moves them to a place", async () => {
+    const all = [row("1"), row("2"), row("3")];
+    let full = false;
+    const fn = mockApi({
+      "/api/deck-cards/facets": facets, "/api/scan/status": { enabled: false }, "/api/places": [],
+      "/api/deck-cards": () => ({ total: 3, items: full ? all : all.slice(0, 2), pool }),
+    });
+    const user = userEvent.setup();
+    renderPage(<DeckCards />, "/deck-cards");
+    await screen.findByText("Card 1");
+    await user.click(screen.getByLabelText("Select all on this page"));
+    fn.mockClear();
+    full = true;
+    await user.click(await screen.findByRole("button", { name: "Select all 3 matching" }));
+    await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("page_size=200"))).toBe(true));
+    expect(await screen.findByText("3 stacks selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move to place" })).toBeInTheDocument();
+  });
 });
