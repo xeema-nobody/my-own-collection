@@ -4,7 +4,7 @@ Guidance for Claude Code in this repo. Keep current when tooling or layout chang
 
 ## What this is
 
-**my-own-collection** — personal TCG collection manager (Pokémon first, schema generic). FastAPI + Motor (MongoDB 7) backend, Vite React TS SPA. Local only, single user, no auth. Docs: `docs/README.md` (overview/usage), `architecture.md`, `pricing.md`, `decisions.md`, `roadmap.md`, `grading-cert-pages.md` (cert page per grader; PSA/BGS only via the host fetcher). Session context: `temp/follow_up.md` (gitignored).
+**my-own-collection** — personal TCG collection manager (Pokémon first, schema generic). FastAPI + Motor (MongoDB 7) backend, Vite React TS SPA. Local only, single user, no auth. Docs: `docs/README.md` (overview/usage), `architecture.md`, `pricing.md`, `decisions.md`, `roadmap.md`, `mtg-deck-rules.md` (MTG Commander deck rules, spec for 9d), `grading-cert-pages.md` (cert page per grader; PSA/BGS only via the host fetcher). Session context: `temp/follow_up.md` (gitignored).
 
 ## Layout
 
