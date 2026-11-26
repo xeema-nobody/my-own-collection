@@ -443,6 +443,42 @@ class DeckCardsSet(BaseModel):
     cards: list[DeckEntry] = Field(max_length=200)
 
 
+class MtgDeckIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    power: DeckPower = "mid"
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class MtgDeckPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    power: DeckPower | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+    basic_fill: dict[str, int] | None = Field(default=None, description="free basic lands by name, e.g. {Island: 12}")
+
+
+class MtgDeckCardsSet(BaseModel):
+    """Replaces the Commander deck: owned stacks (each quantity checked against the free copies), which of them lead it, free basics."""
+    cards: list[DeckEntry] = Field(max_length=300)
+    commanders: list[str] = Field(default_factory=list, max_length=2)
+    basic_fill: dict[str, int] = {}
+
+
+class MtgProposeIn(BaseModel):
+    commanders: list[str] = Field(min_length=1, max_length=2, description="deck card stack ids")
+    power: DeckPower = "mid"
+    count: int = Field(default=3, ge=1, le=3)
+    seed: int = Field(default=0, ge=0, le=2**31, description="0 = plain ranking; another value = other cards, same theme (Regenerate)")
+
+
+class MtgAccept(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    power: DeckPower = "mid"
+    theme: str | None = Field(default=None, max_length=80)
+    commanders: list[str] = Field(min_length=1, max_length=2)
+    cards: list[DeckEntry] = Field(max_length=300)
+    basic_fill: dict[str, int] = {}
+
+
 class ProposeIn(BaseModel):
     """Ask for candidate decks from the free Deck cards. Nothing is stored."""
     theme: str | None = Field(default=None, max_length=80, description="energy type, Pokémon name or keyword; empty = best supplied type")

@@ -126,3 +126,8 @@ Test fixtures (*review*, `tests/fixtures/`, no live network): a DFC commander, a
 UI (decided with the user 2026-11-26): `/decks` is game-aware (Magic shows Commander decks, same page and nav); commander picker = searchable list of eligible owned cards (image, name, colour identity, copies; partner as a second step showing only legal pairs); deck page = cards grouped by role / type with qty +/- and an add-card picker (pool in identity) beside a report panel (errors / warnings / info, counts, curve + pip bars, value); generate = pick commander -> options (power, Singles toggle, seed) -> up to 3 candidates with why-list, hints (wishlist button), Regenerate (new seed) and Accept.
 
 **Sell-leftover flow ideas (parked for its own slice, not 9d):** for a 100-card Commander deck listing: commander(s) with an identity label, card count split basic / nonbasic, estimated value, a highlights list of the top 5-8 cards by value, a clean `1 Sol Ring` text list for the listing, optional notes for sleeves / condition / missing cards.
+
+## 11. As built (2026-11-26, `feat/mtg-deck-builder`)
+
+Deviations from sections 1-8 are listed in `decisions.md` "MTG 9d: built decisions": no Singles in the pool, strict role-first slots, `fixing` lands (Command Tower) outside the utility cap, no Vehicle commanders (no P/T stored), scoring nudges that still need the user's numbers (`PRICE_BONUS`, `CMC_PENALTY`, `FAST_MANA_BONUS`, `NOISE`, the "tight" definition). Fixtures: `tests/fixtures/scryfall/commander_cards.json` (49 cards incl. every tricky case of section 10) read through `tests/mtg_fx.py`.
+

@@ -44,8 +44,16 @@ async def get_game(x_moc_game: str | None = Header(None), game: str | None = Que
 
 
 async def decks_game(game: str = Depends(get_game)) -> str:
-    """Deck builder routers: Pokémon-only for now."""
-    if not enabled_games()[game].get("decks"):
+    """Pokémon deck builder routers (`/api/decks`, `/api/deck-listings`): games with the 60-card builder."""
+    g = enabled_games()[game]
+    if not g.get("decks") or g.get("deck_kind", "pokemon") != "pokemon":
+        raise HTTPException(404, "not available for this game")
+    return game
+
+
+async def commander_game(game: str = Depends(get_game)) -> str:
+    """MTG Commander deck builder router (`/api/mtg-decks`, Step 9d)."""
+    if enabled_games()[game].get("deck_kind") != "commander":
         raise HTTPException(404, "not available for this game")
     return game
 

@@ -1,0 +1,2181 @@
+[
+{
+"object": "card",
+"lang": "en",
+"layout": "transform",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx001",
+"name": "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "1",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human Wizard // Legendary Planeswalker — Jace",
+"mana_cost": null,
+"cmc": 2,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "3.00",
+"eur_foil": null
+},
+"card_faces": [
+{
+"name": "Jace, Vryn's Prodigy",
+"type_line": "Legendary Creature — Human Wizard",
+"oracle_text": "{T}: Draw a card, then discard a card.",
+"mana_cost": "{1}{U}",
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+},
+{
+"name": "Jace, Telepath Unbound",
+"type_line": "Legendary Planeswalker — Jace",
+"oracle_text": "+1: Up to one target creature gets -2/-0 until your next turn.",
+"mana_cost": null,
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+}
+]
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "transform",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx002",
+"name": "Elbrus, the Binding Blade // Withengar Unbound",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "2",
+"rarity": "rare",
+"type_line": "Legendary Artifact — Equipment // Legendary Creature — Demon",
+"mana_cost": null,
+"cmc": 3,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.00",
+"eur_foil": null
+},
+"card_faces": [
+{
+"name": "Elbrus, the Binding Blade",
+"type_line": "Legendary Artifact — Equipment",
+"oracle_text": "Equipped creature gets +1/+0.",
+"mana_cost": "{3}",
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+},
+{
+"name": "Withengar Unbound",
+"type_line": "Legendary Creature — Demon",
+"oracle_text": "Flying, intimidate, trample",
+"mana_cost": null,
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+}
+]
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx003",
+"name": "Tymna the Weaver",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "3",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human Cleric",
+"mana_cost": "{1}{W}{B}",
+"cmc": 3,
+"color_identity": [
+"W",
+"B"
+],
+"colors": [
+"W",
+"B"
+],
+"keywords": [
+"Partner"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "2.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Partner"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx004",
+"name": "Thrasios, Triton Hero",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "4",
+"rarity": "rare",
+"type_line": "Legendary Creature — Merfolk Wizard",
+"mana_cost": "{G}{U}",
+"cmc": 2,
+"color_identity": [
+"G",
+"U"
+],
+"colors": [
+"G",
+"U"
+],
+"keywords": [
+"Partner"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "2.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Partner"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx005",
+"name": "Pir, Imaginative Rascal",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "5",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human Wizard",
+"mana_cost": "{2}{G}",
+"cmc": 3,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [
+"Partner with"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Partner with Toothy, Imaginary Friend"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx006",
+"name": "Toothy, Imaginary Friend",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "6",
+"rarity": "rare",
+"type_line": "Legendary Creature — Illusion",
+"mana_cost": "{3}{U}",
+"cmc": 4,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [
+"Partner with"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Partner with Pir, Imaginative Rascal"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx007",
+"name": "Friend Alpha",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "7",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human",
+"mana_cost": "{1}{R}",
+"cmc": 2,
+"color_identity": [
+"R"
+],
+"colors": [
+"R"
+],
+"keywords": [
+"Friends forever"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Friends forever"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx008",
+"name": "Friend Beta",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "8",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human",
+"mana_cost": "{1}{G}",
+"cmc": 2,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [
+"Friends forever"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Friends forever"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx009",
+"name": "Rose Tyler",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "9",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human",
+"mana_cost": "{W}",
+"cmc": 1,
+"color_identity": [
+"W"
+],
+"colors": [
+"W"
+],
+"keywords": [
+"Doctor's companion"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Doctor's companion"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx010",
+"name": "The Tenth Doctor",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "10",
+"rarity": "rare",
+"type_line": "Legendary Creature — Time Lord Doctor",
+"mana_cost": "{2}{U}{R}",
+"cmc": 4,
+"color_identity": [
+"U",
+"R"
+],
+"colors": [
+"U",
+"R"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Flash"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx011",
+"name": "Wyll, Blade of Frontiers",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "11",
+"rarity": "rare",
+"type_line": "Legendary Creature — Human Warlock",
+"mana_cost": "{1}{R}",
+"cmc": 2,
+"color_identity": [
+"R"
+],
+"colors": [
+"R"
+],
+"keywords": [
+"Choose a Background"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Choose a Background"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx012",
+"name": "Agent of the Shadow Thieves",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "12",
+"rarity": "rare",
+"type_line": "Legendary Enchantment — Background",
+"mana_cost": "{3}{B}",
+"cmc": 4,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Commander creatures you own have menace."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx013",
+"name": "Teferi, Temporal Archmage",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "13",
+"rarity": "rare",
+"type_line": "Legendary Planeswalker — Teferi",
+"mana_cost": "{4}{U}{U}",
+"cmc": 6,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "−1: Look at the top four cards of your library.\nTeferi, Temporal Archmage can be your commander."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx014",
+"name": "Kozilek, Butcher of Truth",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "14",
+"rarity": "rare",
+"type_line": "Legendary Creature — Eldrazi",
+"mana_cost": "{10}",
+"cmc": 10,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "When you cast this spell, draw four cards."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx015",
+"name": "Llanowar Elves",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "15",
+"rarity": "rare",
+"type_line": "Creature — Elf Druid",
+"mana_cost": "{G}",
+"cmc": 1,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "{T}: Add {G}."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx016",
+"name": "Edgar Markov",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "16",
+"rarity": "rare",
+"type_line": "Legendary Creature — Vampire Knight",
+"mana_cost": "{3}{R}{W}{B}",
+"cmc": 6,
+"color_identity": [
+"R",
+"W",
+"B"
+],
+"colors": [
+"R",
+"W",
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Eminence — Whenever you cast another Vampire spell, create a 1/1 black Vampire creature token."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx017",
+"name": "Seven Dwarves",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "17",
+"rarity": "common",
+"type_line": "Creature — Dwarf",
+"mana_cost": "{1}{R}",
+"cmc": 2,
+"color_identity": [
+"R"
+],
+"colors": [
+"R"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "A deck can have up to seven cards named Seven Dwarves."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx018",
+"name": "Nazgûl",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "18",
+"rarity": "rare",
+"type_line": "Creature — Wraith Knight",
+"mana_cost": "{B}{B}",
+"cmc": 2,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "A deck can have up to nine cards named Nazgûl."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx019",
+"name": "Relentless Rats",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "19",
+"rarity": "uncommon",
+"type_line": "Creature — Rat",
+"mana_cost": "{1}{B}",
+"cmc": 2,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "A deck can have any number of cards named Relentless Rats."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx020",
+"name": "Cyclonic Rift",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "20",
+"rarity": "rare",
+"type_line": "Instant",
+"mana_cost": "{1}{U}",
+"cmc": 2,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [
+"Overload"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "30.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change its text by replacing all instances of \"target\" with \"each.\")"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx021",
+"name": "Cultivate",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "21",
+"rarity": "common",
+"type_line": "Sorcery",
+"mana_cost": "{2}{G}",
+"cmc": 3,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.20",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx022",
+"name": "Expedition Map",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "22",
+"rarity": "common",
+"type_line": "Artifact",
+"mana_cost": "{1}",
+"cmc": 1,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.10",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "{2}, {T}, Sacrifice Expedition Map: Search your library for a land card, reveal it, put it into your hand, then shuffle."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx023",
+"name": "Sol Ring",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "23",
+"rarity": "uncommon",
+"type_line": "Artifact",
+"mana_cost": "{1}",
+"cmc": 1,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.50",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "{T}: Add {C}{C}."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx024",
+"name": "Demonic Tutor",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "24",
+"rarity": "rare",
+"type_line": "Sorcery",
+"mana_cost": "{1}{B}",
+"cmc": 2,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "25.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Search your library for a card, put that card into your hand, then shuffle."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx025",
+"name": "Counterspell",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "25",
+"rarity": "uncommon",
+"type_line": "Instant",
+"mana_cost": "{U}{U}",
+"cmc": 2,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "2.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Counter target spell."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx026",
+"name": "Wrath of God",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "26",
+"rarity": "rare",
+"type_line": "Sorcery",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4,
+"color_identity": [
+"W"
+],
+"colors": [
+"W"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "6.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Destroy all creatures. They can't be regenerated."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx027",
+"name": "Swords to Plowshares",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "27",
+"rarity": "rare",
+"type_line": "Instant",
+"mana_cost": "{W}",
+"cmc": 1,
+"color_identity": [
+"W"
+],
+"colors": [
+"W"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "3.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Exile target creature. Its controller gains life equal to its power."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx028",
+"name": "Rhystic Study",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "28",
+"rarity": "rare",
+"type_line": "Enchantment",
+"mana_cost": "{2}{U}",
+"cmc": 3,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "35.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx029",
+"name": "Brainstorm",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "29",
+"rarity": "common",
+"type_line": "Instant",
+"mana_cost": "{U}",
+"cmc": 1,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.50",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Draw three cards, then put two cards from your hand on top of your library in any order."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx030",
+"name": "Regrowth",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "30",
+"rarity": "uncommon",
+"type_line": "Sorcery",
+"mana_cost": "{1}{G}",
+"cmc": 2,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Return target card from your graveyard to your hand."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx031",
+"name": "Heroic Intervention",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "31",
+"rarity": "uncommon",
+"type_line": "Instant",
+"mana_cost": "{1}{G}",
+"cmc": 2,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "4.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Permanents you control gain hexproof and indestructible until end of turn."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx032",
+"name": "Craterhoof Behemoth",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "32",
+"rarity": "mythic",
+"type_line": "Creature — Beast",
+"mana_cost": "{5}{G}{G}{G}",
+"cmc": 8,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "20.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Haste\nWhen Craterhoof Behemoth enters the battlefield, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx033",
+"name": "Skullcrack",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "33",
+"rarity": "uncommon",
+"type_line": "Instant",
+"mana_cost": "{1}{R}",
+"cmc": 2,
+"color_identity": [
+"R"
+],
+"colors": [
+"R"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.30",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Players can't gain life this turn. Damage can't be prevented this turn. Skullcrack deals 3 damage to target player or planeswalker."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx034",
+"name": "Sulfuric Vortex",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "34",
+"rarity": "rare",
+"type_line": "Enchantment",
+"mana_cost": "{1}{R}{R}",
+"cmc": 3,
+"color_identity": [
+"R"
+],
+"colors": [
+"R"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.50",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "At the beginning of each player's upkeep, Sulfuric Vortex deals 2 damage to that player.\nIf a player would gain life, that player gains no life instead.\nOpponents can't gain life."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx035",
+"name": "Vampire Nighthawk",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "35",
+"rarity": "rare",
+"type_line": "Creature — Vampire Shade",
+"mana_cost": "{1}{B}{B}",
+"cmc": 3,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [
+"Flying",
+"Deathtouch",
+"Lifelink"
+],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Flying, deathtouch, lifelink"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx036",
+"name": "Bloodghast",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "36",
+"rarity": "rare",
+"type_line": "Creature — Vampire Spirit",
+"mana_cost": "{B}{B}",
+"cmc": 2,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.80",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "Bloodghast can't block.\nLandfall — Whenever a land enters the battlefield under your control, you may return Bloodghast from your graveyard to the battlefield."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx037",
+"name": "Command Tower",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "37",
+"rarity": "common",
+"type_line": "Land",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.20",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "{T}: Add one mana of any color in your commander's color identity."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx038",
+"name": "Reliquary Tower",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "38",
+"rarity": "uncommon",
+"type_line": "Land",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.50",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "You have no maximum hand size.\n{T}: Add {C}."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx039",
+"name": "Rogue's Passage",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "39",
+"rarity": "uncommon",
+"type_line": "Land",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "0.40",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx040",
+"name": "Watery Grave",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "40",
+"rarity": "rare",
+"type_line": "Land — Island Swamp",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"U",
+"B"
+],
+"colors": [
+"U",
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "12.00",
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {U} or {B}.)\nAs Watery Grave enters the battlefield, you may pay 2 life."
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "modal_dfc",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx041",
+"name": "Agadeem's Awakening // Agadeem, the Undercrypt",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "41",
+"rarity": "rare",
+"type_line": "Sorcery // Land",
+"mana_cost": null,
+"cmc": 3,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "2.00",
+"eur_foil": null
+},
+"card_faces": [
+{
+"name": "Agadeem's Awakening",
+"type_line": "Sorcery",
+"oracle_text": "Return up to X target creature cards with different mana values from your graveyard to the battlefield.",
+"mana_cost": "{X}{B}{B}{B}",
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+},
+{
+"name": "Agadeem, the Undercrypt",
+"type_line": "Land",
+"oracle_text": "As Agadeem enters the battlefield, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}.",
+"mana_cost": null,
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+}
+]
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "modal_dfc",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx042",
+"name": "Blightstep Pathway // Searstep Pathway",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "42",
+"rarity": "rare",
+"type_line": "Land // Land",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"B",
+"R"
+],
+"colors": [
+"B",
+"R"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": "1.00",
+"eur_foil": null
+},
+"card_faces": [
+{
+"name": "Blightstep Pathway",
+"type_line": "Land",
+"oracle_text": "{T}: Add {B}.",
+"mana_cost": null,
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+},
+{
+"name": "Searstep Pathway",
+"type_line": "Land",
+"oracle_text": "{T}: Add {R}.",
+"mana_cost": null,
+"image_uris": {
+"normal": "n",
+"small": "s"
+}
+}
+]
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx043",
+"name": "Plains",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "43",
+"rarity": "common",
+"type_line": "Basic Land — Plains",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"W"
+],
+"colors": [
+"W"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {W}.)"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx044",
+"name": "Island",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "44",
+"rarity": "common",
+"type_line": "Basic Land — Island",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {U}.)"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx045",
+"name": "Swamp",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "45",
+"rarity": "common",
+"type_line": "Basic Land — Swamp",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"B"
+],
+"colors": [
+"B"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {B}.)"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx046",
+"name": "Mountain",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "46",
+"rarity": "common",
+"type_line": "Basic Land — Mountain",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"R"
+],
+"colors": [
+"R"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {R}.)"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx047",
+"name": "Forest",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "47",
+"rarity": "common",
+"type_line": "Basic Land — Forest",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"G"
+],
+"colors": [
+"G"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {G}.)"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx048",
+"name": "Snow-Covered Island",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "48",
+"rarity": "common",
+"type_line": "Basic Snow Land — Island",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [
+"U"
+],
+"colors": [
+"U"
+],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "({T}: Add {U}.)"
+},
+{
+"object": "card",
+"lang": "en",
+"layout": "normal",
+"digital": false,
+"promo": false,
+"set_type": "commander",
+"released_at": "2024-01-01",
+"artist": "A",
+"id": "fx049",
+"name": "Wastes",
+"set": "tfx",
+"set_name": "Test Fixtures",
+"collector_number": "49",
+"rarity": "common",
+"type_line": "Basic Land",
+"mana_cost": null,
+"cmc": 0,
+"color_identity": [],
+"colors": [],
+"keywords": [],
+"finishes": [
+"nonfoil",
+"foil"
+],
+"prices": {
+"usd": null,
+"usd_foil": null,
+"usd_etched": null,
+"eur": null,
+"eur_foil": null
+},
+"image_uris": {
+"small": "s",
+"normal": "n",
+"large": "l"
+},
+"oracle_text": "{T}: Add {C}."
+}
+]

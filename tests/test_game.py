@@ -15,6 +15,12 @@ H = {"X-Moc-Game": "fake"}
 UTC = timezone.utc
 
 
+@pytest.fixture(autouse=True)
+def mtg_off_by_default(monkeypatch):
+    """The dev `.env` may enable MTG; these tests assert the default (one game) and turn it on themselves."""
+    monkeypatch.setattr(settings, "mtg_enabled", False)
+
+
 @pytest.fixture
 async def client(db):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
@@ -65,7 +71,7 @@ async def test_games_endpoint_lists_enabled_games(client, fake):
     body = (await client.get("/api/games")).json()
     assert body["default"] == "pokemon"
     assert [g["id"] for g in body["games"]] == ["pokemon", "fake"]
-    assert body["games"][0] == {"id": "pokemon", "label": "Pokémon", "decks": True, "deck_cards": True}
+    assert body["games"][0] == {"id": "pokemon", "label": "Pokémon", "decks": True, "deck_cards": True, "deck_kind": "pokemon"}
     assert set(enabled_games()) == {"pokemon", "fake"}
 
 
@@ -76,11 +82,11 @@ async def test_games_endpoint_lists_planned_games_as_not_enabled(client):
     assert not {"pokemon", "mtg"} & {p["id"] for p in planned}   # a game that exists is never "soon"
 
 
-async def test_mtg_has_deck_cards_but_no_deck_builder(client, monkeypatch):
+async def test_mtg_has_a_commander_builder_not_the_pokemon_one(client, monkeypatch):
     monkeypatch.setattr(settings, "mtg_enabled", True)
     body = (await client.get("/api/games")).json()
     mtg = next(g for g in body["games"] if g["id"] == "mtg")
-    assert mtg["decks"] is False and mtg["deck_cards"] is True
+    assert mtg["decks"] is True and mtg["deck_cards"] is True and mtg["deck_kind"] == "commander"
     M = {"X-Moc-Game": "mtg"}
     assert (await client.get("/api/deck-cards", headers=M)).status_code == 200
     assert (await client.get("/api/decks", headers=M)).status_code == 404

@@ -82,11 +82,11 @@ settings = Settings()
 
 # --- Games: one database, every game-scoped doc carries `game`; cards keep `tcg` (same value as the game id).
 DEFAULT_GAME = "pokemon"
-# decks = the deck builder / deck selling pages exist for this game (Pokémon-only until MTG 9d);
+# decks = a deck builder exists for this game; deck_kind = which one (pokemon: 60 cards + energy + selling, commander: Step 9d);
 # deck_cards = the Deck cards inventory (cards kept for decks, Own | Selling, places) exists for this game
 GAMES: dict[str, dict] = {
-    "pokemon": {"label": "Pokémon", "decks": True, "deck_cards": True},
-    "mtg": {"label": "Magic: The Gathering", "decks": False, "deck_cards": True},
+    "pokemon": {"label": "Pokémon", "decks": True, "deck_cards": True, "deck_kind": "pokemon"},
+    "mtg": {"label": "Magic: The Gathering", "decks": True, "deck_cards": True, "deck_kind": "commander"},
 }
 # Names used in listing text and the Vinted brand field
 TCG_NAMES = {"pokemon": "Pokémon TCG", "mtg": "Magic: The Gathering"}
@@ -106,7 +106,7 @@ def enabled_games() -> dict[str, dict]:
 
 
 def register_game(game_id: str, label: str = "Fake", decks: bool = False, deck_cards: bool | None = None) -> None:
-    _extra_games[game_id] = {"label": label, "decks": decks, "deck_cards": decks if deck_cards is None else deck_cards}
+    _extra_games[game_id] = {"label": label, "decks": decks, "deck_cards": decks if deck_cards is None else deck_cards, "deck_kind": "pokemon"}
 
 
 def unregister_game(game_id: str) -> None:
