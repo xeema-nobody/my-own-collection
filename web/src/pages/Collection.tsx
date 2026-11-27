@@ -77,6 +77,8 @@ function CostSection({ i }: { i: any }) {
 
 function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPublish?: (id: string) => void }) {
   const why = whyEstimated(i);
+  // Others and non-Pokémon sealed carry a typed price; there is nothing to scrape or match for them
+  const manualSealed = i.card?.kind === "sealed" && !!i.card?.tcg && i.card.tcg !== "pokemon";
   const qc = useQueryClient();
   const fetchStack = useMutation({ mutationFn: () => api.fetchPrices({ mode: "stack", stack_id: i.id }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
@@ -92,15 +94,15 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
           {i.needs_price && i.ref_raw_value != null && <div className="text-muted">Raw copy ≈ {money(i.ref_raw_value)}, not counted.</div>}
           {why && <div className="flex items-start gap-1 text-warn"><TriangleAlert size={14} className="mt-0.5 shrink-0" />{why}</div>}
           <div className="flex gap-2 pt-1">
-            <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">{i.card?.kind === "sealed" ? "Open product (prices, matches)" : "Open card"}</Button></Link>
+            {!manualSealed && <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">{i.card?.kind === "sealed" ? "Open product (prices, matches)" : "Open card"}</Button></Link>}
             <Link to={`/alerts?stack=${i.id}`}><Button variant="secondary" size="sm"><Bell size={12} />Create alert</Button></Link>
-            <Button variant="secondary" size="sm" disabled={fetchStack.isPending} onClick={() => fetchStack.mutate()}>Fetch prices for this stack</Button>
+            {!manualSealed && <Button variant="secondary" size="sm" disabled={fetchStack.isPending} onClick={() => fetchStack.mutate()}>Fetch prices for this stack</Button>}
           </div>
           {fetchStack.error && <div className="text-danger">{fetchErrorText(fetchStack.error)}</div>}
           {fetchStack.isSuccess && <div className="text-muted">Fetch started: progress shows at the top of the page.</div>}
         </div>
       </div>
-      {(i.card?.kind === "other" || (i.card?.kind === "sealed" && i.card?.tcg && i.card.tcg !== "pokemon")) && <UnitPrice i={i} />}
+      {(i.card?.kind === "other" || manualSealed) && <UnitPrice i={i} />}
       <CostSection i={i} />
       <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       {i.ownership === "own"

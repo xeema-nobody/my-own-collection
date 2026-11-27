@@ -92,6 +92,10 @@ describe("/collection redirect", () => {
       await u.click(await screen.findByRole("button", { name: "Details for X Booster Box" }));
       await screen.findByRole("heading", { name: "Where" });
       expect(!!screen.queryByLabelText("Unit price (€)")).toBe(shown);
+      // scraped-price buttons only make sense for Pokémon sealed; Create alert stays for both
+      expect(!!screen.queryByRole("button", { name: "Fetch prices for this stack" })).toBe(!shown);
+      expect(!!screen.queryByRole("button", { name: "Open product (prices, matches)" })).toBe(!shown);
+      expect(screen.getByRole("button", { name: /Create alert/ })).toBeInTheDocument();
       unmount();
     }
   });
