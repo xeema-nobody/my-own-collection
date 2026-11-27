@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from app.game import current
 from app.db.models import CollectionIn, SealedIn
 from app.providers.catalog.common import norm
-from app.services import collection as coll
+from app.services import collection as coll, others
 from app.services.pricing import PRICE_SCHEMA
 
 TYPES: dict[str, str] = {
@@ -87,7 +87,11 @@ async def ensure_entry(db, body: SealedIn) -> dict:
 
 async def add(db, body: SealedIn) -> dict:
     """Define-or-find the product, then add the stack. Returns the stack plus its catalog entry."""
+    if body.unit_price is not None and current() == "pokemon":
+        raise HTTPException(422, "unit_price is for games with no scraped price; Pokémon sealed is priced by the scraped sources")
     entry = await ensure_entry(db, body)
+    if body.unit_price is not None:
+        await others.set_price(db, entry["_id"], body.unit_price)
     stack = await coll.add(db, CollectionIn(card_id=entry["_id"], language=body.language, condition=SEALED_CONDITION,
                                             quantity=body.quantity, acquired=body.acquired, notes=body.notes,
                                             ownership=body.ownership, place_id=body.place_id))

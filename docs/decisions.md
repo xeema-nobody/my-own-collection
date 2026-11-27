@@ -596,3 +596,10 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Left out on purpose**: slab mode (cert pipeline is Pokémon, slabs are added by hand), artwork match (its crop is the Pokémon art box), ex / V sibling names, Scryfall legalities, non-English cards, a set code chip on the picker (the set name shows).
 - **Ops**: `lan/Caddyfile` got `/api/scan/games`; restart the `lan` container (`scripts/lan.sh up`) for it to take effect.
 
+## MTG 9e: built decisions (2026-11-27, branch `feat/mtg-sealed`)
+- **Answers (user)**: next slice = 9e sealed (asked 2026-11-27); the real DB still had 0 MTG cards / sets / photos / Deck cards, so the 9c measure run and 9d tuning were skipped again (nothing tuned).
+- **What was already there**: product types per game (`sealed.GAME_TYPES`), game-aware entry ids (`sealed:mtg:<lang>:<set>:<type>`), the Sealed page, openings (pulled cards are normal stacks, `acquired.type pulled`). Checked by new tests, no change needed.
+- **The gap**: an MTG sealed product had no price at all (`price_fetch.scrapable` is Pokémon-only, Scryfall has no sealed price). Decision: the user types a price per unit, stored as `manual_price` on the catalog entry (same as Others, so every stack of that product shares it). No price = unpriced, never 0; a typed 0 is a price. `valuation.manual_priced(card)` is the one rule (Others, or sealed with `tcg` not Pokémon); `PATCH /api/collection/{id}` `unit_price` and `SealedIn.unit_price` use it; Pokémon sealed answers 422 (its price comes from the scraped sources).
+- **Left out on purpose**: pasted-url price fetch (Cardmarket is blocked by Cloudflare, PriceCharting is Pokémon-only, so a url would only be a link), openings feeding a Limited pool (the Limited 40 builder is not built), a price history for the manual price (value follows the typed price, snapshots record the day's value as before).
+- **Known rough edge**: the Magic sealed drawer still shows "Fetch prices for this stack" and "Open product (prices, matches)"; both do nothing useful for Magic. Hide them when the game gets a second scraped source or the user asks.
+
