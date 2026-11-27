@@ -20,15 +20,15 @@ async def create(body: MtgDeckIn):
 
 
 @router.get("/commanders")
-async def commanders(q: str | None = Query(None, max_length=80)):
+async def commanders(q: str | None = Query(None, max_length=80), singles: bool = Query(False)):
     """Owned free cards that can lead a deck, with their colour identity."""
-    return await svc.commanders(get_db(), q)
+    return await svc.commanders(get_db(), q, singles)
 
 
 @router.get("/commanders/{stack_id}/partners")
-async def partners(stack_id: str, q: str | None = Query(None, max_length=80)):
+async def partners(stack_id: str, q: str | None = Query(None, max_length=80), singles: bool = Query(False)):
     """Cards that legally pair with this commander (partner, partner with, friends forever, doctor's companion, background)."""
-    return await svc.partners(get_db(), stack_id, q)
+    return await svc.partners(get_db(), stack_id, q, singles)
 
 
 @router.post("/proposals")
@@ -67,6 +67,6 @@ async def report(deck_id: str):
 
 
 @router.get("/{deck_id}/pool")
-async def pool(deck_id: str, q: str | None = Query(None, max_length=80), role: str | None = Query(None, max_length=20), limit: int = Query(60, ge=1, le=200)):
+async def pool(deck_id: str, q: str | None = Query(None, max_length=80), role: str | None = Query(None, max_length=20), limit: int = Query(60, ge=1, le=200), singles: bool = Query(False)):
     """Free cards that may go into this deck (inside the colour identity)."""
-    return await svc.pool(get_db(), deck_id, q, role, limit)
+    return await svc.pool(get_db(), deck_id, q, role, limit, singles)

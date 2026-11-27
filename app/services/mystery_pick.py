@@ -30,7 +30,7 @@ def eligible(coll_rows: list[dict], deck_rows: list[dict], *, kind: str, include
             continue
         if k == "other" and (not extra or (r.get("card") or {}).get("mystery_id")):
             continue
-        out.append(_stack("collection", it, r.get("card"), r["value"], it["quantity"]))
+        out.append(_stack("collection", it, r.get("card"), r["value"], it["quantity"] - reserved.get(sid, 0)))
     for r in deck_rows:
         it = r["item"]
         free = it["quantity"] - reserved.get(str(it["_id"]), 0)

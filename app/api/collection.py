@@ -15,6 +15,7 @@ from app.services import collection as svc
 from app.services import openings as openings_svc
 from app.services import others as others_svc, ownership_move, portability
 from app.services import places as places_svc
+from app.services import reservation
 from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
 from app.services.valuation import manual_priced
@@ -248,6 +249,8 @@ async def patch_item(item_id: str, body: CollectionPatch):
         if not manual_priced(card):
             raise HTTPException(422, "unit_price is only for Others and non-Pokémon sealed products (Pokémon sealed is priced by the scraped sources)")
         await others_svc.set_price(db, it["card_id"], unit_price)
+    if fields.get("quantity") is not None:
+        await reservation.guard_reserved(db, item_id, fields["quantity"])
     if fields:
         fields["updated_at"] = datetime.now(timezone.utc)
         if not (await db.collection_items.update_one({"_id": oid}, {"$set": fields})).matched_count:

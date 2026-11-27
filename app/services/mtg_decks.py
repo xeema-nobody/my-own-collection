@@ -1,7 +1,8 @@
 """MTG Commander decks (Step 9d): decks built from the Deck cards inventory, cards RESERVED not moved.
 
-Same `decks` collection and reservation as the Pokémon builder (`deck_cards.reserved_map`): a deck lists
+Same `decks` collection and reservation as the Pokémon builder (`reservation.reserved_map`): a deck lists
 `cards [{stack_id, quantity}]` (commander(s) included, also in `commanders`) plus virtual free basics `basic_fill`.
+A stack is a Deck card or, when the request asks for Singles, a raw collection stack (`source` "deck" | "collection").
 Rules / report: `mtg_deck_rules` (pure); reader: `mtg_card`; generator: `mtg_proposals`. Spec: docs/mtg-deck-rules.md."""
 import asyncio
 from datetime import datetime, timezone
@@ -10,12 +11,14 @@ from fastapi import HTTPException
 
 from app.game import current, gf
 from app.db.models import MtgAccept, MtgDeckCardsSet, MtgDeckIn, MtgDeckPatch, MtgProposeIn
+from app.services import collection as coll
 from app.services import deck_cards as inv
 from app.services import mtg_card as mc
 from app.services import mtg_deck as k
 from app.services import mtg_deck_rules, mtg_proposals
 from app.services import ownership as own
-from app.services.decks import _check_fit, _merge, oid
+from app.services import reservation, sale
+from app.services.decks import _merge, oid
 
 FIELDS = ("type_line", "faces", "oracle_text", "color_identity", "keywords", "cmc", "mana_cost", "layout", "power", "toughness")
 NONFOIL = (None, "normal", "nonfoil")
@@ -28,15 +31,49 @@ async def _get(db, id_: str) -> dict:
     return d
 
 
-async def _rows(db) -> dict[str, dict]:
-    return {str(r["item"]["_id"]): r for r in await inv.valuate(db)}
+def _single_ok(r: dict) -> bool:
+    """A collection stack a deck may hold: a raw card (no slab / sealed / other) that is not on a sale list."""
+    return coll.row_kind(r) == "single" and sale.status_of(r["item"]) == "none"
+
+
+async def _rows(db, singles: bool = False, ids: set[str] | frozenset = frozenset()) -> dict[str, dict]:
+    """Deck cards, plus (`singles`) every free raw Single, plus the collection stacks in `ids` (a deck's own cards) whatever their state.
+    Each row is a copy carrying `source`; the cached collection rows are never changed."""
+    rows = {str(r["item"]["_id"]): {**r, "source": "deck"} for r in await inv.valuate(db)}
+    need = set(ids) - rows.keys()
+    if singles or need:
+        for r in await coll.valuate(db, kind="all"):
+            sid = str(r["item"]["_id"])
+            if sid in need or (singles and _single_ok(r)):
+                rows[sid] = {**r, "source": "collection"}
+    return rows
+
+
+def _ids(*decks: dict) -> set[str]:
+    return {c["stack_id"] for d in decks for c in d.get("cards") or []}
+
+
+async def _check_fit(db, merged: dict[str, int], exclude_deck: str | None = None) -> None:
+    """Each wanted quantity must fit the stack's free copies (other decks' reservations excluded); a collection stack must be a free raw Single."""
+    held = await reservation.reserved_map(db, exclude_deck=exclude_deck)
+    rows = await _rows(db, ids=set(merged))
+    for sid, n in merged.items():
+        if sid not in rows:
+            raise HTTPException(404, f"deck card not found: {sid}")
+        r = rows[sid]
+        name = r["card"]["name"] if r["card"] else sid
+        if r["source"] == "collection" and not _single_ok(r):
+            raise HTTPException(409, f"{name}: only raw Singles that are not on a sale list can join a deck")
+        free = r["item"]["quantity"] - held.get(sid, 0)
+        if n > free:
+            raise HTTPException(409, f"{name}: {n} wanted, {max(free, 0)} free")
 
 
 def _entry(row: dict, qty: int, commander: bool = False) -> dict:
     c, it = row["card"] or {}, row["item"]
     unit = None if row["value"] is None else row["value"] / it["quantity"]
     e = {**{f: c.get(f) for f in FIELDS}, "name": c.get("name") or it["card_id"], "stack_id": str(it["_id"]), "card_id": it["card_id"],
-         "variant": it.get("variant"), "quantity": qty, "commander": commander, "ownership": own.of(it),
+         "variant": it.get("variant"), "quantity": qty, "commander": commander, "ownership": own.of(it), "source": row["source"],
          "unit": None if unit is None else round(unit), "value": None if unit is None else round(unit * qty),
          "image": (c.get("images") or {}).get("small"), "set": (c.get("set") or {}).get("name"), "number": c.get("number")}
     return e
@@ -61,7 +98,7 @@ def _deck_entries(deck: dict, rows: dict[str, dict]) -> tuple[list[dict], int]:
 def _view(e: dict) -> dict:
     """What the page needs of an entry (no faces / rules text)."""
     info = mc.read_roles(e)
-    out = {k_: e.get(k_) for k_ in ("stack_id", "card_id", "name", "quantity", "commander", "image", "set", "number", "unit", "value", "cmc", "mana_cost", "color_identity", "ownership", "virtual")}
+    out = {k_: e.get(k_) for k_ in ("stack_id", "card_id", "name", "quantity", "commander", "image", "set", "number", "unit", "value", "cmc", "mana_cost", "color_identity", "ownership", "virtual", "source")}
     out.update(role=info["role"], kind=mc.card_kind(e), land=mc.land_weight(e), type=(mc.faces(e)[0].get("type_line") or ""))
     return out
 
@@ -80,9 +117,10 @@ def _head(d: dict, entries: list[dict], rep: dict) -> dict:
 
 
 async def list_decks(db) -> list[dict]:
-    rows = await _rows(db)
+    decks = await db.decks.find(gf()).sort("updated_at", -1).to_list(None)
+    rows = await _rows(db, ids=_ids(*decks))
     out = []
-    async for d in db.decks.find(gf()).sort("updated_at", -1):
+    for d in decks:
         ents, missing = _deck_entries(d, rows)
         out.append(_head(d, ents, mtg_deck_rules.analyse(d, ents, missing=missing)))
     return out
@@ -97,9 +135,9 @@ async def create(db, i: MtgDeckIn) -> dict:
 
 async def get(db, id_: str) -> dict:
     d = await _get(db, id_)
-    rows = await _rows(db)
+    rows = await _rows(db, ids=_ids(d))
     ents, missing = _deck_entries(d, rows)
-    held = await inv.reserved_map(db)
+    held = await reservation.reserved_map(db)
     for e in ents:
         if e.get("stack_id"):
             stack = rows[e["stack_id"]]["item"]
@@ -164,7 +202,7 @@ async def set_cards(db, id_: str, b: MtgDeckCardsSet) -> dict:
 
 async def report(db, id_: str) -> dict:
     d = await _get(db, id_)
-    rows = await _rows(db)
+    rows = await _rows(db, ids=_ids(d))
     ents, missing = _deck_entries(d, rows)
     pool = await _pool_entries(db, rows, exclude_deck=id_)
     rep = mtg_deck_rules.analyse(d, ents, pool, missing)
@@ -174,11 +212,13 @@ async def report(db, id_: str) -> dict:
 
 # ---- pool / pickers -----------------------------------------------------------------------------------------------
 
-async def _pool_entries(db, rows: dict[str, dict], exclude_deck: str | None = None) -> list[dict]:
-    """Free copies of the Deck cards (reservations of OTHER decks excluded), one entry per stack, with the name-level price."""
-    held = await inv.reserved_map(db, exclude_deck=exclude_deck)
+async def _pool_entries(db, rows: dict[str, dict], exclude_deck: str | None = None, singles: bool = False) -> list[dict]:
+    """Free copies of the Deck cards (+ free raw Singles when asked; reservations of OTHER decks excluded), one entry per stack, with the name-level price."""
+    held = await reservation.reserved_map(db, exclude_deck=exclude_deck)
     out = []
     for sid, r in rows.items():
+        if r["source"] == "collection" and not (singles and _single_ok(r)):
+            continue
         free = r["item"]["quantity"] - held.get(sid, 0)
         if free > 0 and r["card"]:
             out.append(_entry(r, free))
@@ -196,7 +236,7 @@ def _pick(rows: list[dict]) -> dict:
 
 
 def _picker(e: dict, copies: int) -> dict:
-    return {"stack_id": e["stack_id"], "card_id": e["card_id"], "name": e["name"], "image": e.get("image"), "identity": mc.colour_identity(e),
+    return {"stack_id": e["stack_id"], "card_id": e["card_id"], "name": e["name"], "image": e.get("image"), "identity": mc.colour_identity(e), "source": e["source"],
             "free": copies, "set": e.get("set"), "number": e.get("number"), "unit": e.get("unit"), "cmc": e.get("cmc"),
             "role": mc.read_roles(e)["role"], "kind": mc.card_kind(e), "type": mc.faces(e)[0].get("type_line") or ""}
 
@@ -213,30 +253,30 @@ def _match(e: dict, q: str | None) -> bool:
     return not q or q.strip().lower() in e["name"].lower()
 
 
-async def commanders(db, q: str | None = None) -> list[dict]:
+async def commanders(db, q: str | None = None, singles: bool = False) -> list[dict]:
     """Owned, free cards that can lead a deck."""
-    pool = await _pool_entries(db, await _rows(db))
+    pool = await _pool_entries(db, await _rows(db, singles), singles=singles)
     return _grouped(pool, lambda e: mc.commander_eligible(e) and _match(e, q))
 
 
-async def partners(db, stack_id: str, q: str | None = None) -> list[dict]:
-    rows = await _rows(db)
+async def partners(db, stack_id: str, q: str | None = None, singles: bool = False) -> list[dict]:
+    rows = await _rows(db, singles, {stack_id})
     if stack_id not in rows or not rows[stack_id]["card"]:
         raise HTTPException(404, "commander not found")
     first = _entry(rows[stack_id], 1)
-    pool = await _pool_entries(db, rows)
+    pool = await _pool_entries(db, rows, singles=singles)
     return _grouped(pool, lambda e: e["stack_id"] != stack_id and mc.can_pair(first, e) and _match(e, q))
 
 
-async def pool(db, id_: str, q: str | None = None, role: str | None = None, limit: int = 60) -> dict:
+async def pool(db, id_: str, q: str | None = None, role: str | None = None, limit: int = 60, singles: bool = False) -> dict:
     """Cards that may go into this deck: free copies inside the colour identity (own reservations do not count)."""
     d = await _get(db, id_)
-    rows = await _rows(db)
+    rows = await _rows(db, singles, _ids(d))
     ents, _ = _deck_entries(d, rows)
     ident = mtg_deck_rules.identity_of([e for e in ents if e.get("commander")])
     names = {e["name"] for e in ents}
     lead = {e["name"] for e in ents if e.get("commander")}
-    items = _grouped(await _pool_entries(db, rows, exclude_deck=id_),
+    items = _grouped(await _pool_entries(db, rows, exclude_deck=id_, singles=singles),
                      lambda e: all(c in ident for c in mc.colour_identity(e)) and e["name"] not in lead and not mc.is_basic(e) and _match(e, q)
                      and (not role or (role == "land" and mc.land_weight(e) == 1.0) or (mc.land_weight(e) < 1.0 and mc.read_roles(e)["role"] == role)))
     for i in items:
@@ -273,13 +313,13 @@ async def _hints(db, ident: list[str], shortfalls: list[dict], owned: set[str], 
 
 async def propose(db, i: MtgProposeIn) -> dict:
     """Candidate decks from the free Deck cards (read only: nothing is stored until `accept`)."""
-    rows = await _rows(db)
+    rows = await _rows(db, i.singles, set(i.commanders))
     _check_commanders(i.commanders, rows)
-    held = await inv.reserved_map(db)
+    held = await reservation.reserved_map(db)
     for sid in i.commanders:
         if rows[sid]["item"]["quantity"] - held.get(sid, 0) < 1:
             raise HTTPException(409, f"{rows[sid]['card']['name']}: no free copy")
-    pool_ = await _pool_entries(db, rows)
+    pool_ = await _pool_entries(db, rows, singles=i.singles)
     cmds = [_entry(rows[s], 1, True) for s in i.commanders]
     out = await asyncio.to_thread(mtg_proposals.propose, pool_, cmds, i.power, i.count, i.seed)
     owned = {e["name"] for e in pool_}
@@ -297,7 +337,7 @@ async def propose(db, i: MtgProposeIn) -> dict:
 
 async def accept(db, a: MtgAccept) -> dict:
     """Create the deck from a candidate. Copies are re-checked against what is free NOW (409 names the card)."""
-    rows = await _rows(db)
+    rows = await _rows(db, ids=set(a.commanders))
     _check_commanders(a.commanders, rows)
     merged = _merge(a.cards)
     if any(c not in merged for c in a.commanders):

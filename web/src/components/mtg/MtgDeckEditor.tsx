@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckPower, type MtgCard, type MtgDeck } from "../../lib/api";
-import { Badge, Button, Field, Input, Select, Skeleton, Stepper } from "../ui";
+import { Badge, Button, Checkbox, Field, Input, Select, Skeleton, Stepper } from "../ui";
 import MtgReport from "./MtgReport";
 
 const POWERS: DeckPower[] = ["casual", "mid", "strong"];
@@ -21,17 +21,20 @@ function groupOf(c: MtgCard): (typeof GROUPS)[number] {
 function Pool({ id, busy, onAdd }: { id: string; busy: boolean; onAdd: (stackId: string) => void }) {
   const [q, setQ] = useState("");
   const [role, setRole] = useState("");
-  const pool = useQuery({ queryKey: ["mtg-decks", "pool", id, q, role], placeholderData: keepPreviousData, queryFn: () => api.mtgDeckPool(id, { q: q.trim() || undefined, role: role || undefined }) });
+  const [singles, setSingles] = useState(false);
+  const pool = useQuery({ queryKey: ["mtg-decks", "pool", id, q, role, singles], placeholderData: keepPreviousData, queryFn: () => api.mtgDeckPool(id, { q: q.trim() || undefined, role: role || undefined, singles: singles || undefined }) });
   return (
     <section aria-label="Add cards" className="space-y-2">
       <div className="text-xs font-medium text-muted">Free cards in the colour identity{pool.data ? ` (${pool.data.total})` : ""}</div>
       <Input aria-label="Search free cards" placeholder="Search free cards" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Checkbox label="Include Singles" checked={singles} onChange={(e) => setSingles(e.target.checked)} />
       <Select aria-label="Role filter" value={role} onChange={setRole} options={ROLE_FILTERS.map(([value, label]) => ({ value, label }))} />
       {pool.data && pool.data.items.length === 0 && <p className="text-sm text-muted">No free card matches inside this identity.</p>}
       <ul className="max-h-96 divide-y divide-line overflow-auto rounded border border-line">{(pool.data?.items ?? []).map((i) => (
         <li key={i.stack_id} className="flex items-center gap-2 p-2 text-sm">
           {i.image && <img src={i.image} alt="" className="h-10 rounded" />}
           <div className="min-w-0 flex-1"><div className="truncate font-medium">{i.name}</div><div className="truncate text-xs text-muted">{i.type}{i.role ? ` · ${i.role}` : ""}</div></div>
+          {i.source === "collection" && <Badge title="A Single from your collection">Single</Badge>}
           {i.in_deck && <Badge tone="warn" title="Singleton: one copy per name">in deck</Badge>}
           <Button size="sm" variant="secondary" disabled={busy || i.in_deck} aria-label={`Add ${i.name}`} onClick={() => onAdd(i.stack_id)}>Add</Button>
         </li>))}</ul>
@@ -78,6 +81,7 @@ export default function MtgDeckEditor({ id, onDissolved }: { id: string; onDisso
               <li key={e.stack_id ?? e.name} className="flex items-center gap-2 p-2 text-sm">
                 {e.image && <img src={e.image} alt="" className="h-10 rounded" />}
                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{e.name}</div><div className="truncate text-xs text-muted">{e.type}{e.mana_cost ? ` · ${e.mana_cost}` : ""}</div></div>
+                {e.source === "collection" && <Badge title="A Single from your collection">Single</Badge>}
                 {!e.virtual && <span className="num text-xs text-muted">{e.value == null ? "no price" : money(e.value)}</span>}
                 {e.virtual ? <span className="num text-xs text-muted">{e.quantity} free</span>
                   : e.commander ? <Badge>commander</Badge>

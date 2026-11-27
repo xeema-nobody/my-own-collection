@@ -14,7 +14,7 @@ from app.game import gf
 from app.services import acquisition, deck_cards, valuation_cache
 from app.services import collection as coll
 from app.services import ownership as own
-from app.services import placement
+from app.services import placement, reservation
 from app.services import sale
 from app.services.deck_sale import OPEN as LISTING_OPEN
 from app.services.publish_queue import ACTIVE
@@ -70,6 +70,8 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
     key = own.key(own.base_key(it["stack_key"]), to)
     twin = await db.collection_items.find_one({"stack_key": key})
     whole = qty == it["quantity"]
+    if not (whole and twin is None):            # the stack keeps its id only when the whole stack just changes side
+        await reservation.guard_reserved(db, m.id, it["quantity"] - qty)
     left_pl, taken = placement.take(it["quantity"], it.get("placements"), qty)
     if whole and twin is None:
         await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"ownership": to, "stack_key": key, "updated_at": now}})

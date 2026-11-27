@@ -14,7 +14,7 @@ from app.db.models import CollectionIn, DeckCardIn
 from app.services import collection as collection_svc
 from app.services import collection_query as cq
 from app.services import ownership as own
-from app.services import placement
+from app.services import placement, reservation
 from app.services import sale, valuation_cache
 
 
@@ -70,17 +70,8 @@ async def bulk_add(db, items: list[DeckCardIn]) -> dict:
     return {"added_cards": len(merged), "added_copies": sum(i.quantity for i in merged.values()), "stacks": len(merged)}
 
 
-async def reserved_map(db, exclude_deck: str | None = None) -> dict[str, int]:
-    """Copies of each stack locked by decks ({stack_id: copies}); `exclude_deck` leaves one deck out (its own edit)."""
-    match = gf(**({"_id": {"$ne": ObjectId(exclude_deck)}} if exclude_deck else {}))
-    return {r["_id"]: r["n"] async for r in db.decks.aggregate([
-        {"$match": match}, {"$unwind": "$cards"}, {"$group": {"_id": "$cards.stack_id", "n": {"$sum": "$cards.quantity"}}}])}
-
-
-async def _guard_reserved(db, id_: str, left: int) -> None:
-    held = (await reserved_map(db)).get(id_, 0)
-    if left < held:
-        raise HTTPException(409, f"{held} cop{'y is' if held == 1 else 'ies are'} reserved by decks: take them out of the deck first")
+reserved_map = reservation.reserved_map
+_guard_reserved = reservation.guard_reserved
 
 
 async def counts_for_set(db, set_id: str) -> dict[str, int]:
@@ -200,6 +191,7 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
     if sale.status_of(it) != "none":
         raise HTTPException(409, "this stack is on a sale list: clear it first")
     qty = min(quantity, it["quantity"])
+    await reservation.guard_reserved(db, item_id, it["quantity"] - qty)
     _, taken = placement.take(it["quantity"], it.get("placements"), qty)
     await _log_move(db, "to_deck", it, qty, {"condition": it.get("condition"), "acquired": it.get("acquired"),
                                                "from_stack_id": str(it["_id"]), "placements": taken})

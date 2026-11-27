@@ -11,17 +11,18 @@ function Row({ p, label, onPick }: { p: MtgPick; label: string; onPick: () => vo
         <div className="truncate text-xs text-muted">{p.type} · {p.set} #{p.number}</div></div>
       <Badge title="Colour identity">{p.identity.join("") || "colourless"}</Badge>
       <Badge>{`free ${p.free}`}</Badge>
+      {p.source === "collection" && <Badge tone="warn" title="A Single from your collection">Single</Badge>}
       <Button size="sm" variant="secondary" aria-label={`${label} ${p.name}`} onClick={onPick}>{label}</Button>
     </li>);
 }
 
 /** Eligible owned commanders (searchable); after one is picked, only the cards that legally pair with it are offered as a partner. */
-export default function CommanderPicker({ onChange }: { onChange: (stackIds: string[]) => void }) {
+export default function CommanderPicker({ onChange, singles = false }: { onChange: (stackIds: string[]) => void; singles?: boolean }) {
   const [q, setQ] = useState("");
   const [first, setFirst] = useState<MtgPick | null>(null);
   const [second, setSecond] = useState<MtgPick | null>(null);
-  const list = useQuery({ queryKey: ["mtg-decks", "commanders", q], placeholderData: keepPreviousData, queryFn: () => api.mtgCommanders(q.trim() || undefined), enabled: !first });
-  const pair = useQuery({ queryKey: ["mtg-decks", "partners", first?.stack_id, q], placeholderData: keepPreviousData, queryFn: () => api.mtgPartners(first!.stack_id, q.trim() || undefined), enabled: !!first && !second });
+  const list = useQuery({ queryKey: ["mtg-decks", "commanders", q, singles], placeholderData: keepPreviousData, queryFn: () => api.mtgCommanders(q.trim() || undefined, singles), enabled: !first });
+  const pair = useQuery({ queryKey: ["mtg-decks", "partners", first?.stack_id, q, singles], placeholderData: keepPreviousData, queryFn: () => api.mtgPartners(first!.stack_id, q.trim() || undefined, singles), enabled: !!first && !second });
   const set = (a: MtgPick | null, b: MtgPick | null) => { setFirst(a); setSecond(b); setQ(""); onChange([a, b].filter(Boolean).map((x) => x!.stack_id)); };
   if (first) return (
     <div className="space-y-2" aria-label="Commander picker">
@@ -36,7 +37,7 @@ export default function CommanderPicker({ onChange }: { onChange: (stackIds: str
   return (
     <div className="space-y-2" aria-label="Commander picker">
       <Input aria-label="Search commanders" placeholder="Search your commanders" value={q} onChange={(e) => setQ(e.target.value)} />
-      {list.data && list.data.length === 0 && <p className="text-sm text-muted">No eligible commander in your free Deck cards (a Legendary Creature, or a Planeswalker that can lead a deck).</p>}
+      {list.data && list.data.length === 0 && <p className="text-sm text-muted">No eligible commander in your free Deck cards (or Singles, when ticked) (a Legendary Creature, or a Planeswalker that can lead a deck).</p>}
       <ul className="max-h-72 divide-y divide-line overflow-auto rounded border border-line">{(list.data ?? []).map((p) => <Row key={p.stack_id} p={p} label="Pick" onPick={() => set(p, null)} />)}</ul>
     </div>);
 }

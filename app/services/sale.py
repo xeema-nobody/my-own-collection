@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from app.game import gf
 from app.db.models import BulkSaleIn, StackSaleIn
 from app.services import ownership as own
+from app.services import reservation
 from app.services import valuation_cache
 from app.services.collection import in_game, oid
 from app.services.pricing import get_rates
@@ -37,6 +38,8 @@ async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
         it = await db.collection_items.find_one({"_id": oid(item_id)}, {"ownership": 1})
         if it is not None:
             own.guard_selling(it, "a sale list")
+            if await reservation.held(db, item_id):
+                raise HTTPException(409, "copies of this stack are reserved by a deck: take them out of the deck first")
     rates = await get_rates(db)
     listings = []
     for l in body.listings:
