@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckPower, type MtgCandidate, type MtgHint } from "../../lib/api";
-import { Badge, Button, Field, Select } from "../ui";
+import { Badge, Button, Checkbox, Field, Select } from "../ui";
 import CommanderPicker from "./CommanderPicker";
 
 const POWERS: DeckPower[] = ["casual", "mid", "strong"];
@@ -12,9 +12,10 @@ export default function MtgPropose({ onAccepted }: { onAccepted: (id: string) =>
   const [cmds, setCmds] = useState<string[]>([]);
   const [power, setPower] = useState<DeckPower>("mid");
   const [count, setCount] = useState("3");
+  const [singles, setSingles] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [wished, setWished] = useState<Record<string, boolean>>({});
-  const run = useMutation({ mutationFn: (seed?: number) => api.mtgPropose({ commanders: cmds, power, count: Number(count), seed }), onSuccess: () => setOpen(null) });
+  const run = useMutation({ mutationFn: (seed?: number) => api.mtgPropose({ commanders: cmds, power, count: Number(count), seed, singles }), onSuccess: () => setOpen(null) });
   const accept = useMutation({ mutationFn: (c: MtgCandidate) => api.mtgAccept(c),
     onSuccess: (d) => { qc.invalidateQueries({ queryKey: ["mtg-decks"] }); qc.invalidateQueries({ queryKey: ["deck-cards"] }); onAccepted(d.id); } });
   const wish = useMutation({ mutationFn: (h: MtgHint) => api.addWish({ card_id: h.card_id, variant: h.variant ?? undefined }),
@@ -22,8 +23,9 @@ export default function MtgPropose({ onAccepted }: { onAccepted: (id: string) =>
   const out = run.data;
   return (
     <section aria-label="Propose decks" className="space-y-3 rounded border border-line p-3">
-      <p className="text-sm text-muted">Builds Commander decks from your <b>free</b> Deck cards inside the commander's colour identity. Nothing is created or reserved until you accept one.</p>
-      <CommanderPicker onChange={setCmds} />
+      <p className="text-sm text-muted">Builds Commander decks from your <b>free</b> Deck cards (and Singles, when ticked) inside the commander's colour identity. Nothing is created or reserved until you accept one.</p>
+      <Checkbox label="Include Singles from my collection (raw, not on a sale list)" checked={singles} onChange={(e) => { setSingles(e.target.checked); setCmds([]); }} />
+      <CommanderPicker key={String(singles)} onChange={setCmds} singles={singles} />
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (cmds.length) run.mutate(undefined); }}>
         <Field label="Power"><Select aria-label="Proposal power" value={power} onChange={(v) => setPower(v as DeckPower)} options={POWERS.map((v) => ({ value: v, label: v }))} /></Field>
         <Field label="Candidates"><Select aria-label="Candidates" value={count} onChange={setCount} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} /></Field>
@@ -56,7 +58,7 @@ export default function MtgPropose({ onAccepted }: { onAccepted: (id: string) =>
               <summary className="cursor-pointer text-muted">Not used and why ({c.left_out.length})</summary>
               <ul className="mt-1 max-h-40 space-y-0.5 overflow-auto">{c.left_out.map((l) => <li key={l.name}><b>{l.name}</b>: <span className="text-muted">{l.why}</span></li>)}</ul></details>)}
           <button type="button" className="text-xs text-accent" onClick={() => setOpen(open === i ? null : i)}>{open === i ? "Hide cards" : `Show cards (${c.cards.length})`}</button>
-          {open === i && <ul className="max-h-48 overflow-auto text-xs">{c.cards.map((e) => <li key={e.stack_id ?? e.name}>{e.quantity} × {e.name}{e.virtual ? <span className="text-muted"> (free basic)</span> : null}</li>)}</ul>}
+          {open === i && <ul className="max-h-48 overflow-auto text-xs">{c.cards.map((e) => <li key={e.stack_id ?? e.name}>{e.quantity} × {e.name}{e.source === "collection" ? <span className="text-muted"> (Single)</span> : null}{e.virtual ? <span className="text-muted"> (free basic)</span> : null}</li>)}</ul>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={accept.isPending} onClick={() => accept.mutate(c)}>Accept this deck</Button>
           </div>

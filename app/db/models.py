@@ -468,6 +468,7 @@ class MtgProposeIn(BaseModel):
     power: DeckPower = "mid"
     count: int = Field(default=3, ge=1, le=3)
     seed: int = Field(default=0, ge=0, le=2**31, description="0 = plain ranking; another value = other cards, same theme (Regenerate)")
+    singles: bool = Field(default=False, description="also draw from free raw Singles of the collection (not on a sale list)")
 
 
 class MtgAccept(BaseModel):

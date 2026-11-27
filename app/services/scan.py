@@ -20,7 +20,7 @@ from app.providers.ocr.slabfields import cert_sure
 from app.services import artmatch
 from app.services import collection as collection_svc
 from app.services import deck_cards as deck_svc
-from app.services import placement
+from app.services import placement, reservation
 from app.services import slab as slab_svc
 from app.services import valuation_cache
 from app.services.search import build_query, exclude_sealed, find_page
@@ -578,6 +578,8 @@ async def undo(db, event_id: str) -> dict:
     if not stack or stack["quantity"] < ev["quantity_added"]:
         raise ScanError(409, "that stack changed on the laptop, fix it there")
     left = stack["quantity"] - ev["quantity_added"]
+    if not deck and max(left, 0) < await reservation.held(db, ev["stack_id"]):
+        raise ScanError(409, "that stack is reserved by a deck, fix it on the laptop")
     try:
         if left <= 0:
             await coll.delete_one({"_id": stack["_id"]})

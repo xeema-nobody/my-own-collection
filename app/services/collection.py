@@ -8,7 +8,7 @@ from app.config import DEFAULT_GAME
 from app.db.models import CollectionIn
 from app.services import acquisition
 from app.services import ownership as own
-from app.services import placement
+from app.services import placement, reservation
 from app.services import slab
 from app.config import settings
 from app.providers.price import registry
@@ -271,6 +271,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
     from app.services import mystery   # local: mystery imports this module
     await mystery.guard_remove(db, it, reason)
     qty = min(quantity, it["quantity"])
+    await reservation.guard_reserved(db, item_id, it["quantity"] - qty)
     now = datetime.now(timezone.utc)
     sold = reason == "sold"
     day = date.isoformat() if date else now.date().isoformat()

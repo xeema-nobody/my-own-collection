@@ -24,6 +24,22 @@ const cand = (n: number) => ({ name: `Edgar Markov ${n}`, power: "mid", theme: "
   hints: [{ card_id: "mtg:h-1", name: "Cultivate", image: null, variant: "normal", role: "ramp", why: "fills ramp (7 / 10), on theme" }] });
 
 describe("MtgPropose", () => {
+  it("Singles toggle: asks the picker and the proposal for Singles and marks them", async () => {
+    const fn = mockApi({ "POST /api/mtg-decks/proposals": { candidates: [{ ...cand(1), cards: [...cand(1).cards, { ...cand(1).cards[1], stack_id: "s7", name: "Brainstorm", source: "collection" }] }] },
+      "/api/mtg-decks/commanders": [pick({ source: "collection" })] });
+    renderPage(<MtgPropose onAccepted={() => {}} />);
+    await userEvent.click(await screen.findByLabelText(/Include Singles from my collection/));
+    await userEvent.click(await screen.findByRole("button", { name: "Pick Edgar Markov" }));
+    expect(screen.getByText("Single")).toBeInTheDocument();
+    expect(fn.mock.calls.some(([u]) => String(u).includes("/commanders") && String(u).includes("singles=true"))).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    const c1 = await screen.findByLabelText("Candidate 1");
+    const body = JSON.parse((fn.mock.calls.find(([u]) => String(u).endsWith("/proposals"))![1] as RequestInit).body as string);
+    expect(body).toMatchObject({ singles: true });
+    await userEvent.click(within(c1).getByRole("button", { name: /Show cards/ }));
+    expect(within(c1).getByText(/Brainstorm/).parentElement).toHaveTextContent("(Single)");
+  });
+
   it("picks a commander, proposes, shows why / hints, wishes a hint and accepts only on click", async () => {
     const accepted: string[] = [];
     const fn = mockApi({ "POST /api/wishlist": { id: "w1" }, "POST /api/mtg-decks/proposals/accept": { id: "deck1" }, "POST /api/mtg-decks/proposals": { candidates: [cand(1), cand(2)] },

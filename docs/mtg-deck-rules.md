@@ -129,5 +129,5 @@ UI (decided with the user 2026-11-26): `/decks` is game-aware (Magic shows Comma
 
 ## 11. As built (2026-11-26, `feat/mtg-deck-builder`)
 
-Deviations from sections 1-8 are listed in `decisions.md` "MTG 9d: built decisions": no Singles in the pool, strict role-first slots, `fixing` lands (Command Tower) outside the utility cap, no Vehicle commanders (no P/T stored), scoring nudges that still need the user's numbers (`PRICE_BONUS`, `CMC_PENALTY`, `FAST_MANA_BONUS`, `NOISE`, the "tight" definition). Fixtures: `tests/fixtures/scryfall/commander_cards.json` (49 cards incl. every tricky case of section 10) read through `tests/mtg_fx.py`.
+Deviations from sections 1-8 are listed in `decisions.md` "MTG 9d: built decisions": Singles toggle built 2026-11-27 (`decisions.md` "MTG 9d Singles"), strict role-first slots, `fixing` lands (Command Tower) outside the utility cap, no Vehicle commanders (no P/T stored), scoring nudges that still need the user's numbers (`PRICE_BONUS`, `CMC_PENALTY`, `FAST_MANA_BONUS`, `NOISE`, the "tight" definition). Fixtures: `tests/fixtures/scryfall/commander_cards.json` (49 cards incl. every tricky case of section 10) read through `tests/mtg_fx.py`.
 

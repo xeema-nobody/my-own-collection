@@ -116,3 +116,8 @@ def test_property_never_over_ceiling_never_over_free(price, seed, lo, span, vals
     by = {p["stack_id"]: p for p in pool}
     assert all(0 < p["quantity"] <= by[p["stack_id"]]["free"] for p in r["picks"])
     assert r["reached"] == (r["total"] * 100 >= price * lo) if r["picks"] else r["reached"] is False
+
+
+def test_collection_copies_reserved_by_a_deck_are_not_free():
+    got = {s["stack_id"]: s["free"] for s in stacks(c=[crow("a", 400, qty=4), crow("b", 100, qty=2)], reserved={"a": 3, "b": 2})}
+    assert got == {"a": 1}                                  # b is fully reserved, a has one free copy
