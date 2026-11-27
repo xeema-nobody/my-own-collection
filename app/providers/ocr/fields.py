@@ -34,3 +34,38 @@ def parse_hp(text: str) -> int | None:
         return None
     v = int(m.group())
     return v if 10 <= v <= 400 and v % 10 == 0 else None
+
+
+# --- Magic: The Gathering ---------------------------------------------------------------------------------------
+MTG_LANG_CODES = LANG_CODES | {"RU", "ZH", "ZHS", "ZHT", "PH"}
+MTG_NUMBER_RE = re.compile(r"(\d{1,4})\s*/\s*(\d{1,4})")
+MTG_SOLO_RE = re.compile(r"(?<!\d)(\d{1,4})(★?)(?!\d)")
+MTG_SET_RE = re.compile(r"[A-Z0-9]{3,5}")
+
+
+def parse_mtg_number(text: str) -> tuple[str, int | None] | None:
+    """(collector number, printed total or None) from the number line of a Magic card: "123/280" (old frames),
+    "0123 R" (2023+ frames print four digits and no total), "101★". Leading zeros are dropped, the star stays (the
+    catalog keeps it). A rarity letter beside the number is ignored; five or more digits are not a number."""
+    m = MTG_NUMBER_RE.search(text)
+    if m:
+        return m.group(1).lstrip("0") or "0", int(m.group(2))
+    m = MTG_SOLO_RE.search(text)
+    if m:
+        return (m.group(1).lstrip("0") or "0") + m.group(2), None
+    return None
+
+
+def parse_mtg_set_code(text: str) -> str | None:
+    """Scryfall set code from the line under the number ("M21 • EN", "2X2 EN", "MH3EN"): the first 3-5 character
+    word with a letter that is not a language code. Digits are allowed (M21, 2X2, 30A); a bare number is not a set."""
+    for w in MTG_SET_RE.findall(re.sub(r"[^A-Za-z0-9]+", " ", text).upper()):
+        if w in MTG_LANG_CODES:
+            continue
+        for lang in sorted(MTG_LANG_CODES, key=len, reverse=True):  # "M21EN": the language ran into the code
+            if len(w) >= len(lang) + 3 and w.endswith(lang):
+                w = w[: -len(lang)]
+                break
+        if any(ch.isalpha() for ch in w):
+            return w
+    return None

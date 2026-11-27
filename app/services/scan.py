@@ -33,6 +33,7 @@ NAME_TTL_S = 600
 CLOSE_CUTOFF = 0.75
 EVOLVES = re.compile(r"volve|elves|\bfrom\b")  # tolerant of a half-read "Evolves from"
 NAME_WINDOW = 4  # longest run of words tried as a name
+MTG_NAME_WINDOW = 7  # Magic names run longer ("Jace, Vryn's Prodigy", "Elbrus, the Binding Blade")
 # Words printed beside the name that are not part of it.
 NOISE = {"basic", "stage", "hp", "evolves", "from", "lv", "tera", "restored", "ability", "pokemon"}
 # Sets with 1st Edition (and for base1 Shadowless) prints the catalog does not list as separate cards.
@@ -44,30 +45,70 @@ EDITION_SETS = {
 }
 
 _names: dict[str, tuple[float, list[str]]] = {}   # per game
+_faces: dict[str, dict[str, list[str]]] = {}      # Magic: name / face key -> the catalog names (name_norm) it reads as
+
+
+def squash(s: str) -> str:
+    """Letters, digits and single spaces only: Magic names carry commas, apostrophes (straight in the catalog, often
+    lost or curly in a photo read) and hyphens that the reader gets wrong, so both sides are compared without them."""
+    return " ".join(re.sub(r"[^a-z0-9 ]", "", s).split())
 
 
 async def card_names(db) -> list[str]:
-    """Distinct normalised card names (cached; the catalog changes at most weekly)."""
+    """Distinct normalised card names (cached; the catalog changes at most weekly). For Magic the keys are squashed
+    and every face of a double-faced card ("A // B") is a key of its own (the photo shows one face)."""
     g = current()
     hit = _names.get(g)
     if hit is None or time.monotonic() - hit[0] > NAME_TTL_S:
-        hit = _names[g] = (time.monotonic(), sorted(await db.cards.distinct("name_norm", {"tcg": g, "language": {"$ne": "ja"}})))
+        raw = sorted(await db.cards.distinct("name_norm", {"tcg": g, "language": {"$ne": "ja"}}))
+        if g == "mtg":
+            idx: dict[str, list[str]] = {}
+            for n in raw:
+                for part in n.split(" // "):
+                    k = squash(part)
+                    if k and n not in idx.setdefault(k, []):
+                        idx[k].append(n)
+            _faces[g] = idx
+            raw = sorted(idx)
+        hit = _names[g] = (time.monotonic(), raw)
     return hit[1]
+
+
+def full_names(keys: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Matched name keys as catalog names (Magic: a face key brings its whole card; Pokémon keys are the names)."""
+    idx = _faces.get(current())
+    if current() != "mtg" or idx is None:
+        return keys
+    out: list[tuple[str, float]] = []
+    for k, sc in keys:
+        out += [(n, sc) for n in idx.get(k, [k]) if n not in {o for o, _ in out}]
+    return out
 
 
 def reset_names_cache() -> None:
     _names.clear()
+    _faces.clear()
 
 
-def windows(lines: list[OcrLine]) -> list[tuple[str, float]]:
-    """Candidate name strings with the confidence of their line, longest runs of words first."""
+def _kw(game: str) -> dict:
+    """Extra argument for a reader call: only a game with its own layout names itself, so a reader written before
+    Magic (and the tests' fakes) keeps its one-argument call."""
+    return {} if game == "pokemon" else {"game": game}
+
+
+def windows(lines: list[OcrLine], game: str | None = None) -> list[tuple[str, float]]:
+    """Candidate name strings with the confidence of their line, longest runs of words first. Magic reads longer names,
+    keeps every word (no Pokémon label words) and compares squashed."""
+    mtg = (game or current()) == "mtg"
     out: dict[str, float] = {}
     for ln in lines:
-        text = EVOLVES.split(norm(ln.text))[0]  # "Evolves from X" names the previous stage, not this card
-        words = [w for w in re.findall(r"[a-z][a-z'.\-]*", text) if w not in NOISE]
-        for n in range(min(NAME_WINDOW, len(words)), 0, -1):
+        text = norm(ln.text) if mtg else EVOLVES.split(norm(ln.text))[0]  # "Evolves from X" names the previous stage, not this card
+        words = [w for w in re.findall(r"[a-z][a-z'.\-]*", text) if mtg or w not in NOISE]
+        for n in range(min(MTG_NAME_WINDOW if mtg else NAME_WINDOW, len(words)), 0, -1):
             for i in range(len(words) - n + 1):
                 w = " ".join(words[i:i + n])
+                if mtg:
+                    w = squash(w)
                 if len(w) >= 3:
                     out[w] = max(out.get(w, 0), ln.conf)
     return sorted(out.items(), key=lambda kv: (-len(kv[0].split()), -kv[1]))
@@ -147,7 +188,7 @@ async def read_until_match(db, ocr, image: bytes) -> tuple[list[OcrLine], list[t
     names = await card_names(db)
     known = set(names)
     if hasattr(ocr, "stages"):
-        batches = ocr.stages(image)
+        batches = ocr.stages(image, **_kw(current()))
     else:
         async def one():
             yield await ocr.read_lines(image)
@@ -238,7 +279,7 @@ async def read_fields(ocr, image: bytes) -> CardFields | None:
     if not hasattr(ocr, "read_fields"):
         return None
     try:
-        return await ocr.read_fields(image)
+        return await ocr.read_fields(image, **_kw(current()))
     except (OcrUnavailable, ImageError):
         log.warning("card fields unreadable", exc_info=True)
         return None
@@ -312,7 +353,10 @@ async def identify_card(db, ocr, image: bytes) -> dict:
     (lines, matches), fields = await asyncio.gather(read_until_match(db, ocr, image), read_fields(ocr, image))
     text = " | ".join(ln.text for ln in lines)
     keep = [m for m in matches if m[1] >= matches[0][1] - 0.08][:3] if matches else []
-    keep += with_suffix_variants(await card_names(db), keep)
+    if current() == "mtg":
+        keep = full_names(keep)  # a front-face read brings the whole double-faced card; no ex / V sibling forms
+    else:
+        keep += with_suffix_variants(await card_names(db), keep)
     read = fields
     fields = await trusted(db, fields)
     codes = await set_codes(db) if fields and fields.set_code else set()
@@ -336,7 +380,7 @@ async def identify_card(db, ocr, image: bytes) -> dict:
         found, sigs = [], {}
     # Most agreeing signals first; the stable sort keeps best name, then newest set, inside a tie.
     found.sort(key=lambda c: -score(sigs[c["_id"]]))
-    if keep and not (read and read.number and read.votes >= 2):
+    if keep and current() != "mtg" and not (read and read.number and read.votes >= 2):
         # number line unread or a lone read: compare the artwork of the best prints (never makes a hit exact)
         for cid in await artmatch.matching(db, image, found):
             sigs[cid].append("art")

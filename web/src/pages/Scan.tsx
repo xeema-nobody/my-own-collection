@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Laptop, ScanLine, Undo2 } from "lucide-react";
+import { useGame } from "../lib/game";
 import { api, type PhotoKind, type ScanCard, type ScanIdentify } from "../lib/api";
 import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadSavePhoto, saveChoice, saveDeckCopies, saveMode, saveSavePhoto, type ScanMode } from "../lib/scan";
 import CameraCapture from "../components/scan/CameraCapture";
@@ -24,7 +25,17 @@ export default function Scan() {
   const [card, setCard] = useState<ScanCard | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [mode, setModeState] = useState<ScanMode>(loadMode); // remembered; slab = taller guide, label always read, slab form
+  const [savedMode, setModeState] = useState<ScanMode>(loadMode); // remembered; slab = taller guide, label always read, slab form
+  // The games the phone can scan for (it may not call /api/games). One game = no chips; a game without a slab reader
+  // (Magic) hides the slab switch and scans raw instead.
+  const { game, setGame } = useGame();
+  const games = useQuery({ queryKey: ["scan", "games"], queryFn: api.scanGames, retry: false, staleTime: 60_000 });
+  const gameList = games.data?.games ?? [];
+  const slabsOk = gameList.find((g) => g.id === game)?.slabs ?? true;
+  const mode: ScanMode = savedMode === "slab" && !slabsOk ? "raw" : savedMode;
+  useEffect(() => { // a remembered game that is no longer switched on: back to the first one
+    if (gameList.length > 0 && !gameList.some((g) => g.id === game)) setGame(gameList[0].id);
+  }, [gameList, game, setGame]);
   const slabMode = mode === "slab";
   const deckMode = mode === "deck"; // Deck cards inventory: pick the print, set copies, add (no condition, no photos)
   const setMode = (m: ScanMode) => { setModeState(m); saveMode(m); };
@@ -146,8 +157,13 @@ export default function Scan() {
       {step === "camera" && (identify.isPending
         ? <p className="py-16 text-center text-muted" role="status">Reading the card…</p>
         : <div className="space-y-3">
+          {gameList.length > 1 && <div role="radiogroup" aria-label="Game" className="mx-auto flex max-w-sm gap-1 rounded-lg bg-surface-2 p-1 text-sm">
+            {gameList.map((g) => (
+              <button key={g.id} type="button" role="radio" aria-checked={game === g.id} onClick={() => setGame(g.id)}
+                className={`flex-1 rounded-md px-3 py-2 font-medium ${game === g.id ? "bg-accent text-accent-fg" : "text-muted"}`}>{g.label}</button>))}
+          </div>}
           <div role="radiogroup" aria-label="Scan mode" className="mx-auto flex max-w-sm gap-1 rounded-lg bg-surface-2 p-1 text-sm">
-            {(["raw", "slab", "deck"] as const).map((m) => (
+            {(["raw", "slab", "deck"] as const).filter((m) => m !== "slab" || slabsOk).map((m) => (
               <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}
                 className={`flex-1 rounded-md px-3 py-2 font-medium ${mode === m ? "bg-accent text-accent-fg" : "text-muted"}`}>{m === "raw" ? "Scan raw" : m === "slab" ? "Scan slab" : "Deck cards"}</button>))}
           </div>

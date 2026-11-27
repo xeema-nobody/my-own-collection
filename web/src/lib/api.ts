@@ -503,6 +503,7 @@ export const api = {
   deckCardRemove: (id: string, quantity?: number) => req<{ deleted: boolean; quantity: number; removed: number }>(`/api/deck-cards/${id}` + qs({ quantity }), { method: "DELETE" }),
   deckCardToCollection: (id: string, quantity: number, condition: string) => req<{ moved: number; deck_left: number }>(`/api/deck-cards/${id}/move-to-collection`, post({ quantity, condition })),
   collectionToDeck: (id: string, quantity: number) => req<{ moved: number; collection_left: number }>(`/api/collection/${id}/move-to-deck`, post({ quantity })),
+  scanGames: () => req<{ games: { id: string; label: string; slabs: boolean }[] }>("/api/scan/games"),
   scanSession: () => req<{ session: ScanSession | null }>("/api/scan/session"),
   scanStartSession: (mode: "raw" | "slab" | "deck" = "raw") => req<ScanSession>("/api/scan/sessions", post({ mode })),
   scanCloseSession: (id: string) => req<void>(`/api/scan/sessions/${id}`, { method: "DELETE" }),

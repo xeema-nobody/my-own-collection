@@ -2,7 +2,8 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.deps import get_game, ensure_idle, get_db, spawn
-from app.config import settings
+from app.config import enabled_games, settings
+from app.game import current
 from app.db.models import CollectionIn, DeckCardIn, ScanSessionIn
 from app.providers.ocr import ImageError, OcrUnavailable, get_ocr
 from app.security import require_laptop
@@ -18,6 +19,13 @@ async def me():
     return {"ok": True}
 
 
+@router.get("/games")
+async def games():
+    """The games the phone can scan for (the phone may not call /api/games). `slabs`: the slab reader and the cert
+    lookup are Pokémon-only, so the phone hides the slab switch for any other game."""
+    return {"games": [{"id": k, "label": v["label"], "slabs": k == "pokemon"} for k, v in enabled_games().items()]}
+
+
 @router.get("/status", dependencies=[Depends(require_laptop)])
 async def status():
     """Laptop: is phone mode configured, and where does the phone go."""
@@ -28,6 +36,8 @@ async def status():
 
 @router.post("/identify")
 async def identify(request: Request, slab: bool = Query(False)):
+    if slab and current() != "pokemon":
+        raise HTTPException(422, "slab scanning is only available for Pokémon")
     limit = settings.scan_max_image_mb * 1_000_000
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit:
