@@ -81,4 +81,18 @@ describe("/collection redirect", () => {
     legacy("/collection?kind=sealed&place=abc");
     expect((await screen.findByTestId("where")).textContent).toBe("/sealed?place=abc");
   });
+  it("sealed Magic product: drawer has the unit price box; Pokémon sealed does not", async () => {
+    const sealedRow = (tcg: string) => ({ ...row, card_id: `sealed:${tcg}:en:x:booster_box`, value: null, price_kind: null,
+      card: { name: "X Booster Box", number: "", kind: "sealed", tcg, set: { name: "X", ref_id: "x" }, images: {} } });
+    for (const [tcg, shown] of [["mtg", true], ["pokemon", false]] as const) {
+      mockApi({ "/api/collection/summary": summary, "/api/dashboard/history": [], "/api/collection/facets": facets, "/api/collection/presets": [],
+        "/api/scan/status": { enabled: false }, "/api/collection": { items: [sealedRow(tcg)], total: 1, totals: { stacks: 1, cards: 3, value: 0, cost: 0, pl: null, cost_missing: 1 } } });
+      const u = userEvent.setup();
+      const { unmount } = renderPage(<Collection kind="sealed" />);
+      await u.click(await screen.findByRole("button", { name: "Details for X Booster Box" }));
+      await screen.findByRole("heading", { name: "Where" });
+      expect(!!screen.queryByLabelText("Unit price (€)")).toBe(shown);
+      unmount();
+    }
+  });
 });

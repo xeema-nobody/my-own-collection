@@ -38,7 +38,9 @@ async def ensure_entry(db, body: OtherIn) -> dict:
 
 
 async def set_price(db, card_id: str, cents: int) -> None:
-    await db.cards.update_one({"_id": card_id, "kind": "other"}, {"$set": {"manual_price": cents}})
+    """Others and the sealed products of a game with no scraped source (the API checks `manual_priced` first)."""
+    await db.cards.update_one({"_id": card_id, "$or": [{"kind": "other"}, {"kind": "sealed", "tcg": {"$nin": ["pokemon", None]}}]},
+                              {"$set": {"manual_price": cents}})
     valuation_cache.bump()
 
 

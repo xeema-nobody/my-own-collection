@@ -535,6 +535,7 @@ class SealedIn(BaseModel):
     notes: str | None = None
     ownership: Ownership = "selling"
     place_id: str | None = None
+    unit_price: int | None = Field(default=None, ge=0, description="cents per unit; only for games with no scraped price (MTG)")
 
 
 ListingKind = Literal["single", "bundle", "mystery"]

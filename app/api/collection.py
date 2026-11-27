@@ -17,6 +17,7 @@ from app.services import others as others_svc, ownership_move, portability
 from app.services import places as places_svc
 from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
+from app.services.valuation import manual_priced
 from app.services.refresh import price_new_tracked
 
 KIND_RE = "^(cards|slabs|singles|sealed|other)$"
@@ -243,9 +244,9 @@ async def patch_item(item_id: str, body: CollectionPatch):
     unit_price = fields.pop("unit_price", None)
     if unit_price is not None:
         it = await _get(db, oid)
-        card = await db.cards.find_one({"_id": it["card_id"]}, {"kind": 1})
-        if (card or {}).get("kind") != "other":
-            raise HTTPException(422, "unit_price is only for Others (manual items)")
+        card = await db.cards.find_one({"_id": it["card_id"]}, {"kind": 1, "tcg": 1})
+        if not manual_priced(card):
+            raise HTTPException(422, "unit_price is only for Others and non-Pokémon sealed products (Pokémon sealed is priced by the scraped sources)")
         await others_svc.set_price(db, it["card_id"], unit_price)
     if fields:
         fields["updated_at"] = datetime.now(timezone.utc)

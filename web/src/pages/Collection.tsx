@@ -100,7 +100,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
           {fetchStack.isSuccess && <div className="text-muted">Fetch started: progress shows at the top of the page.</div>}
         </div>
       </div>
-      {i.card?.kind === "other" && <UnitPrice i={i} />}
+      {(i.card?.kind === "other" || (i.card?.kind === "sealed" && i.card?.tcg && i.card.tcg !== "pokemon")) && <UnitPrice i={i} />}
       <CostSection i={i} />
       <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       {i.ownership === "own"

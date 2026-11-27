@@ -137,6 +137,13 @@ def _chain(card, item, sales, gk) -> list[tuple[str, str]]:
     return steps
 
 
+def manual_priced(card: dict | None) -> bool:
+    """Items whose price the user types (cents per unit on the catalog entry): Others (Step 10D) and the sealed
+    products of a game with no scraped source (Step 9e: MTG; Pokémon sealed stays scraped)."""
+    k = (card or {}).get("kind")
+    return k == "other" or (k == "sealed" and (card or {}).get("tcg") not in ("pokemon", None))
+
+
 def resolve_item(card: dict | None, item: dict, rates: dict, sales: list[dict], cfg=settings,
                  only: str | None = None, now: datetime | None = None) -> dict:
     """Value of the whole stack (quantity applied, base-currency cents). `only` restricts to one source;
@@ -148,7 +155,7 @@ def resolve_item(card: dict | None, item: dict, rates: dict, sales: list[dict], 
             "ref_raw_value": None, "ref_raw_source": None}
     if not card:
         return {**none, "needs_price": False}
-    if card.get("kind") == "other":   # Step 10D manual item: the price is the one the user typed (cents per unit)
+    if manual_priced(card):   # Step 10D / 9e: the price is the one the user typed (cents per unit)
         mp = card.get("manual_price")
         if only or mp is None:
             return {**none, "needs_price": False}
