@@ -21,7 +21,7 @@ from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 from app.config import settings
 from app.providers.ocr import cardgeom
 from app.providers.ocr.base import CardFields, ImageError, OcrLine, OcrUnavailable
-from app.providers.ocr.fields import parse_hp, parse_number, parse_set_code
+from app.providers.ocr.fields import parse_hp, parse_mtg_number, parse_mtg_set_code, parse_number, parse_set_code
 
 log = logging.getLogger(__name__)
 Image.MAX_IMAGE_PIXELS = 40_000_000  # decompression-bomb guard (Pillow raises above 2x this)
@@ -43,6 +43,14 @@ VOTE_CUTS = (100, 140)
 SET_REGION = (0.925, 0.978, 0.105, 0.19)
 HP_BOX = (0.02, 0.11, 0.55, 0.97)
 DIGITS, LETTERS = "0123456789/", "ABCDEFGHIJKLMNOPQRSTUVWXYZ "
+# Magic (Step 9c). STARTING VALUES from the printed layout, to be tuned only on real photos (tests/private/scan_samples_mtg):
+# the name sits top-left and runs under the mana cost, so the strip is wider than a Pokémon one; the modern frame prints
+# the collector number and the set code on two lines bottom-left, older frames print "123/249" bottom-right.
+MTG_STRIP = (0.03, 0.10, 0.05, 0.80)
+MTG_NUMBER_READS = (((0.915, 0.958, 0.04, 0.40), 7), ((0.91, 0.98, 0.03, 0.45), 6), ((0.93, 0.975, 0.04, 0.40), 7),
+                    ((0.935, 0.985, 0.55, 0.97), 7))
+MTG_SET_REGION = (0.945, 0.985, 0.04, 0.40)
+ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
 TIMEOUT_S = 10
 _slots = asyncio.Semaphore(2)  # a LAN-reachable endpoint must not be able to saturate the CPU
 
@@ -214,10 +222,10 @@ def _flat_or_box(img: Image.Image) -> tuple[Image.Image, bool]:
 
 
 class TesseractOcr:
-    async def _name_stages(self, img: Image.Image, box: tuple[int, int, int, int], located: bool):
+    async def _name_stages(self, img: Image.Image, box: tuple[int, int, int, int], located: bool, game: str = "pokemon"):
         band = await asyncio.to_thread(crop_rel, img, box, *BAND)
         yield await _run(band, 11) + await _run(band, 7)
-        y0, y1, x0, x1 = STRIP
+        y0, y1, x0, x1 = MTG_STRIP if game == "mtg" else STRIP
         strip = await asyncio.to_thread(crop_rel, img, box, y0, y1, x0, x1)
         yield await _run(strip, 7)
         for t in DARK_CUTS:  # name on busy art: keep only the dark glyph pixels
@@ -228,7 +236,7 @@ class TesseractOcr:
         if located:
             yield await _run(await asyncio.to_thread(crop_rel, img, (0, 0, img.width, img.height), 0.0, 1.0), 11)
 
-    async def stages(self, image: bytes) -> AsyncIterator[list[OcrLine]]:
+    async def stages(self, image: bytes, game: str = "pokemon") -> AsyncIterator[list[OcrLine]]:
         """Lines per stage, cheapest first. The caller stops at the first stage that matches a card name.
         A card found as a rectangle is read flat first; the brightness-box stages remain as the fallback."""
         img = await asyncio.to_thread(prepare, image)
@@ -242,14 +250,14 @@ class TesseractOcr:
             # sleeve / toploader: inner card quad and insets; sideways cards may come out upside down: try both ways
             for flat in await asyncio.to_thread(cardgeom.flats, img, quad):
                 for turned in (flat, cardgeom.upside_down(flat)):
-                    async for lines in self._name_stages(turned, full, False):
+                    async for lines in self._name_stages(turned, full, False, game):
                         yield lines
         box = await asyncio.to_thread(find_card, img) or (0, 0, img.width, img.height)
         located = box != (0, 0, img.width, img.height)
-        async for lines in self._name_stages(img, box, located):
+        async for lines in self._name_stages(img, box, located, game):
             yield lines
 
-    async def read_fields(self, image: bytes) -> CardFields:
+    async def read_fields(self, image: bytes, game: str = "pokemon") -> CardFields:
         """Collector number, printed total, set code and HP from fixed regions of the flat card. Sleeved or sideways
         cards: tries the other flat readings (inner card, insets, upside down) until a number is read."""
         img = await asyncio.to_thread(prepare, image)
@@ -264,7 +272,7 @@ class TesseractOcr:
         best = CardFields(flat=is_flat)
         for cand in cands:
             for turned in (cand, cardgeom.upside_down(cand)):
-                got = await self._fields_of(turned, is_flat)
+                got = await self._fields_of(turned, is_flat, game)
                 if got.number:
                     return got
                 if not best.set_code and got.set_code:
@@ -273,15 +281,17 @@ class TesseractOcr:
                     best = got
         return best
 
-    async def _fields_of(self, flat: Image.Image, is_flat: bool) -> CardFields:
+    async def _fields_of(self, flat: Image.Image, is_flat: bool, game: str = "pokemon") -> CardFields:
         full = (0, 0, flat.width, flat.height)
         out = CardFields(flat=is_flat)
-        votes: dict[tuple[str, int], int] = {}
-        for region, psm in NUMBER_READS:
+        mtg = game == "mtg"
+        votes: dict[tuple[str, int | None], int] = {}
+        for region, psm in (MTG_NUMBER_READS if mtg else NUMBER_READS):
             crop = await asyncio.to_thread(crop_rel, flat, full, *region)
             for variant in (crop, *[await asyncio.to_thread(_dark, crop, t) for t in VOTE_CUTS]):
-                parsed = parse_number(" ".join(ln.text for ln in await _safe_run(variant, psm, DIGITS)))
-                if parsed and parsed[1] >= 10:
+                text = " ".join(ln.text for ln in await _safe_run(variant, psm, DIGITS))
+                parsed = parse_mtg_number(text) if mtg else parse_number(text)
+                if parsed and (mtg or parsed[1] >= 10):
                     votes[parsed] = votes.get(parsed, 0) + 1
             top = sorted(votes.values(), reverse=True) + [0]
             if top[0] >= 3 and top[0] >= top[1] + 2:
@@ -289,6 +299,10 @@ class TesseractOcr:
         if votes:
             out.number, out.printed_total = max(votes, key=lambda k: votes[k])
             out.votes = votes[(out.number, out.printed_total)]
+        if mtg:
+            code = await asyncio.to_thread(crop_rel, flat, full, *MTG_SET_REGION)
+            out.set_code = parse_mtg_set_code(" ".join(ln.text for ln in await _safe_run(code, 7, ALNUM)))
+            return out  # no HP on a Magic card
         code = await asyncio.to_thread(crop_rel, flat, full, *SET_REGION)
         out.set_code = parse_set_code(" ".join(ln.text for ln in await _safe_run(code, 7, LETTERS)))
         hp = await asyncio.to_thread(crop_rel, flat, full, *HP_BOX)

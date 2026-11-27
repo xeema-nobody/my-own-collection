@@ -7,7 +7,7 @@ const CONF: Record<ScanIdentify["confidence"], { tone: "ok" | "warn" | "neutral"
   high: { tone: "ok", text: "Name read clearly" }, medium: { tone: "warn", text: "Name read with some doubt" },
   low: { tone: "warn", text: "Name is a guess, check carefully" }, none: { tone: "neutral", text: "" },
 };
-const VARIANT_LABEL: Record<string, string> = { holofoil: "Holo", reverseHolofoil: "Reverse holo", normal: "Normal", "1stEditionHolofoil": "1st Edition holo", "1stEditionNormal": "1st Edition", unlimitedHolofoil: "Unlimited holo" };
+const VARIANT_LABEL: Record<string, string> = { holofoil: "Holo", reverseHolofoil: "Reverse holo", normal: "Normal", foil: "Foil", etched: "Etched foil", "1stEditionHolofoil": "1st Edition holo", "1stEditionNormal": "1st Edition", unlimitedHolofoil: "Unlimited holo" };
 
 function Version({ c, first, onPick }: { c: ScanCard; first: boolean; onPick: (c: ScanCard) => void }) {
   return (

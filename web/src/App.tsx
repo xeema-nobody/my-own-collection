@@ -40,7 +40,7 @@ export default function App() {
   const { game, info } = useGame();
   const decks = info?.decks ?? true;                    // the deck builder exists (Pokémon; MTG from Step 9d)
   const deckCards = info?.deck_cards ?? decks;           // the Deck cards inventory exists (Pokémon, MTG)
-  if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Scan /></ErrorBoundary>;
+  if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Scan key={game} /></ErrorBoundary>;
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
