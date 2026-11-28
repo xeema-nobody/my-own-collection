@@ -58,4 +58,43 @@ describe("Scan photo saving", () => {
     await user.click(screen.getByRole("button", { name: "Done with photos" }));
     expect(await screen.findByText(/Added: Charizard, Base/)).toBeInTheDocument();
   });
+  it("offers the more-photos switch for one copy only, off by default", async () => {
+    mockApi(routes());
+    const user = await toDetails();
+    const sw = screen.getByRole("switch", { name: "More photos" });
+    expect(sw).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: /Increase copies/ }));
+    expect(screen.queryByRole("switch", { name: "More photos" })).toBeNull();
+  });
+
+  it("goes straight to the back shot after Add when the switch is on, and remembers it", async () => {
+    const api = mockApi(routes());
+    const user = await toDetails();
+    await user.click(screen.getByRole("switch", { name: "More photos" }));
+    expect(localStorage.getItem("scan.morePhotos")).toBe("1");
+    await user.click(screen.getByRole("button", { name: /Add 1 to collection/ }));
+    expect(await screen.findByText("Back of the card")).toBeInTheDocument();
+    await waitFor(() => expect(photoCalls(api).some(([u]) => String(u).includes("kind=front"))).toBe(true));
+    await user.upload(screen.getByLabelText("Take a photo of the card"), new File(["y"], "b.jpg", { type: "image/jpeg" }));
+    await waitFor(() => expect(photoCalls(api).some(([u]) => String(u).includes("kind=back"))).toBe(true));
+  });
+
+  it("does the same in batch mode", async () => {
+    localStorage.setItem("scan.batch", "1");
+    localStorage.setItem("scan.morePhotos", "1");
+    mockApi(routes());
+    const user = await toDetails();
+    expect(screen.getByRole("switch", { name: "More photos" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: /Add 1 to collection/ }));
+    expect(await screen.findByText("Back of the card")).toBeInTheDocument();
+  });
+
+  it("with the switch off, batch mode still returns to the camera", async () => {
+    localStorage.setItem("scan.batch", "1");
+    mockApi(routes());
+    const user = await toDetails();
+    await user.click(screen.getByRole("button", { name: /Add 1 to collection/ }));
+    expect(await screen.findByLabelText("Take a photo of the card")).toBeInTheDocument();
+    expect(screen.queryByText("Back of the card")).toBeNull();
+  });
 });

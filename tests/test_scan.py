@@ -343,3 +343,13 @@ def test_caddy_gate_forwards_exactly_the_app_phone_allowlist():
         pytest.skip("lan/Caddyfile not mounted in this container")
     line = re.search(r"@phone_api \{.*?path ([^\n]+)", text, re.S).group(1).split()
     assert sorted(line) == sorted({p for _, p in PHONE_ALLOWED if p != "/health"})
+
+
+async def test_identify_logs_stage_timings(cat, caplog):
+    import logging
+    with caplog.at_level(logging.INFO, logger="app.services.scan"):
+        await scan.identify(cat, FakeOcr("BASIC Charizard HP 120"), b"x")
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("identify timing"))
+    for stage in ("read=", "find=", "art=", "views=", "slab=", "total="):
+        assert stage in line
+    assert "ms" in line and "Charizard" not in line  # numbers only, no card or photo data

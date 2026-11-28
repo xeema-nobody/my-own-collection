@@ -118,6 +118,10 @@ const SAVE_PHOTO_KEY = "scan.savePhoto";
 /** "Save the scan photo with the card" switch; on by default, remembered on this phone. */
 export function loadSavePhoto(): boolean { try { return localStorage.getItem(SAVE_PHOTO_KEY) !== "0"; } catch { return true; } }
 export function saveSavePhoto(v: boolean) { try { localStorage.setItem(SAVE_PHOTO_KEY, v ? "1" : "0"); } catch { /* ignore */ } }
+const MORE_PHOTOS_KEY = "scan.morePhotos";
+/** "Take more photos after adding" switch (single copy only); off by default, remembered on this phone. */
+export function loadMorePhotos(): boolean { try { return localStorage.getItem(MORE_PHOTOS_KEY) === "1"; } catch { return false; } }
+export function saveMorePhotos(v: boolean) { try { localStorage.setItem(MORE_PHOTOS_KEY, v ? "1" : "0"); } catch { /* ignore */ } }
 /** Extra shots offered after an add, in order. */
 export const EXTRA_SHOTS = {
   raw: [["back", "Back of the card"], ["corner", "A corner close-up"], ["surface", "Surface in the light"]],

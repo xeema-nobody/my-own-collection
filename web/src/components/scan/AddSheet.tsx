@@ -8,8 +8,9 @@ import { Badge, Button, Field, Input, Select, Stepper } from "../ui";
 
 /** Details for the picked version: condition, language, quantity, optional cost. Remembers the last choice. */
 export type SlabGrading = { company: string; grade: number; cert_number: string | null; grader_name?: string };
-export default function AddSheet({ card, initial, busy, error, slab, reportUrl, onBack, onAdd, savePhoto, onSavePhoto }: {
+export default function AddSheet({ card, initial, busy, error, slab, reportUrl, onBack, onAdd, savePhoto, onSavePhoto, morePhotos, onMorePhotos }: {
   savePhoto?: boolean; onSavePhoto?: (v: boolean) => void; // shown only when there is a scan photo to keep
+  morePhotos?: boolean; onMorePhotos?: (v: boolean) => void; // back / corner shots after the add: one new copy only (photos belong to the stack)
   card: ScanCard; initial: Choice; busy?: boolean; error?: string | null; slab?: ScanSlab | null; reportUrl?: string | null; onBack: () => void;
   onAdd: (body: { card_id: string; variant: string | null; language: string; condition?: string; grading?: SlabGrading; quantity: number; acquired?: Acquired; ownership?: Ownership }, choice: Choice) => void;
 }) {
@@ -96,6 +97,11 @@ export default function AddSheet({ card, initial, busy, error, slab, reportUrl, 
       {onSavePhoto && <label className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3 text-sm">
         <span><b>Save this photo with the card</b><span className="block text-xs text-muted">Kept on your computer for listings. You can add more later.</span></span>
         <input type="checkbox" role="switch" aria-label="Save photo" className="h-5 w-5" checked={!!savePhoto} onChange={(e) => onSavePhoto(e.target.checked)} />
+      </label>}
+
+      {onMorePhotos && !same && !sameSlab && (isSlab && certTrim ? 1 : qty) === 1 && <label className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3 text-sm">
+        <span><b>Take more photos after adding</b><span className="block text-xs text-muted">{isSlab ? "Back of the slab" : "Back and corners"}, kept with the card for listings.</span></span>
+        <input type="checkbox" role="switch" aria-label="More photos" className="h-5 w-5" checked={!!morePhotos} onChange={(e) => onMorePhotos(e.target.checked)} />
       </label>}
 
       {error && <p role="alert" className="rounded bg-danger/15 px-3 py-2 text-sm text-danger">{error}</p>}

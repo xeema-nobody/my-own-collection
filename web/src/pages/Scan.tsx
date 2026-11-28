@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Laptop, ScanLine, Undo2 } from "lucide-react";
 import { useGame } from "../lib/game";
 import { api, type PhotoKind, type ScanCard, type ScanIdentify } from "../lib/api";
-import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadSavePhoto, saveChoice, saveDeckCopies, saveMode, saveSavePhoto, type ScanMode } from "../lib/scan";
+import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadMorePhotos, loadSavePhoto, saveChoice, saveDeckCopies, saveMode, saveMorePhotos, saveSavePhoto, type ScanMode } from "../lib/scan";
 import CameraCapture from "../components/scan/CameraCapture";
 import CandidatePicker from "../components/scan/CandidatePicker";
 import AddSheet from "../components/scan/AddSheet";
@@ -59,6 +59,8 @@ export default function Scan() {
   const lastPhoto = useRef<Blob | null>(null);   // kept so the match can run again after a Japanese set import
   const [savePhoto, setSavePhotoState] = useState(loadSavePhoto);
   const setSavePhoto = (v: boolean) => { setSavePhotoState(v); saveSavePhoto(v); };
+  const [morePhotos, setMorePhotosState] = useState(loadMorePhotos);
+  const setMorePhotos = (v: boolean) => { setMorePhotosState(v); saveMorePhotos(v); };
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const [extra, setExtra] = useState<{ stackId: string; kind: "raw" | "slab"; i: number } | null>(null); // guided extra shots after an add
   const keepPhoto = useMutation({
@@ -87,7 +89,7 @@ export default function Scan() {
     onError: (e) => setErr(friendlyScanError(e)),
   });
   const add = useMutation({
-    mutationFn: ({ body }: { body: Parameters<typeof api.scanAdd>[0]; c: ReturnType<typeof loadChoice> }) => api.scanAdd(body, sessionId),
+    mutationFn: ({ body }: { body: { quantity: number } & Record<string, unknown>; c: ReturnType<typeof loadChoice> }) => api.scanAdd(body, sessionId),
     onSuccess: (r, v) => {
       saveChoice(v.c); choice.current = v.c;
       setPhotoNote(null);
@@ -98,7 +100,9 @@ export default function Scan() {
       setDone(r.stack.duplicate ? `${r.label}: already in your collection, nothing changed` : r.label + (r.stack.quantity > 1 ? ` (now ${r.stack.quantity})` : "")); setErr(null);
       if (!r.stack.duplicate) { setLast(row); setRows((o) => [...o, row]); }
       setCard(null); setRes(EMPTY);
-      setStep(batch ? "camera" : "done"); // batch: straight back to the camera for the next card
+      // switch on and one new copy: the guided back / corner shots first (also in batch mode); batch: straight back to the camera
+      if (morePhotos && lastPhoto.current && !r.stack.duplicate && v.body.quantity === 1) { setPhotoNote(null); setExtra({ stackId: r.stack.id, kind: slabAdd ? "slab" : "raw", i: 0 }); setStep("extra"); }
+      else setStep(batch ? "camera" : "done");
     },
     onError: (e) => setErr(friendlyScanError(e)),
   });
@@ -213,7 +217,7 @@ export default function Scan() {
         onBack={() => { setErr(null); setStep("pick"); }} onAdd={(body) => addDeck.mutate(body)} />}
       {step === "details" && card && !deckMode && <AddSheet card={card} initial={choice.current} reportUrl={res.cert?.report_url} busy={add.isPending} error={err} slab={slabForSheet}
         onBack={() => { setErr(null); setStep("pick"); }} onAdd={(body, c) => add.mutate({ body, c })}
-        {...(lastPhoto.current ? { savePhoto, onSavePhoto: setSavePhoto } : {})} />}
+        {...(lastPhoto.current ? { savePhoto, onSavePhoto: setSavePhoto, morePhotos, onMorePhotos: setMorePhotos } : {})} />}
       {step === "extra" && extra && <div className="space-y-3">
         <h2 className="text-base font-semibold">{EXTRA_SHOTS[extra.kind][extra.i][1]}</h2>
         <p className="text-sm text-muted">Photo {extra.i + 1} of {EXTRA_SHOTS[extra.kind].length}. It is kept with the card for listings.</p>

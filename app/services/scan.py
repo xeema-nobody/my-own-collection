@@ -313,13 +313,33 @@ def slab_certs(label: dict | None, limit: int = 2) -> list[str]:
     return [c for c in dict.fromkeys(reads) if cert_sure(label["grader"], c)][:limit]
 
 
+
+class _Laps:
+    """Stage timer for one identify call; `line()` is a numbers-only log line (no card or photo data)."""
+
+    def __init__(self) -> None:
+        self.t0 = self.last = time.perf_counter()
+        self.ms: dict[str, int] = {}
+
+    def lap(self, stage: str) -> None:
+        now = time.perf_counter()
+        self.ms[stage] = self.ms.get(stage, 0) + round((now - self.last) * 1000)
+        self.last = now
+
+    def line(self, stages: tuple[str, ...]) -> str:
+        total = round((time.perf_counter() - self.t0) * 1000)
+        return "identify timing " + " ".join(f"{k}={self.ms.get(k, 0)}ms" for k in stages) + f" total={total}ms"
+
+
 async def identify(db, ocr, image: bytes, slab: bool = False) -> dict:
     """Card candidates from the photo. Slab mode never runs the raw card read: the label gives grader + cert, the
     grader's page gives the card (`services/slab.py`), and the answer carries `cert` (page + how exact) next to
     the usual `cards`. In raw mode the label is only read when the card itself was not an exact hit, so a bare raw
     card stays fast; a label found there sets `detected` so the UI can offer slab mode (never switches silently)."""
+    laps = _Laps()
     if slab:
         label = await read_slab(ocr, image)
+        laps.lap("slab")
         res = {"text": "", "confidence": "none", "names": [], "total": 0, "cards": [], "read": None, "exact": False,
                "cert": None}
         log.info("slab label: %s", label)  # what the reader saw: grader / grade / cert (no photo data)
@@ -341,16 +361,21 @@ async def identify(db, ocr, image: bytes, slab: bool = False) -> dict:
             if got["cert"]["status"] != "not_found":
                 break  # found, blocked or unavailable: another read of the same label would not change that
     else:
-        res = await identify_card(db, ocr, image)
+        res = await identify_card(db, ocr, image, laps)
+        laps.last = time.perf_counter()
         label = None if res["exact"] else await read_slab(ocr, image)
+        laps.lap("slab")
+    log.info(laps.line(("read", "find", "art", "views", "slab")))
     res["slab"] = label
     res["detected"] = bool(label) and not slab
     return res
 
 
-async def identify_card(db, ocr, image: bytes) -> dict:
+async def identify_card(db, ocr, image: bytes, laps: _Laps | None = None) -> dict:
+    laps = laps or _Laps()
     # the name stages and the number/set reads are independent: run them side by side (separate tesseract processes)
     (lines, matches), fields = await asyncio.gather(read_until_match(db, ocr, image), read_fields(ocr, image))
+    laps.lap("read")
     text = " | ".join(ln.text for ln in lines)
     keep = [m for m in matches if m[1] >= matches[0][1] - 0.08][:3] if matches else []
     if current() == "mtg":
@@ -380,14 +405,17 @@ async def identify_card(db, ocr, image: bytes) -> dict:
         found, sigs = [], {}
     # Most agreeing signals first; the stable sort keeps best name, then newest set, inside a tie.
     found.sort(key=lambda c: -score(sigs[c["_id"]]))
+    laps.lap("find")
     if keep and current() != "mtg" and not (read and read.number and read.votes >= 2):
         # number line unread or a lone read: compare the artwork of the best prints (never makes a hit exact)
         for cid in await artmatch.matching(db, image, found):
             sigs[cid].append("art")
         found.sort(key=lambda c: -score(sigs[c["_id"]]))
+    laps.lap("art")
     total = len(found)
     top = found[:MAX_CARDS]
     cards = await views(db, top)
+    laps.lap("views")
     for c, v in zip(top, cards):
         v["signals"] = sigs[c["_id"]]
         v["match_label"] = label_for(v["signals"])
