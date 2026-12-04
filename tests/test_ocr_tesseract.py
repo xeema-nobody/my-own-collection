@@ -76,8 +76,14 @@ def _png(img: Image.Image) -> bytes:
 @needs_tesseract
 @pytest.mark.parametrize("name", ["Charizard", "Squirtle"])
 async def test_reads_a_name_from_a_photo_where_the_top_fifth_is_table(name):
-    lines = await TesseractOcr().read_lines(table_photo(name))
-    assert name.lower() in " ".join(ln.text for ln in lines).lower()
+    # stages() stops at the first stage that reads the name (the top band of the located card, ~1 s); read_lines() would run
+    # every stage on the full 3024x4032 photo (~35 s) and is covered on the synthetic card by the other tests.
+    found = False
+    async for lines in TesseractOcr().stages(table_photo(name)):
+        if name.lower() in " ".join(ln.text for ln in lines).lower():
+            found = True
+            break
+    assert found
 
 
 @needs_tesseract
