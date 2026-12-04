@@ -72,9 +72,9 @@ async def test_listings_and_status_are_per_copy_and_stack_status_is_combined(db,
     sid = await stack(db)
     r = await put(client, sid, {"status": "listed", "copy": 1, "listings": [V]})
     assert r.status_code == 200
-    r = await put(client, sid, {"status": "ready", "copy": 2})
+    r = await put(client, sid, {"status": "none", "copy": 2})
     s = r.json()["sale"]
-    assert s["status"] == "listed" and s["copies"] == {"1": "listed", "2": "ready"}
+    assert s["status"] == "listed" and s["copies"] == {"1": "listed", "2": "none"}
     assert [(l["copy"], l["platform"]) for l in s["listings"]] == [(1, "vinted")]
     # copy 2 gets its own listing at another price; copy 1 keeps its own
     r = await put(client, sid, {"status": "listed", "copy": 2, "listings": [{**V, "asking_price": 900}]})
@@ -88,13 +88,12 @@ async def test_listings_and_status_are_per_copy_and_stack_status_is_combined(db,
     assert s == {"status": "none", "listings": []} and "sale" not in await doc(db, sid)
 
 
-async def test_stack_status_rule_strongest_wins(db, client):
+async def test_stack_status_is_published_when_any_copy_is(db, client):
     sid = await stack(db, qty=3)
-    await put(client, sid, {"status": "withdrawn", "copy": 1})
-    assert (await put(client, sid, {"status": "ready", "copy": 2})).json()["sale"]["status"] == "ready"
-    assert (await put(client, sid, {"status": "reserved", "copy": 3})).json()["sale"]["status"] == "reserved"
+    assert (await put(client, sid, {"status": "none", "copy": 1})).json()["sale"]["status"] == "none"
     assert (await put(client, sid, {"status": "listed", "copy": 3, "listings": [V]})).json()["sale"]["status"] == "listed"
-    assert copies.combine([]) == "none"
+    assert copies.combine([]) == "none" and copies.combine(["none", "listed"]) == "listed"
+    assert copies.combine(["ready", "reserved", "withdrawn"]) == "none"   # old stored values are not a state any more
 
 
 async def test_listed_value_is_asking_per_listed_copy(db, client):
@@ -102,11 +101,11 @@ async def test_listed_value_is_asking_per_listed_copy(db, client):
     await put(client, sid, {"status": "listed", "copy": 1, "listings": [V, {**V, "platform": "ebay", "asking_price": 1200}]})
     await put(client, sid, {"status": "listed", "copy": 2, "listings": [{**V, "asking_price": 800}]})
     assert sale.listed_base(await doc(db, sid)) == 1200 + 800          # lowest ask per copy, summed (no x quantity)
-    await put(client, sid, {"status": "ready", "copy": 2})            # a ready copy has no listed value
+    await put(client, sid, {"status": "none", "copy": 2})             # an unpublished copy has no listed value
     assert sale.listed_base(await doc(db, sid)) == 1200
     assert (await client.get("/api/collection/summary")).json()["listed_value"] == 1200
     rep = (await client.get("/api/collection/sales/report")).json()
-    assert rep["by_status"]["listed"] == {"stacks": 1, "cards": 1} and rep["by_status"]["ready"] == {"stacks": 1, "cards": 1}
+    assert rep["by_status"] == {"listed": {"stacks": 1, "cards": 1}}
     assert rep["listed_value"] == 1200
 
 
@@ -114,21 +113,21 @@ async def test_whole_stack_put_keeps_old_behaviour(db, client):
     sid = await stack(db)
     s = (await put(client, sid, {"status": "listed", "listings": [V]})).json()["sale"]    # no copy = every copy
     assert s["copies"] == {"1": "listed", "2": "listed"} and sorted(l["copy"] for l in s["listings"]) == [1, 2]
-    s = (await put(client, sid, {"status": "ready"})).json()["sale"]
-    assert s["copies"] == {"1": "ready", "2": "ready"}
+    s = (await put(client, sid, {"status": "none"})).json()["sale"]
+    assert s == {"status": "none", "listings": []} and "sale" not in await doc(db, sid)
     s = (await put(client, sid, {"status": "listed", "listings": [{**V, "copy": 2}]})).json()["sale"]
-    assert s["copies"] == {"1": "ready", "2": "listed"}
+    assert s["copies"] == {"1": "none", "2": "listed"}
 
 
 async def test_copy_bounds_and_guards(db, client):
     sid = await stack(db)
-    assert (await put(client, sid, {"status": "ready", "copy": 3})).status_code == 422
+    assert (await put(client, sid, {"status": "listed", "copy": 3, "listings": [V]})).status_code == 422
     assert (await put(client, sid, {"status": "listed", "listings": [{**V, "copy": 5}]})).status_code == 422
-    assert (await put(client, sid, {"status": "ready", "copy": 0})).status_code == 422
+    assert (await put(client, sid, {"status": "none", "copy": 0})).status_code == 422
     own = await stack(db, key="own", ownership="own")
-    assert (await put(client, own, {"status": "ready", "copy": 1})).status_code == 409
+    assert (await put(client, own, {"status": "listed", "copy": 1, "listings": [V]})).status_code == 409
     await db.decks.insert_one({"game": "pokemon", "name": "x", "cards": [{"stack_id": sid, "quantity": 1}]})
-    assert (await put(client, sid, {"status": "ready", "copy": 1})).status_code == 409      # reserved by a deck
+    assert (await put(client, sid, {"status": "listed", "copy": 1, "listings": [V]})).status_code == 409      # reserved by a deck
     assert (await put(client, sid, {"status": "none", "copy": 1})).status_code == 200       # clearing is always fine
 
 
@@ -139,8 +138,8 @@ async def test_legacy_sale_reads_as_copy_one(db, client):
     item = (await client.get("/api/collection")).json()["items"][0]
     assert item["sale"]["copies"] == {"1": "listed", "2": "none"} and item["sale"]["listings"][0]["copy"] == 1
     assert sale.listed_base(await doc(db, sid)) == 1500
-    ready = await stack(db, key="r", sale={"status": "ready", "listings": []})
-    assert copies.copy_statuses(await doc(db, ready)) == {1: "ready", 2: "ready"}
+    old = await stack(db, key="r", sale={"status": "ready", "listings": []})   # written before the clean-up
+    assert copies.copy_statuses(await doc(db, old)) == {1: "none", 2: "none"}
 
 
 # ---- publishing per copy ------------------------------------------------------------------------------------------
@@ -200,8 +199,8 @@ async def test_remove_vinted_record_is_per_copy(db, client):
     await put(client, sid, {"status": "listed", "copy": 2, "listings": [{**V, "url": "https://www.vinted.nl/items/22-b"}]})
     r = await client.post(f"/api/publish/stack/{sid}%232/remove")
     assert r.status_code == 200 and r.json()["dropped_listings"] == 1
-    s = (await doc(db, sid))["sale"]
-    assert s["copies"] == {"1": "listed", "2": "ready"} and [l["copy"] for l in s["listings"]] == [1]
+    d = await doc(db, sid)
+    assert copies.copy_statuses(d) == {1: "listed", 2: "none"} and [l["copy"] for l in d["sale"]["listings"]] == [1]
     assert (await client.post(f"/api/publish/stack/{sid}%239/remove")).status_code == 404
 
 

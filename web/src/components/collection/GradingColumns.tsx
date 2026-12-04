@@ -29,28 +29,26 @@ export function BestNet({ u }: { u: GradeUpside | null | undefined }) {
   return <span className={netTone(u?.best_net)}>{signedMoney(u?.best_net)}</span>;
 }
 
-/** Control bar above the Singles table: grader, grading cost, switch, filter, plain-words caveats. */
-export function GradingBar({ on, onToggle, company, onCompany, fee, onFee, defaults, worth, onWorth }: {
-  on: boolean; onToggle: (v: boolean) => void; company: string; onCompany: (v: string) => void;
+/** Grader picker (PSA by default) for the grading columns; sits next to the search box. */
+export function GraderSelect({ company, onCompany }: { company: string; onCompany: (v: string) => void }) {
+  return <div className="flex items-center gap-2"><span className="text-xs text-muted">Graded at</span>
+    <div className="w-24"><Select aria-label="Grader" value={company} onChange={onCompany} options={GRADERS.map((g) => ({ value: g, label: g }))} /></div></div>;
+}
+
+/** Grading options inside the filters panel: cost per card, "Worth grading" filter, plain-words caveats. */
+export function GradingOptions({ fee, onFee, defaults, worth, onWorth }: {
   fee: string; onFee: (v: string) => void; defaults?: GradingDefaults; worth: boolean; onWorth: (v: boolean) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-lg border border-line px-3 py-2 text-sm" role="group" aria-label="Grading">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-        <Checkbox label="Show grading columns" checked={on} onChange={(e) => onToggle(e.target.checked)} />
-        {on && <div className="w-28"><Select aria-label="Grader" value={company} onChange={onCompany} options={GRADERS.map((g) => ({ value: g, label: g }))} /></div>}
-        {on && <div className="w-36"><Input aria-label="Grading cost per card (€)" type="number" min="0" step="0.01" inputMode="decimal"
-          placeholder={defaults ? `Cost € (${(defaults.fee / 100).toFixed(2)})` : "Cost €"} value={fee} onChange={(e) => onFee(e.target.value)} /></div>}
+    <div className="space-y-1" role="group" aria-label="Grading">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="w-44"><Input aria-label="Grading cost per card (€)" type="number" min="0" step="0.01" inputMode="decimal"
+          placeholder={defaults ? `Grading cost € (${(defaults.fee / 100).toFixed(2)})` : "Grading cost €"} value={fee} onChange={(e) => onFee(e.target.value)} /></div>
         <Checkbox label="Worth grading" checked={worth} onChange={(e) => onWorth(e.target.checked)} />
-        {defaults && on && <span className="text-xs text-muted">Worth grading = net at 9 of at least {money(defaults.min_net)}</span>}
+        {defaults && <span className="text-xs text-muted">= net at grade 9 of at least {money(defaults.min_net)}</span>}
       </div>
-      {on && <details className="text-xs text-muted">
-        <summary className="cursor-pointer">How to read this</summary>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5">
-          <li>The net assumes the card comes back at that grade. Most raw near-mint cards grade 8-9, not 10.</li>
-          <li>Net = graded price − raw price of one copy − grading cost. Shipping, insurance and weeks of waiting are not modelled beyond that one cost.</li>
-          <li>≈ is an estimate (another grade or a company-agnostic price); <em>thin</em> means few sales; — means no graded price, never the raw price.</li>
-        </ul></details>}
+      <p className="text-xs text-muted">Net = graded price − raw price of one copy − grading cost, assuming the card comes back at that grade (most raw near-mint cards grade 8-9, not 10).
+        Shipping, insurance and waiting are not modelled. ≈ = estimate, thin = few sales, — = no graded price fetched yet.</p>
     </div>);
 }
 

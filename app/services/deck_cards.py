@@ -189,7 +189,7 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
     if card and card.get("kind") in ("sealed", "other"):
         raise HTTPException(409, "sealed products and other items cannot move to Deck cards")
     if sale.status_of(it) != "none":
-        raise HTTPException(409, "this stack is on a sale list: clear it first")
+        raise HTTPException(409, "this stack is published: remove its listing first")
     qty = min(quantity, it["quantity"])
     await reservation.guard_reserved(db, item_id, it["quantity"] - qty)
     _, taken = placement.take(it["quantity"], it.get("placements"), qty)

@@ -114,7 +114,7 @@ async def test_propose_without_seed_returns_one_to_reroll_with(client, db):
 async def test_propose_never_picks_own_sale_or_unpriced(client, db):
     own = await add(client, db, "1", 3, ownership="own")
     sale = await add(client, db, "2", 3)
-    await client.put(f"/api/collection/{sale['id']}/sale", json={"status": "ready", "listings": []})
+    await client.put(f"/api/collection/{sale['id']}/sale", json={"status": "listed", "listings": [{"platform": "vinted", "asking_price": 1500, "currency": "EUR"}]})
     unpriced = await client.post("/api/collection", json={"card_id": await _unpriced(db), "condition": "NM", "quantity": 2})
     ok = await add(client, db, "3", 3)
     price = round(3 * await unit(client, ok["id"]) / 0.78)

@@ -124,8 +124,7 @@ async def test_guards_on_a_reserved_single(db, client):
     assert (await client.post(f"/api/collection/{bs}/remove", json={"quantity": 1})).status_code == 409
     assert (await client.delete(f"/api/collection/{bs}")).status_code == 409
     assert (await client.patch(f"/api/collection/{bs}", json={"quantity": 1})).status_code == 409
-    assert (await client.put(f"/api/collection/{bs}/sale", json={"status": "ready", "listings": []})).status_code == 409
-    assert (await client.post("/api/collection/bulk-sale", json={"ids": [bs], "status": "ready"})).json()["failed"] == 1
+    assert (await client.put(f"/api/collection/{bs}/sale", json={"status": "listed", "listings": [{"platform": "vinted", "asking_price": 1500, "currency": "EUR"}]})).status_code == 409
     assert (await client.post(f"/api/collection/{bs}/move-to-deck", json={"quantity": 1})).status_code == 409
     assert (await client.post("/api/collection/move-ownership", json={"moves": [{"id": bs, "quantity": 1}], "to": "own"})).json()["failed"] == 1
     assert (await db.collection_items.find_one({"_id": ObjectId(bs)}))["quantity"] == 2

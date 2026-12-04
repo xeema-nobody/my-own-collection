@@ -43,14 +43,17 @@ describe("Collection by kind (10D)", () => {
     setup();
     const a = renderPage(<Collection kind="slabs" />);
     await screen.findByText("Sleeves");
+    await userEvent.click(screen.getByRole("button", { name: /Filters/ }));
     expect(screen.getByRole("combobox", { name: "Grader" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Grade" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Condition" })).not.toBeInTheDocument();
     a.unmount();
     setup();
     renderPage(<Collection kind="singles" />);
     await screen.findByText("Sleeves");
+    await userEvent.click(screen.getByRole("button", { name: /Filters/ }));
     expect(screen.getByRole("combobox", { name: "Condition" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Grader" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Grade" })).not.toBeInTheDocument();   // the Grader here is the grading-columns picker
   });
   it("Others adds a manual item with a price per unit", async () => {
     const posted: any[] = [];

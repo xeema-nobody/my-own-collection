@@ -30,55 +30,53 @@ const params = (u: string) => Object.fromEntries(new URL(u).searchParams);
 
 beforeEach(() => localStorage.clear());
 
+const openFilters = () => userEvent.click(screen.getByRole("button", { name: /Filters/ }));
+
 describe("Singles grading columns (Step 11)", () => {
-  it("is off by default: no columns, no grading params", async () => {
+  it("are on by default for Singles: PSA 8 / 9 / 10 + Best net, grader PSA, params sent", async () => {
     const fn = setup();
     renderPage(<Collection kind="singles" />);
+    await screen.findByText("Card s1");
+    for (const g of ["PSA 8", "PSA 9", "PSA 10", "Best net"]) expect(await screen.findByRole("columnheader", { name: g })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Grader" })).toHaveTextContent("PSA");
+    await waitFor(() => expect(listCalls(fn).some((u) => params(u).grade_company === "PSA")).toBe(true));
+    expect(screen.queryByLabelText("Show grading columns")).not.toBeInTheDocument();   // no switch any more
+  });
+  it("not offered on Slabs; Grid view sends no grading params", async () => {
+    const fn = setup();
+    const a = renderPage(<Collection kind="slabs" />);
     await screen.findByText("Card s1");
     expect(screen.queryByRole("columnheader", { name: "PSA 9" })).not.toBeInTheDocument();
-    for (const u of listCalls(fn)) { expect(params(u)).not.toHaveProperty("grade_company"); expect(params(u)).not.toHaveProperty("grading_fee"); }
-  });
-  it("not offered on Slabs", async () => {
-    setup();
-    renderPage(<Collection kind="slabs" />);
-    await screen.findByText("Card s1");
-    expect(screen.queryByLabelText("Show grading columns")).not.toBeInTheDocument();
-  });
-  it("switch shows PSA 8 / 9 / 10 + Best net, prices, net, ≈ and — and remembers the choice", async () => {
-    const fn = setup();
+    expect(screen.queryByRole("combobox", { name: "Grader" })).not.toBeInTheDocument();
+    a.unmount();
+    localStorage.setItem("collection.view", "grid");
+    fn.mockClear();
     renderPage(<Collection kind="singles" />);
-    await screen.findByText("Card s1");
-    await userEvent.click(screen.getByLabelText("Show grading columns"));
-    for (const g of ["PSA 8", "PSA 9", "PSA 10", "Best net"]) expect(await screen.findByRole("columnheader", { name: g })).toBeInTheDocument();
-    expect(localStorage.getItem("collection.grading")).toBe("on");
-    await waitFor(() => expect(listCalls(fn).some((u) => params(u).grade_company === "PSA")).toBe(true));
-    const r1 = screen.getByText("Card s1").closest("tr")!;
+    await screen.findByRole("list", { name: "Collection grid" });
+    for (const u of listCalls(fn)) expect(params(u)).not.toHaveProperty("grade_company");
+  });
+  it("shows prices, net, ≈ and — (never the raw price) and the grading potential", async () => {
+    setup();
+    renderPage(<Collection kind="singles" />);
+    const r1 = (await screen.findByText("Card s1")).closest("tr")!;
     expect(r1).toHaveTextContent("€90.00");
     expect(r1).toHaveTextContent("+€55.00");
     expect(within(r1).getAllByText("≈")).toHaveLength(1);   // grade 8 is a lower-grade estimate
     expect(within(r1).getByText("Worth grading")).toBeInTheDocument();
-    const r2 = screen.getByText("Card s2").closest("tr")!;
-    expect(within(r2).getAllByText("—").length).toBeGreaterThanOrEqual(3);   // no graded price: never the raw price
-    expect(r2).not.toHaveTextContent("€50.00");
-    const strip = screen.getByRole("status", { name: "Filtered totals" });
-    expect(strip).toHaveTextContent("Grading potential");
-    expect(strip).toHaveTextContent("€55.00");
-  });
-  it("net is accent when positive and muted when not", async () => {
-    setup();
-    localStorage.setItem("collection.grading", "on");
-    renderPage(<Collection kind="singles" />);
-    const r1 = (await screen.findByText("Card s1")).closest("tr")!;
     expect(within(r1).getByText("+€55.00")).toHaveClass("text-accent");
+    const r2 = screen.getByText("Card s2").closest("tr")!;
+    expect(within(r2).getAllByText("—").length).toBeGreaterThanOrEqual(3);
+    expect(r2).not.toHaveTextContent("€50.00");
+    expect(screen.getByRole("status", { name: "Grading potential" })).toHaveTextContent("€55.00");
   });
   it("grader change refetches with grade_company; the fee in euros is sent as cents", async () => {
     const fn = setup();
-    localStorage.setItem("collection.grading", "on");
     renderPage(<Collection kind="singles" />);
     await screen.findByText("Card s1");
     await userEvent.click(screen.getByRole("combobox", { name: "Grader" }));
     await userEvent.click(await screen.findByRole("option", { name: "BGS" }));
     await waitFor(() => expect(listCalls(fn).some((u) => params(u).grade_company === "BGS")).toBe(true));
+    await openFilters();
     await userEvent.type(screen.getByLabelText("Grading cost per card (€)"), "30");
     await waitFor(() => expect(listCalls(fn).some((u) => params(u).grading_fee === "3000")).toBe(true));
   });
@@ -86,6 +84,7 @@ describe("Singles grading columns (Step 11)", () => {
     const fn = setup();
     renderPage(<Collection kind="singles" />);
     await screen.findByText("Card s1");
+    await openFilters();
     await userEvent.click(screen.getByRole("button", { name: "Worth grading" }));
     await waitFor(() => expect(listCalls(fn).some((u) => params(u).worth_grading === "true" && params(u).sort === "upside")).toBe(true));
   });
@@ -97,7 +96,6 @@ describe("Singles grading columns (Step 11)", () => {
   });
   it("drawer shows the three prices, raw price and fee", async () => {
     setup();
-    localStorage.setItem("collection.grading", "on");
     renderPage(<Collection kind="singles" />);
     await userEvent.click(await screen.findByRole("button", { name: "Details for Card s1" }));
     const sec = await screen.findByRole("region", { name: "Grading upside" });
@@ -105,5 +103,40 @@ describe("Singles grading columns (Step 11)", () => {
     expect(sec).toHaveTextContent("grading cost €25.00");
     expect(sec).toHaveTextContent("PSA 8");
     expect(sec).toHaveTextContent("no PSA 8 price, using lower grade PSA7");
+  });
+});
+
+describe("Singles table layout", () => {
+  it("has no Details column, shows just the price in Value, and a Published column", async () => {
+    setup();
+    renderPage(<Collection kind="singles" />);
+    const r1 = (await screen.findByText("Card s1")).closest("tr")!;
+    expect(screen.queryByRole("columnheader", { name: "Details" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Published/ })).toBeInTheDocument();
+    expect(within(r1).queryByText("market")).not.toBeInTheDocument();
+    expect(within(r1).getByText("Not published")).toBeInTheDocument();
+  });
+  it("Published column shows the platform; own rows show Not for sale; sort=published", async () => {
+    const fn = mockApi({
+      "/api/collection/summary": summary, "/api/dashboard/history": [], "/api/collection/facets": facets, "/api/collection/presets": [],
+      "/api/collection": { items: [row("s1", { sale: { status: "listed", listings: [{ platform: "vinted", asking_price: 500, currency: "EUR" }], copies: { "1": "listed" } } }),
+        row("s2", { ownership: "own" })], total: 2, totals, grading } });
+    renderPage(<Collection kind="singles" />);
+    const r1 = (await screen.findByText("Card s1")).closest("tr")!;
+    expect(within(r1).getByText("Published · Vinted")).toBeInTheDocument();
+    expect(within(screen.getByText("Card s2").closest("tr")!).getByText("Not for sale")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("columnheader", { name: /Published/ }).querySelector("button")!);
+    await waitFor(() => expect(listCalls(fn).some((u) => params(u).sort === "published")).toBe(true));
+  });
+  it("filters are behind a Filters button, with the count of active ones", async () => {
+    setup();
+    renderPage(<Collection kind="singles" />);
+    await screen.findByText("Card s1");
+    expect(screen.queryByRole("combobox", { name: "Set" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Search owned")).toBeInTheDocument();
+    await openFilters();
+    expect(screen.getByRole("combobox", { name: "Set" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Published" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Sale status" })).not.toBeInTheDocument();
   });
 });

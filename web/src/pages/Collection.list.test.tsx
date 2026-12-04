@@ -67,6 +67,7 @@ describe("Collection list: filters, totals, views, presets", () => {
     const fn = setup();
     renderPage(<Collection />);
     await screen.findByText("Card s1");
+    await userEvent.click(screen.getByRole("button", { name: /Filters/ }));
     await userEvent.click(screen.getByRole("button", { name: "Needs price" }));
     await waitFor(() => expect(calls(fn).some((u) => u.includes("needs_price=true"))).toBe(true));
     expect(screen.getByRole("button", { name: "Needs price" })).toHaveAttribute("aria-pressed", "true");
@@ -93,6 +94,7 @@ describe("Collection list: filters, totals, views, presets", () => {
     setup({ "/api/collection/facets": { status: 500, body: { detail: "boom" } } });
     renderPage(<Collection />);
     expect(await screen.findByText("Card s1")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Filters/ }));
     expect(screen.getByRole("combobox", { name: "Set" })).toBeInTheDocument();
   });
 });

@@ -128,7 +128,7 @@ class OtherIn(BaseModel):
 
 
 Platform = Literal["vinted", "cardmarket", "ebay", "marktplaats", "other"]
-SaleStatus = Literal["none", "ready", "listed", "reserved", "withdrawn"]
+SaleStatus = Literal["none", "listed"]   # a copy is published (has a listing) or not; the old ready / reserved / withdrawn are gone
 
 
 class RemoveIn(BaseModel):
@@ -205,12 +205,6 @@ class StackSaleIn(BaseModel):
         if self.status == "none":
             self.listings = []
         return self
-
-
-class BulkSaleIn(BaseModel):
-    """Same non-listed status for many stacks (listings need a price per stack: use the stack form)."""
-    ids: list[str] = Field(min_length=1, max_length=500)
-    status: Literal["none", "ready", "reserved", "withdrawn"]
 
 
 class ListingPackIn(BaseModel):

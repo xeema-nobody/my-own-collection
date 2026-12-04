@@ -43,32 +43,39 @@ async def test_bad_platform_url_and_unknown_stack(db, client):
     assert (await client.put(f"/api/collection/{sid}/sale", json={"status": "listed", "listings": [bad]})).status_code == 422
     bad = {**L, "url": "javascript:alert(1)"}
     assert (await client.put(f"/api/collection/{sid}/sale", json={"status": "listed", "listings": [bad]})).status_code == 422
-    assert (await client.put("/api/collection/" + "0" * 24 + "/sale", json={"status": "ready"})).status_code == 404
+    assert (await client.put("/api/collection/" + "0" * 24 + "/sale", json={"status": "none"})).status_code == 404
 
 
 async def test_list_filter_totals_and_facets(db, client):
     a, b = await stack(db, key="a"), await stack(db, key="b")
     await client.put(f"/api/collection/{a}/sale", json={"status": "listed", "listings": [L]})
-    await client.put(f"/api/collection/{b}/sale", json={"status": "ready"})
     out = (await client.get("/api/collection", params={"sale": "listed"})).json()
     assert out["total"] == 1 and out["totals"]["listed_value"] == 3000 and out["totals"]["listed_stacks"] == 1
-    assert (await client.get("/api/collection", params={"sale": "active"})).json()["total"] == 2
-    assert (await client.get("/api/collection", params={"sale": "none"})).json()["total"] == 0
+    assert (await client.get("/api/collection", params={"sale": "none"})).json()["total"] == 1   # not published
+    for gone in ("active", "ready", "reserved", "withdrawn"):
+        assert (await client.get("/api/collection", params={"sale": gone})).status_code == 422
     assert (await client.get("/api/collection", params={"platform": "vinted"})).json()["total"] == 1
     assert (await client.get("/api/collection", params={"platform": "ebay"})).json()["total"] == 0
     assert (await client.get("/api/collection", params={"sale": "bogus"})).status_code == 422
     assert (await client.get("/api/collection", params={"sort": "asking"})).json()["items"][0]["id"] == a
     f = (await client.get("/api/collection/facets")).json()
-    assert {x["value"] for x in f["sale_statuses"]} == {"listed", "ready"} and f["platforms"][0]["value"] == "vinted"
+    assert {x["value"] for x in f["sale_statuses"]} == {"listed", "none"} and f["platforms"][0]["value"] == "vinted"
     assert (await client.get("/api/collection/summary")).json()["listed_value"] == 3000
 
 
-async def test_bulk_sale_drops_listings_and_reports(db, client):
-    a = await stack(db, key="a")
-    await client.put(f"/api/collection/{a}/sale", json={"status": "listed", "listings": [L]})
-    r = (await client.post("/api/collection/bulk-sale", json={"ids": [a, "nope"], "status": "withdrawn"})).json()
-    assert (r["updated"], r["failed"], r["results"][0]["dropped_listings"]) == (1, 1, 1)
-    assert (await client.post("/api/collection/bulk-sale", json={"ids": [a], "status": "listed"})).status_code == 422
+async def test_sort_by_published_and_old_statuses_read_as_not_published(db, client):
+    a, b, c = await stack(db, key="a"), await stack(db, key="b"), await stack(db, key="c")
+    await client.put(f"/api/collection/{b}/sale", json={"status": "listed", "listings": [L]})
+    # data written before the status clean-up: ready / reserved / withdrawn are just "not published" now
+    await db.collection_items.update_one({"stack_key": "a"}, {"$set": {"sale": {"status": "ready", "copies": {"1": "ready", "2": "ready"}, "listings": []}}})
+    await db.collection_items.update_one({"stack_key": "c"}, {"$set": {"sale": {"status": "withdrawn", "listings": []}}})
+    ids = [i["id"] for i in (await client.get("/api/collection", params={"sort": "published"})).json()["items"]]
+    assert ids[0] == b and set(ids[1:]) == {a, c}
+    assert [i["id"] for i in (await client.get("/api/collection", params={"sort": "published", "order": "asc"})).json()["items"]][-1] == b
+    assert (await client.get("/api/collection", params={"sale": "none"})).json()["total"] == 2
+    item = next(i for i in (await client.get("/api/collection")).json()["items"] if i["id"] == a)
+    assert item["sale"]["status"] == "none" and set(item["sale"]["copies"].values()) == {"none"}
+    assert (await client.post("/api/collection/bulk-sale", json={"ids": [a], "status": "none"})).status_code in (404, 405)   # endpoint removed
 
 
 async def test_sold_realised_profit_and_partial_keeps_status(db, client):
@@ -101,7 +108,6 @@ async def test_realised_is_none_not_zero_without_cost_or_price(db, client):
 async def test_report(db, client):
     a, b = await stack(db, key="a"), await stack(db, key="b")
     await client.put(f"/api/collection/{a}/sale", json={"status": "listed", "listings": [L]})
-    await client.put(f"/api/collection/{b}/sale", json={"status": "ready"})
     await client.post(f"/api/collection/{b}/remove", json={"reason": "sold", "price": 1000, "fees": 100, "quantity": 1})
     rep = (await client.get("/api/collection/sales/report")).json()
     assert rep["by_status"]["listed"] == {"stacks": 1, "cards": 2} and rep["listed_value"] == 3000

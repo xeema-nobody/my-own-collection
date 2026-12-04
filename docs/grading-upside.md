@@ -1,6 +1,6 @@
 # Grading upside for Singles (roadmap Step 11)
 
-**Status:** planned 2026-12-03 (user request), spec only, no code yet. Decisions: `decisions.md` "Grading upside (Step 11)".
+**Status:** built 2026-12-03; 2026-12-04: columns always on for Singles (no switch), grader picker by the search, cost and Worth grading inside the Filters panel (see `decisions.md` "Singles table, published state"). Decisions: `decisions.md` "Grading upside (Step 11)".
 **Ask (user):** on the Singles page (raw cards, mostly the ones for sale), show what each card would be worth graded 8, 9 and 10 at a chosen grader (PSA default), so the user can see what they would get by grading instead of selling raw. Most cards will not make sense; some may.
 
 ## 1. What the user sees

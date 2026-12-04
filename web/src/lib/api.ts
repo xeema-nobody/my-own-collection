@@ -102,7 +102,8 @@ export type OpeningReport = { openings: OpeningRow[]; products: OpeningProduct[]
   totals: { openings: number; units: number; cost: number | null; pulls_value: number | null; net: number | null; roi: number | null;
     hit_rate: number | null; vs_kept: number | null; excluded_unknown_cost: number } };
 export type Platform = "vinted" | "cardmarket" | "ebay" | "marktplaats" | "other";
-export type SaleStatus = "none" | "ready" | "listed" | "reserved" | "withdrawn";
+/** A copy is published (has a listing) or not; the old ready / reserved / withdrawn are gone. */
+export type SaleStatus = "none" | "listed";
 export type Listing = { platform: Platform; asking_price: number; currency: string; listed_at?: string | null; url?: string | null; notes?: string | null; shipping?: number | null; asking_base?: number | null; needs_platform_update?: boolean;
   /** Which copy of the stack (missing = copy 1). */ copy?: number };
 /** `status` is the stack's combined status; `copies` has one status per copy ("1", "2"...) once the stack has a sale. */
@@ -192,7 +193,7 @@ export type AcqEdit = { id: string; action: "edit" | "bulk" | "merge" | "import"
 
 /** Totals of the whole filtered set (not just the page). Money = cents; pl is null when no stack has cost + value. */
 export type CollectionTotals = { stacks: number; cards: number; value: number; cost: number; pl: number | null; pl_ex_pulled: number | null;
-  cost_basis_cost: number; cost_basis_cost_ex_pulled: number; cost_missing: number; needs_price: number; unpriced: number; listed_stacks?: number; listed_value?: number; ready_stacks?: number;
+  cost_basis_cost: number; cost_basis_cost_ex_pulled: number; cost_missing: number; needs_price: number; unpriced: number; listed_stacks?: number; listed_value?: number; 
   /** Step 11, only with the grading projection: stacks worth grading, sum of the positive net at grade 9 x copies */
   worth_stacks?: number; grading_potential?: number };
 /** One grade of the grading projection (Singles). Cents per copy, base currency; null = no graded price (never the raw price). */
@@ -351,8 +352,6 @@ export const api = {
   bulkRemoveStacks: (ids: string[], reason: ExitReason, note?: string | null) =>
     req<BulkRemoveResult>("/api/collection/bulk-remove", post({ ids, reason, note: note || null })),
   setSale: (id: string, b: { status: SaleStatus; listings: Listing[]; copy?: number }) => req<{ id: string; sale: StackSale }>(`/api/collection/${id}/sale`, { method: "PUT", body: JSON.stringify(b) }),
-  bulkSale: (ids: string[], status: Exclude<SaleStatus, "listed">) =>
-    req<{ updated: number; failed: number; results: { id: string; ok: boolean; dropped_listings?: number; error?: string }[] }>("/api/collection/bulk-sale", post({ ids, status })),
   listingPack: (b: { ids: string[]; platform: "vinted" | "cardmarket"; strategy: PackStrategy; pct: number }) =>
     req<ListingPack>("/api/collection/listing-pack", post(b)),
   listingPackCsvUrl: (ids: string[], strategy: PackStrategy, pct: number) =>

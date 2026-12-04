@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from app.game import gf
-from app.db.models import BulkSaleIn, StackSaleIn
+from app.db.models import StackSaleIn
 from app.services import ownership as own
 from app.services import copies, reservation
 from app.services import valuation_cache
@@ -23,8 +23,8 @@ def sale_of(item: dict) -> dict:
 
 
 def status_of(item: dict) -> str:
-    """Stack status (stored, derived from the copies: listed > reserved > ready > withdrawn > none)."""
-    return (item.get("sale") or {}).get("status") or "none"
+    """`listed` (published: some copy has a listing) or `none`. Old stored ready / reserved / withdrawn read as none."""
+    return "listed" if (item.get("sale") or {}).get("status") == "listed" else "none"
 
 
 def copy_status(item: dict, copy: int) -> str:
@@ -46,7 +46,7 @@ def listed_base(item: dict) -> int:
 async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
     """Set the sale of one copy (`body.copy_no`) or, without it, of the whole stack: a non-listed status applies to every
     copy; `listed` marks the copies named in the listings (a listing without `copy` is for every copy: one listing per
-    copy is stored) and demotes a listed copy that lost its listings to `ready`. A per-copy call leaves other copies alone."""
+    copy is stored) and clears a listed copy that lost its listings. A per-copy call leaves other copies alone."""
     it = await db.collection_items.find_one({"_id": oid(item_id)})
     if it is None:
         raise HTTPException(404, "item not found")
@@ -78,7 +78,7 @@ async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
                 statuses[c] = "listed"
             for c, st in statuses.items():
                 if st == "listed" and not any(l["copy"] == c for l in listings):
-                    statuses[c] = "ready"
+                    statuses[c] = "none"
         else:
             statuses = {c: body.status for c in statuses}
     doc = copies.build(statuses, listings)
@@ -92,27 +92,10 @@ async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
     return {"id": item_id, "sale": sale_of(r)}
 
 
-async def bulk_set(db, body: BulkSaleIn) -> dict:
-    """Set one non-listed status on many stacks. A stack that was listed loses its listings (reported)."""
-    results = []
-    for item_id in dict.fromkeys(body.ids):
-        try:
-            it = await db.collection_items.find_one({"_id": oid(item_id)}, {"sale": 1})
-            if not it:
-                raise HTTPException(404, "item not found")
-            had = len(copies.listings_all(it))
-            await set_sale(db, item_id, StackSaleIn(status=body.status))
-            results.append({"id": item_id, "ok": True, "dropped_listings": had})
-        except HTTPException as e:
-            results.append({"id": item_id, "ok": False, "error": e.detail})
-    return {"updated": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results),
-            "results": results}
-
-
 async def report(db) -> dict:
-    """Ready / listed (by platform) now, and sold totals from the exit history. Realised profit and
+    """Published (listed, by platform) now, and sold totals from the exit history. Realised profit and
     average days listed only count sales where they are known (never counted as 0)."""
-    items = await in_game(db, [i async for i in db.collection_items.find({"sale.status": {"$in": ["ready", "listed", "reserved", "withdrawn"]}})])
+    items = await in_game(db, [i async for i in db.collection_items.find({"sale.status": "listed"})])
     by_status: dict[str, dict] = {}
     platforms: dict[str, dict] = {}
     for it in items:

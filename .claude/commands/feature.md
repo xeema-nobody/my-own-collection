@@ -1,5 +1,5 @@
 ---
-description: Disciplined pipeline to build a feature — orient, plan+approve, branch, implement, verify, commit.
+description: Disciplined pipeline to build a feature — orient, plan+approve, implement on main, verify, commit.
 argument-hint: <what to build>
 ---
 
@@ -17,8 +17,8 @@ Follow this pipeline in order. Do not skip the approval gate.
 - Produce a concrete plan: files to add/change, provider/registry impact, new endpoints + their client methods, tests to add, docs to update.
 - Present it via ExitPlanMode and WAIT for explicit approval. Do not write code before approval.
 
-## 3. Branch
-- If on `main`, create a feature branch first (`git checkout -b feat/<slug>`). Never commit feature work directly to `main`.
+## 3. Trunk
+- Trunk-based development: work on `main`, no feature branch (see CLAUDE.md). If the tree has unrelated uncommitted changes, commit or ask first.
 
 ## 4. Implement
 - Keep routers thin; put logic in `app/services/`. Swap externals via provider registries, not inline.
@@ -32,6 +32,6 @@ Follow this pipeline in order. Do not skip the approval gate.
 - Exercise the actual path (uvicorn / dev server) when there's runtime behavior to observe — don't rely on tests alone.
 - Report results honestly: if something fails or was skipped, say so.
 
-## 6. Commit (only when asked)
-- Do NOT commit or push unless the user explicitly requests it.
-- When asked: conventional-commit subject (e.g. `feat(trades): ...`), body only when the "why" isn't obvious.
+## 6. Commit
+- Commit to `main` once verify is green (conventional-commit subject, e.g. `feat(trades): ...`, body only when the "why" isn't obvious). If something fails later, fix forward on `main`.
+- Never push unless the user explicitly asks.

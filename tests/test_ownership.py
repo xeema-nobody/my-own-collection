@@ -119,11 +119,9 @@ async def test_summary_headline_is_selling_and_own_is_its_own_block(db, client):
 async def test_own_row_refuses_sale_status_but_none_is_fine(db, client):
     await card(db)
     sid = (await add(client, "own"))["id"]
-    r = await client.put(f"/api/collection/{sid}/sale", json={"status": "ready"})
+    r = await client.put(f"/api/collection/{sid}/sale", json={"status": "listed", "listings": [{"platform": "vinted", "asking_price": 1500, "currency": "EUR"}]})
     assert r.status_code == 409
     assert (await client.put(f"/api/collection/{sid}/sale", json={"status": "none"})).status_code == 200
-    bulk = (await client.post("/api/collection/bulk-sale", json={"ids": [sid], "status": "ready"})).json()
-    assert bulk["failed"] == 1 and bulk["results"][0]["ok"] is False
     assert "sale" not in await db.collection_items.find_one({})
 
 
@@ -192,7 +190,7 @@ async def test_move_reports_per_row_errors_and_changes_nothing_for_them(db, clie
 async def test_move_to_own_refused_while_on_a_sale_list_or_in_the_queue(db, client):
     await card(db)
     sid = (await add(client))["id"]
-    await client.put(f"/api/collection/{sid}/sale", json={"status": "ready"})
+    await client.put(f"/api/collection/{sid}/sale", json={"status": "listed", "listings": [{"platform": "vinted", "asking_price": 1500, "currency": "EUR"}]})
     r = await move(client, [sid], "own")
     assert r["failed"] == 1 and "sale" in r["results"][0]["error"]
     await client.put(f"/api/collection/{sid}/sale", json={"status": "none"})

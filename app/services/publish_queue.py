@@ -338,7 +338,7 @@ async def remove_vinted(db, item_id: str) -> dict:
     """Forget one copy's Vinted publication (e.g. withdrawn on Vinted); `item_id` is `<stack>#<copy>` (a bare stack id =
     copy 1). Its published / failed queue entries become `removed` (history kept) and its Vinted listings leave the sale,
     so the next publish is a fresh create. The copy's other-platform listings stay; a `listed` copy left without
-    listings becomes `ready`. Other copies are never touched. Nothing is sent to Vinted."""
+    listings becomes unpublished. Other copies are never touched. Nothing is sent to Vinted."""
     stack_id, copy = copies.parse(item_id)
     if not copy:
         raise QueueError(404, "copy not found")
@@ -358,7 +358,7 @@ async def remove_vinted(db, item_id: str) -> dict:
     if dropped:
         status = copies.copy_statuses(stack)[copy]
         if status == "listed" and not keep:
-            status = "ready"
+            status = "none"
         keep = [{k: v for k, v in l.items() if k != "asking_base"} for l in keep]
         await sale.set_sale(db, stack_id, StackSaleIn(status=status, listings=keep, copy=copy))
         valuation_cache.bump()

@@ -8,8 +8,8 @@ from app.providers.catalog.common import norm
 from app.services import acquisition, ownership, placement, sale
 from app.services.collection import present
 
-SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed", "place", "upside")
-DEFAULT_DESC = {"added", "value", "unit", "cost", "pl", "qty", "updated", "listed", "upside"}
+SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed", "place", "upside", "published")
+DEFAULT_DESC = {"published", "added", "value", "unit", "cost", "pl", "qty", "updated", "listed", "upside"}
 
 
 @dataclass
@@ -32,7 +32,7 @@ class Query:
     price_max: int | None = None
     pl: str | None = None                   # positive | negative
     card_id: str | None = None
-    sale: str | None = None                 # none|ready|listed|reserved|withdrawn|active (anything but none)
+    sale: str | None = None                 # listed (published) | none (not published)
     platform: str | None = None             # a listing exists on this platform
     has_photos: bool | None = None          # needs extra["photo_ids"] (stack ids that have photos)
     ownership: str | None = None            # own | selling (a row with none is selling); None / all = both
@@ -124,8 +124,7 @@ def _matches(r: dict, q: Query, text: str) -> bool:
         if u is None or (q.price_min is not None and u < q.price_min) or (q.price_max is not None and u > q.price_max):
             return False
     if q.sale:
-        st = sale.status_of(it)
-        if (st == "none") if q.sale == "active" else (st != q.sale):
+        if sale.status_of(it) != q.sale:
             return False
     if q.has_photos is not None and (str(it["_id"]) in q.extra.get("photo_ids", ())) != q.has_photos:
         return False
@@ -157,6 +156,7 @@ SORT_KEYS = {
     "set": lambda r: ((_card(r).get("set") or {}).get("name", ""), _card(r).get("number_sort", 0), _card(r).get("number", ""))
         if _card(r) else None,
     "updated": _updated,
+    "published": lambda r: 1 if sale.status_of(r["item"]) == "listed" else 0,   # published first (desc default)
     "asking": lambda r: sale.listed_base(r["item"]) or None,
     "listed": lambda r: max((l.get("listed_at") or "" for l in sale.sale_of(r["item"]).get("listings") or []),
                             default="") or None,
@@ -193,8 +193,7 @@ def totals(rows: list[dict], upside: dict | None = None) -> dict:
             "needs_price": sum(1 for r in rows if r["needs_price"]),
             "unpriced": sum(1 for r in rows if r["value"] is None),
             "listed_stacks": sum(1 for r in rows if sale.status_of(r["item"]) == "listed"),
-            "listed_value": sum(sale.listed_base(r["item"]) for r in rows),
-            "ready_stacks": sum(1 for r in rows if sale.status_of(r["item"]) == "ready")}
+            "listed_value": sum(sale.listed_base(r["item"]) for r in rows)}
     if upside is not None:   # Step 11: sum of the positive net at 9 over the filtered stacks, x copies
         out["worth_stacks"] = sum(1 for r in rows if (upside.get(str(r["item"]["_id"])) or {}).get("worth"))
         out["grading_potential"] = sum(n * r["item"]["quantity"] for r in rows

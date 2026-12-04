@@ -13,13 +13,14 @@ export function whyEstimated(i: any): string {
 
 export const KIND_TONE = { sold: "ok", market: "neutral", ask: "warn" } as const;
 
-export function Value({ i }: { i: any }) {
+/** `plain` = just the price (≈ when estimated), no source-kind badge (Singles table). */
+export function Value({ i, plain = false }: { i: any; plain?: boolean }) {
   if (i.needs_price) return <Badge tone="warn" title="A slab is not worth its raw copy, so it is left out of totals until a graded price is fetched">needs price</Badge>;
   if (i.value == null) return <span className="text-muted" title="No price for this grade">no price</span>;
   const why = whyEstimated(i);
   return <span className="inline-flex items-center justify-end gap-1.5" title={i.headline_rule ?? ""}>
     {why && <span title={why} className="text-warn">≈</span>}<span className="font-semibold">{money(i.value)}</span>
-    <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge></span>;
+    {!plain && <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge>}</span>;
 }
 
 export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${i.variant ? `${i.variant} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : i.condition}`;

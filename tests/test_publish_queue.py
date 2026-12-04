@@ -188,7 +188,7 @@ async def test_remove_vinted_resets_to_create_and_keeps_other_platforms(db, clie
     assert (await confirm(client, row(sid)))["results"][0]["mode"] == "create"
 
 
-async def test_remove_vinted_listed_without_other_listing_becomes_ready_and_refuses_active(db, client):
+async def test_remove_vinted_listed_without_other_listing_becomes_unpublished_and_refuses_active(db, client):
     sale = {"status": "listed", "listings": [{"platform": "vinted", "asking_price": 150, "currency": "EUR", "url": "https://www.vinted.nl/items/9-x"}]}
     sid = await stack(db, client, sale=sale)
     await confirm(client, row(sid))
@@ -196,7 +196,6 @@ async def test_remove_vinted_listed_without_other_listing_becomes_ready_and_refu
     q = (await client.get(f"/api/publish/queue?item_id={sid}")).json()[0]
     await client.post(f"/api/publish/queue/{q['id']}/cancel")
     assert (await client.post(f"/api/publish/stack/{sid}/remove")).status_code == 200
-    st = (await db.collection_items.find_one({"stack_key": "k1"}))["sale"]
-    assert st["status"] == "ready" and st["listings"] == []
+    assert "sale" not in await db.collection_items.find_one({"stack_key": "k1"})   # no listing left: not published
     assert (await client.post("/api/publish/stack/6af000000000000000000000/remove")).status_code == 404
     assert (await client.post("/api/publish/stack/nope/remove")).status_code == 404

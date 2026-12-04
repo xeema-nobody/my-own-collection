@@ -28,9 +28,7 @@ function SalesSection() {
   return (
     <Section title="Sales">
       <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
-        <div>Ready <span className="num font-semibold">{n("ready")}</span></div>
-        <div>Listed <span className="num font-semibold">{n("listed")}</span> <span className="num text-muted">{money(r.listed_value)}</span></div>
-        <div>Reserved / withdrawn <span className="num font-semibold">{n("reserved") + n("withdrawn")}</span></div>
+        <div>Published <span className="num font-semibold">{n("listed")}</span> <span className="num text-muted">{money(r.listed_value)}</span></div>
         <div>Sold <span className="num font-semibold">{sold.sales}</span> <span className="num text-muted">{money(sold.revenue)}</span></div>
         <div>Fees + shipping <span className="num font-semibold">{money(sold.fees + sold.shipping)}</span></div>
         <div>Realised profit <span className="num font-semibold">{sold.realised == null ? "—" : money(sold.realised)}</span>

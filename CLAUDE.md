@@ -37,6 +37,10 @@ scripts/restore.sh <file> [--to-scratch]   # restore / verify a dump
 ```
 Never `docker compose down -v` (deletes the mongo volume = all collection data).
 
+## Workflow: trunk-based
+
+Work directly on `main`. Do NOT create feature branches (no `git checkout -b`, no worktrees for features). Main is the rule: small verified commits straight to `main` (conventional message); if something breaks, fix it forward on `main` and reprioritise in `docs/roadmap.md`, never park work on a branch. Never push unless the user asks. Never leave uncommitted work from an earlier task mixed with a new one: commit or ask first.
+
 ## Conventions
 
 - Layered: routers thin -> `services/` -> `providers/` + `db/`. Only providers call httpx.

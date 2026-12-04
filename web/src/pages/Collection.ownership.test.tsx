@@ -58,15 +58,14 @@ describe("Collection ownership", () => {
     expect(screen.queryByText(/cannot be put on a sale list/)).not.toBeInTheDocument();
   });
 
-  it("bulk bar hides Sale status and Listing pack when an own row is picked", async () => {
+  it("bulk bar hides Listing pack when an own row is picked", async () => {
     setup([row("s1"), row("s2", { ownership: "own" })]);
     const user = userEvent.setup();
     renderPage(<Collection />, "/?ownership=all");
     await screen.findByText("Card s1");
     await user.click(screen.getByLabelText(/Select Card s1/));
-    expect(screen.getByRole("button", { name: "Sale status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Listing pack" })).toBeInTheDocument();
     await user.click(screen.getByLabelText(/Select Card s2/));
-    expect(screen.queryByRole("button", { name: "Sale status" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Listing pack" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Move to Own" })).toBeInTheDocument();
   });

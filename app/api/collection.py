@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from app.services import valuation_cache
 from app.api.deps import get_game, get_db, spawn
 from app.config import settings
-from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
+from app.db.models import (BulkAcquiredIn, BulkRemoveIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
                            PresetIn, RemoveIn, StackSaleIn)
 from app.services import acquisition, grade_upside
 from app.services import collection_query as cq
@@ -74,7 +74,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      acquisition_type: str | None = Query(None, alias="acquisition", pattern="^(purchased|pulled|traded|gift|other|unset)$"),
                      price_min: int | None = Query(None, ge=0), price_max: int | None = Query(None, ge=0),
                      pl: str | None = Query(None, pattern="^(positive|negative)$"),
-                     sale_status: str | None = Query(None, alias="sale", pattern="^(none|ready|listed|reserved|withdrawn|active)$"),
+                     sale_status: str | None = Query(None, alias="sale", pattern="^(none|listed)$", description="listed = published, none = not published"),
                      platform: str | None = Query(None, pattern="^(vinted|cardmarket|ebay|marktplaats|other)$"),
                      has_photos: bool | None = None,
                      place: str | None = Query(None, max_length=40, description="`none` or a place id (with everything below)"),
@@ -156,11 +156,6 @@ async def photos_zip(item_id: str, copy: int | None = Query(None, ge=1)):
         raise HTTPException(404, "no photos")
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="photos-{item_id}.zip"'})
-
-
-@router.post("/bulk-sale")
-async def bulk_sale(body: BulkSaleIn):
-    return await sale.bulk_set(get_db(), body)
 
 
 @router.put("/{item_id}/sale")

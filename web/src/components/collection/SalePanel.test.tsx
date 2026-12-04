@@ -13,13 +13,12 @@ it("listing needs a price, sends cents and the platform", async () => {
   const f = ok({ id: "s1", sale: { status: "listed", listings: [] } });
   vi.stubGlobal("fetch", f);
   wrap(<SalePanel id="s1" sale={null} />);
-  await userEvent.click(screen.getByRole("button", { name: "Edit sale" }));
-  await userEvent.click(screen.getByRole("combobox", { name: "Sale status" }));
-  await userEvent.click(screen.getByRole("option", { name: "Listed" }));
+  await userEvent.click(screen.getByRole("button", { name: "Edit listings" }));
+  expect(screen.queryByRole("combobox", { name: "Sale status" })).toBeNull();   // no manual status: published = has a listing
   await userEvent.click(screen.getByRole("button", { name: "Add listing" }));
-  expect((screen.getByRole("button", { name: "Save sale" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Save listings" }) as HTMLButtonElement).disabled).toBe(true);
   await userEvent.type(screen.getByLabelText("Asking price 1"), "12.5");
-  await userEvent.click(screen.getByRole("button", { name: "Save sale" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save listings" }));
   await waitFor(() => expect(f).toHaveBeenCalled());
   const [url, init] = f.mock.calls[0];
   expect(url).toContain("/api/collection/s1/sale");
@@ -27,11 +26,11 @@ it("listing needs a price, sends cents and the platform", async () => {
   expect(JSON.parse(init.body)).toMatchObject({ status: "listed", listings: [{ platform: "vinted", asking_price: 1250 }] });
 });
 
-it("badge shows status and platforms, nothing for not-for-sale", () => {
+it("badge shows published + platforms, or not published", () => {
   const { container, rerender } = render(<SaleBadge sale={{ status: "listed", listings: [{ platform: "vinted", asking_price: 100, currency: "EUR" }] }} />);
-  expect(container.textContent).toContain("Listed · Vinted");
+  expect(container.textContent).toContain("Published · Vinted");
   rerender(<SaleBadge sale={{ status: "none", listings: [] }} />);
-  expect(container.textContent).toBe("");
+  expect(container.textContent).toBe("Not published");
 });
 
 it("sold sends platform, fees and shipping in cents and shows the delist warning", async () => {
@@ -53,7 +52,7 @@ it("Vinted block: Publish button when never published, opens the Publish table b
   queueStub([]);
   const onPublish = vi.fn();
   wrap(<SalePanel id="s1" sale={null} onPublish={onPublish} />);
-  expect(await screen.findByText("Not published")).toBeTruthy();
+  expect((await screen.findAllByText("Not published")).length).toBeGreaterThan(0);
   await userEvent.click(screen.getByRole("button", { name: "Publish on Vinted" }));
   expect(onPublish).toHaveBeenCalledWith("s1");
 });
@@ -71,7 +70,7 @@ it("remove Vinted record asks first, then posts", async () => {
     json: async () => String(url).includes("/api/publish/queue") ? [{ id: "q1", item_id: "s1", state: "published", mode: "update", url: "https://www.vinted.nl/items/1-x", error: null, photos: 2, payload: {}, updated_at: "" }]
       : init?.method === "POST" ? { item_id: "s1", removed_entries: 1, dropped_listings: 0 } : {} }));
   vi.stubGlobal("fetch", f);
-  wrap(<SalePanel id="s1" sale={{ status: "withdrawn", listings: [] }} onPublish={() => {}} />);
+  wrap(<SalePanel id="s1" sale={{ status: "none", listings: [] }} onPublish={() => {}} />);
   await userEvent.click(await screen.findByRole("button", { name: "Remove Vinted record" }));
   expect(f.mock.calls.some(([u]) => String(u).includes("/remove"))).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
@@ -79,7 +78,7 @@ it("remove Vinted record asks first, then posts", async () => {
 });
 
 // ---- per-copy blocks (stack with several copies) ------------------------------------------------------------------
-const TWO: Parameters<typeof SalePanel>[0]["sale"] = { status: "listed", copies: { "1": "listed", "2": "ready" },
+const TWO: Parameters<typeof SalePanel>[0]["sale"] = { status: "listed", copies: { "1": "listed", "2": "none" },
   listings: [{ platform: "vinted", asking_price: 1500, currency: "EUR", copy: 1, url: "https://www.vinted.nl/items/9-x" }] };
 
 function routes(extra: (url: string, init?: RequestInit) => unknown = () => undefined) {
@@ -97,9 +96,9 @@ it("several copies: one block each with its own status, listings and photos; sin
   routes();
   wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" onPublish={() => {}} />);
   const c1 = screen.getByRole("region", { name: "Copy 1 sale" }), c2 = screen.getByRole("region", { name: "Copy 2 sale" });
-  expect(c1.textContent).toContain("Listed");
+  expect(c1.textContent).toContain("Published");
   expect(c1.textContent).toContain("Vinted · €15.00/ea");
-  expect(c2.textContent).toContain("Ready to list");
+  expect(c2.textContent).toContain("Not published");
   expect(c2.textContent).not.toContain("/ea");
   await waitFor(() => expect(c2.querySelectorAll("img")).toHaveLength(2));
   expect(c1.querySelectorAll("img")).toHaveLength(1);
@@ -108,12 +107,10 @@ it("several copies: one block each with its own status, listings and photos; sin
 it("copy 2 is saved on its own: the request carries copy 2 and only that block's listing", async () => {
   const f = routes();
   wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" />);
-  await userEvent.click(screen.getByRole("button", { name: "Edit sale copy 2" }));
-  await userEvent.click(screen.getByRole("combobox", { name: "Sale status copy 2" }));
-  await userEvent.click(screen.getByRole("option", { name: "Listed" }));
+  await userEvent.click(screen.getByRole("button", { name: "Edit listings copy 2" }));
   await userEvent.click(screen.getByRole("button", { name: "Add listing copy 2" }));
   await userEvent.type(screen.getByLabelText("Asking price 1 copy 2"), "9");
-  await userEvent.click(screen.getByRole("button", { name: "Save sale copy 2" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save listings copy 2" }));
   await waitFor(() => expect(f.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(true));
   const [url, init] = f.mock.calls.find(([, i]) => i?.method === "PUT")!;
   expect(String(url)).toContain("/api/collection/s1/sale");
@@ -143,6 +140,6 @@ it("Sold on copy 1 sells exactly that copy and shows the delist notice for the s
 });
 
 it("badge shows the mix of copies", () => {
-  const { container } = render(<SaleBadge sale={TWO} />);
-  expect(container.textContent).toBe("1 listed, 1 ready · Vinted");
+  const { container } = render(<SaleBadge sale={TWO} quantity={2} />);
+  expect(container.textContent).toBe("1 of 2 published · Vinted");
 });

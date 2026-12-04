@@ -9,13 +9,13 @@ export const FILTER_KEYS = ["q", "set", "rarity", "type", "language", "condition
   "price_min", "price_max", "pl", "sale", "platform", "has_photos", "needs_price", "stale", "cost_missing", "place", "in_own", "worth_grading"] as const;
 /** What a saved preset covers: the filters plus the sort. */
 export const PRESET_KEYS = [...FILTER_KEYS, "sort", "order"] as const;
-export const DEFAULT_DESC = ["added", "value", "cost", "pl", "qty", "updated", "listed", "upside"];
+export const DEFAULT_DESC = ["added", "value", "cost", "pl", "qty", "updated", "listed", "upside", "published"];
 
 export const SORT_OPTIONS = [
   { value: "added", label: "Date added" }, { value: "value", label: "Value" }, { value: "cost", label: "Cost" },
   { value: "pl", label: "P/L" }, { value: "name", label: "Name" }, { value: "set", label: "Set" },
   { value: "qty", label: "Quantity" }, { value: "updated", label: "Last price update" },
-  { value: "asking", label: "Asking value" }, { value: "listed", label: "Listing date" }, { value: "place", label: "Place" },
+  { value: "published", label: "Published" }, { value: "asking", label: "Asking value" }, { value: "listed", label: "Listing date" }, { value: "place", label: "Place" },
 ];
 /** Only offered on Singles (Step 11). */
 export const UPSIDE_SORT = { value: "upside", label: "Net if graded (9)" };
@@ -46,8 +46,8 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   { name: "Needs price", query: { needs_price: "true" } },
   { name: "Price stale", query: { stale: "true" } },
   { name: "No cost", query: { cost_missing: "true" } },
-  { name: "Ready to list", query: { sale: "ready" } },
-  { name: "Listed", query: { sale: "listed", sort: "listed" } },
+  { name: "Not published", query: { sale: "none" } },
+  { name: "Published", query: { sale: "listed", sort: "listed" } },
   { name: "Worth grading", query: { worth_grading: "true", sort: "upside" } },
   { name: "Losing money", query: { pl: "negative", sort: "pl", order: "asc" } },
 ];

@@ -14,12 +14,12 @@ from pathlib import Path
 from app.config import settings
 from app.services import photos as photos_svc
 
-STRENGTH = ("listed", "reserved", "ready", "withdrawn")   # strongest first; "none" when nothing is set
+STRENGTH = ("listed",)   # a copy is published (listed) or not; old stored ready / reserved / withdrawn read as "none"
 ACTIVE = ("confirmed", "publishing")
 
 
 def combine(statuses) -> str:
-    """Stack status from its copies' statuses: listed > reserved > ready > withdrawn > none."""
+    """Stack status from its copies' statuses: listed when any copy is listed, else none."""
     have = set(statuses)
     return next((s for s in STRENGTH if s in have), "none")
 
@@ -29,15 +29,13 @@ def copy_of(listing: dict) -> int:
 
 
 def copy_statuses(item: dict) -> dict[int, str]:
-    """{copy: status} for 1..quantity. Old data (no `sale.copies`): copy 1 takes the stack status; the other copies take
-    it too unless it is `listed`, because an old listing reads as copy 1's."""
+    """{copy: "listed" | "none"} for 1..quantity. Old data (no `sale.copies`): a stack `listed` reads as copy 1 listed."""
     qty = item.get("quantity") or 1
     sale = item.get("sale") or {}
     if "copies" in sale:
         stored = sale["copies"] or {}
-        return {c: stored.get(str(c)) or "none" for c in range(1, qty + 1)}
-    st = sale.get("status") or "none"
-    return {c: (st if c == 1 or st != "listed" else "none") for c in range(1, qty + 1)}
+        return {c: "listed" if stored.get(str(c)) == "listed" else "none" for c in range(1, qty + 1)}
+    return {c: "listed" if c == 1 and sale.get("status") == "listed" else "none" for c in range(1, qty + 1)}
 
 
 def listings_all(item: dict) -> list[dict]:
@@ -64,7 +62,7 @@ def normalize(item: dict) -> dict:
     sale = item.get("sale")
     if not sale:
         return {"status": "none", "listings": []}      # every copy "none"; the client treats a missing `copies` that way
-    return {"status": sale.get("status") or "none",
+    return {"status": "listed" if sale.get("status") == "listed" else "none",
             "copies": {str(c): s for c, s in copy_statuses(item).items()},
             "listings": listings_all(item), "updated_at": sale.get("updated_at")}
 
