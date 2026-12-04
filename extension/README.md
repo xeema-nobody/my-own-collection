@@ -19,6 +19,9 @@ After editing extension files: click the reload icon on its card in `chrome://ex
 
 A real run (Dry run unticked) clicks Upload, reads the item URL from your profile, reports it, waits 90-135 s and takes the next waiting item (max 10 uploads per day). Do the first real Upload only after saying OK in chat.
 
+## Known bug (2026-12-04, fix planned)
+After Upload the extension cannot find the new item on your profile (Vinted's cards are empty overlay links without title) and marks the item failed although it is live. Do not press Publish waiting or Retry until fixed: see `docs/vinted-sell-flow.md` "Bug 2026-12-04".
+
 ## Stop
 Banner **Stop** button or popup **Stop run**: releases the claimed item and ends the run.
 

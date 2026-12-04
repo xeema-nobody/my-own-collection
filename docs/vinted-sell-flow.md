@@ -90,3 +90,21 @@ After withdrawing an item on Vinted, use "Remove Vinted record" in the collectio
 
 ## First real extension create (2026-11-13)
 Proven live (Kleavor V). After Upload Vinted shows a success dialog ("Item listed ... uploading more items speeds up sales") over the profile page. The recipe's dialog guard treated it as unexpected and marked the item `failed` although the listing existed. Fix: in the `uploading` step `env.allowDialog = ["item listed"]` lets that one dialog pass (never dismissed); every other dialog still stops the run. The failed entry was repaired through `publish_queue.report` with the real item URL. If an item ever shows failed but is on Vinted: check the profile, then repair the same way (state publishing -> report).
+
+## Bug 2026-12-04: "uploaded item not found on the profile page" although the listing exists (planned fix, not built)
+Real run, 5 Singles queued, first one (Imposter Professor Oak, Celebrations: Classic Collection 73) was uploaded and live (`/items/11087385581-...`) but the queue entry went `failed` with "uploaded item not found on the profile page" (banner: "marked failed: check Vinted").
+
+**Cause (verified live on the profile, 2026-12-04):** `findItemLink` looks for an `a[href*='/items/']` whose `title` attribute / text starts with the card title. On the member profile Vinted now renders every card link as an empty overlay: `<a data-testid="product-item-id-<id>--overlay-link" href="https://www.vinted.nl/items/<id>">` with **no title attribute, no aria-label, no text, and no slug in the href**. The card body only shows views, favourites and price (own profile). So the title is nowhere in the profile DOM and the match can never succeed (the first real create, Kleavor V on 2026-11-13, ran before this markup). Titles are fine (item page h1 equals the payload title exactly, colon included) and the cards were already rendered (11 item links after 2.5 s), so it is not a timing problem.
+
+**Facts for the fix:**
+- Newest listing is the first card in the grid and has the highest numeric id (`11087385581` vs `9242890736`); a just-uploaded item shows with "Bump" / "Processing".
+- `GET /items/<bare id>` redirects to the canonical `/items/<id>-<slug>`; `<link rel="canonical">` on the item page carries the slug URL. The item page `h1` (and `document.title`) is the exact listing title.
+- Dangerous consequence today: the upload happens before the failure, so every remaining queue item would also be uploaded and marked failed, and **Retry would create a duplicate listing**. A failed entry cannot be repaired via `/result` (the backend requires state `publishing`).
+
+**Fix plan:**
+1. `recipe.findItemLink(doc, knownIds)`: collect `a[data-testid$='--overlay-link']` (fallback `ITEM_HREF`), parse the numeric id from the href, ignore ids in `knownIds` (ids of all published / failed queue urls for the same user, passed by the content script from `GET /api/publish/queue`), return the href with the highest id. Poll up to ~15 s for the grid instead of one check after 2 s.
+2. `readurl` step: after navigating to the candidate, the page h1 / title must equal the payload title (trimmed, case-insensitive) else Guard "item on profile is not the one uploaded" (still marked failed, no wrong URL ever reported). Report the canonical URL (`link[rel=canonical]`, else `location.href` without query / hash).
+3. Backend: `report()` accepts `published` also from `failed` (repair), nothing else changes; Settings > Data failed rows get a **Mark as published** action (paste the item URL, validated as a `vinted.nl/items/<id>` URL) next to Retry, and Retry on a failed row whose error is the profile one warns "check Vinted first, Retry creates a second listing".
+4. Safety: when a run hits any failure after Upload was clicked (`uploading` / `readurl`), the run stops (already so) and must not auto-continue; keep that.
+5. Tests: recipe.test.js with the real overlay-link markup (no title, bare id href, several ids, known ids excluded, empty grid), the title check, backend report-from-failed, FE Mark as published.
+6. One-off repair of the existing failed entry (Imposter Professor Oak) with the real URL via the new action, and the 4 waiting items stay waiting. **Do not press Publish waiting or Retry before the fix is in.**

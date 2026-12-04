@@ -672,3 +672,9 @@ User: store and fetch prices only for cards the user selects into the collection
 
 ## SWSH135 raw price check: no bug (2026-12-04)
 - The open question "PriceCharting raw $3.59 vs $362 on TCGplayer" was a unit misread: prices are integer cents. Live `/api/cards/pokemon:swshp-SWSH135/compare`: PriceCharting 359 (USD 3.59), TCGplayer 362 (USD 3.62) agree; the Celebrations-filed product is the right card. The only spread is Cardmarket (EUR 1.01 stale catalog, 1.10 web) vs the US sources (~3.3 EUR): a regional price gap, not a matching error. Headline = PriceCharting EUR 3.32 by the preference order. No code change; the raw headline does not need to ignore reprint-filed PriceCharting matches.
+
+## Vinted publish: find the uploaded item by id, not by title (2026-12-04, roadmap 6e)
+- **Why**: Vinted's profile cards are empty overlay links (bare `/items/<id>` href, no title / aria / text), so the title match in `findItemLink` fails and a live listing is marked failed.
+- **Decision**: pick the highest-id card not already known to the queue, open it, accept only if the item page title equals the payload title, report the canonical URL. A wrong item is never reported; a mismatch fails the entry (check Vinted).
+- **Repair**: failed entries can be marked published with the real URL (backend allows published from failed). Retry stays for failures where nothing was uploaded; it warns for the profile error.
+- Details and plan: `docs/vinted-sell-flow.md` "Bug 2026-12-04".
