@@ -692,11 +692,12 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Unchanged:** per-row confirm is the only approval, one item at a time, 90-135 s gaps, 10 uploads/day, stop on any failure after Upload, popup Dry run (default on) still decides if anything is uploaded. Details: `docs/vinted-sell-flow.md` "Auto-start on confirm".
 - **Scope built:** Listing pack drawer, mystery "Queue for Vinted" and deck listing queue share one helper + checkbox; the last two cannot pre-check for a `publishing` entry, the extension guard covers it.
 
-## Grading population (Step 13, planned 2026-12-04)
+## Grading population (Step 13, built 2026-12-04)
 - **Ask (user)**: show the population of each grade (8 / 9 / 10) next to the graded prices on Singles, following the grader picker.
 - **Decision**: source = PriceCharting's `VGPC.pop_data` (inline script on the product page we already fetch: per grader, ten counts for grades 1-10). No extra request, no new provider. Rejected: alt.xyz item pages (one listing, one more page per card), PSA pop report pages (Cloudflare, fetcher only, one page per set), PSA API (token).
 - **Stored on the card** (`grade_pop.<COMPANY>` + `grade_pop_at`), not in `prices`: it is not a price, has no observation history, and per-card replace is enough. Rejected: history of population (not asked). No migration: older cards show `—` until their next "Fetch prices".
 - **Shown as a third muted line** in each grade cell and in the drawer; information only, it never changes net, Worth grading or the sort (a scarce 10 is not a better outcome for a card that will grade 8-9). Missing = `—`, a real zero stays `0`.
 - **Limits to keep visible**: per print, not per variant; as of the last PriceCharting fetch; BGS / CGC Pristine and Black Label are not split out of the plain 10; a grader missing from `pop_data` shows `—`.
+- **Built**: array order verified on the fixture chart (x labels 1..10, ascending); `bgs` not seen in the one saved page (parser accepts it, BGS shows `pop —` until it appears); `grade_pop` stored per card with merge per grader, no upsert, cache bump; projection as sibling `pop` block (cells untouched).
 - Details, tests and doc list: `docs/grading-population.md`.
 

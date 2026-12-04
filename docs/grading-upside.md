@@ -69,7 +69,7 @@ Run: backend and `npx tsc --noEmit`, `npm test` as in CLAUDE.md.
 
 ## 6. Out of scope (ask before adding)
 
-Grading probability model (the population itself is Step 13, `grading-population.md`), per-grader fee tiers by card value, shipping and turnaround, submitting anything, a slabs "sell raw vs graded" view, the Wishlist, the Grid view, alerts on "worth grading", writing the projection into snapshots.
+Grading probability model (the population itself is built in Step 13, `grading-population.md`), per-grader fee tiers by card value, shipping and turnaround, submitting anything, a slabs "sell raw vs graded" view, the Wishlist, the Grid view, alerts on "worth grading", writing the projection into snapshots.
 
 ## 7. Side fix found 2026-12-03 (do first, small)
 

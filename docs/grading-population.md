@@ -1,6 +1,6 @@
 # Grading population on the Singles grade columns (roadmap Step 13)
 
-**Status:** planned 2026-12-04 (user request), not built. Decisions: `decisions.md` "Grading population (Step 13)".
+**Status:** built 2026-12-04 (user request). Verified / deviations: section 8. Decisions: `decisions.md` "Grading population (Step 13)".
 **Ask (user):** next to the PSA 8 / 9 / 10 columns of the Singles table (grader picker changes them to BGS / CGC), show the **population** of each grade: how many copies of that card the grader has graded at that grade.
 
 ## 1. Analysis
@@ -64,3 +64,12 @@ Sort / filter by population (low-pop 10s), population history or trend, a "gem r
 ## 7. Docs to update after the build
 
 `docs/README.md` (Singles paragraph: pop line, needs a re-fetch), `docs/pricing.md` ("Grading upside": pop source, storage, limits), `docs/architecture.md` (`grade_pop` on cards, `AdapterResult.pop`, `grade_upside` response `pop`), `docs/decisions.md` (fill the built section: verified array order, BGS presence, deviations), `docs/grading-upside.md` (drop "population" from its out-of-scope line, link here), this file (status built + what was verified), `docs/roadmap.md` (tick Step 13, queue row, progress log), `CLAUDE.md` docs list.
+
+## 8. Built (2026-12-04): what was verified, deviations
+
+- **Array order**: checked on the saved fixture page. The `#pop-chart` Highcharts markup has x-axis category labels `1 2 ... 10` (left to right), series `PSA` and `CGC`, y-axis 0 / 5k / 10k / 15k; the data arrays peak at index 8 (grade 9 = 8985 for PSA) and fit under 15k, so index 0 = grade 1 ... index 9 = grade 10, ascending. **Not** checked against psacard.com/pop (Cloudflare wall, no live network in this build); do one spot check by hand (Mew ex 205 on the PSA pop page, PSA 10 should be near 5.5k, the page says "population census updated monthly").
+- **BGS in `pop_data`**: the only saved product page has `psa` and `cgc` only. The parser accepts `bgs` / `sgc` / `ace` when present; whether PriceCharting ever sends `bgs` is **unverified** (one fixture). Until seen, the BGS picker shows `pop —` with the "Fetch prices" tooltip.
+- **Projection**: sibling `pop` block on `grade_upside` (`{"8","9","10","total","as_of"}`, all `None` when the grader has no pop); cells unchanged, so `best_net`, `worth`, `sort=upside` cannot move (test `test_pop_never_changes_price_cells_or_worth`). `total` = sum of grades 1..10.
+- **Storage**: `store_grade_pop` in `services/sales.py`, called in `_fetch_one` after the chart seed. Deviation: it matches an existing card only (no upsert) and bumps `valuation_cache`, because the cache holds the card docs `project` reads `grade_pop` from. `grade_pop` reaches the rows without a change: `valuate_items` loads whole card docs.
+- **FE**: `fmtPop` (0-999 exact, `1.2k` under 10k, `14k`, `1.2M`), `popTip`, third line in `GradeCellView` (`whitespace-nowrap text-xs text-muted`), drawer line `pop 5.6k · 25 %` per grade. Rows without a `pop` block (older API) render no pop line; a block with nulls renders `pop —`.
+- **Measured**: no extra request or page; payload +5 small fields per row.
