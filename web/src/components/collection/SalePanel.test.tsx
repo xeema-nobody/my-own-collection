@@ -77,6 +77,31 @@ it("remove Vinted record asks first, then posts", async () => {
   await waitFor(() => expect(f.mock.calls.some(([u, i]) => String(u).includes("/api/publish/stack/s1/remove") && i?.method === "POST")).toBe(true));
 });
 
+it("Publication block: a failed Vinted entry shows the hint and Mark as published, which posts the url as published", async () => {
+  const entry = { id: "q9", item_id: "s1", state: "failed", mode: "create", url: null, error: "after Upload: uploaded item not found on the profile page", photos: 2, payload: {}, updated_at: "" };
+  const f = vi.fn().mockImplementation((url: string, init?: RequestInit) => Promise.resolve({ ok: true, status: 200, text: async () => "{}",
+    json: async () => init?.method === "POST" ? {} : String(url).includes("/api/publish/queue") ? [entry] : {} }));
+  vi.stubGlobal("fetch", f);
+  wrap(<SalePanel id="s1" sale={{ status: "none", listings: [] }} onPublish={() => {}} />);
+  expect(await screen.findByText(/Upload was clicked: probably live on Vinted/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Mark as published" }));
+  const url = "https://www.vinted.nl/items/11087738719-cleffa";
+  await userEvent.type(screen.getByLabelText("Vinted item url"), url);
+  await userEvent.click(screen.getByRole("button", { name: "Save as published" }));
+  await waitFor(() => {
+    const c = f.mock.calls.find(([u, i]) => String(u).endsWith("/api/publish/queue/q9/result") && i?.method === "POST");
+    expect(c).toBeTruthy();
+    expect(JSON.parse(String(c![1]!.body))).toEqual({ state: "published", url });
+  });
+});
+
+it("Publication block: no Mark as published when the last entry is not failed", async () => {
+  queueStub([{ id: "q1", item_id: "s1", state: "published", mode: "create", url: "https://www.vinted.nl/items/1-x", error: null, photos: 1, payload: {}, updated_at: "" }]);
+  wrap(<SalePanel id="s1" sale={{ status: "none", listings: [] }} onPublish={() => {}} />);
+  await screen.findByText("Published");
+  expect(screen.queryByRole("button", { name: "Mark as published" })).toBeNull();
+});
+
 // ---- per-copy blocks (stack with several copies) ------------------------------------------------------------------
 const TWO: Parameters<typeof SalePanel>[0]["sale"] = { status: "listed", copies: { "1": "listed", "2": "none" },
   listings: [{ platform: "vinted", asking_price: 1500, currency: "EUR", copy: 1, url: "https://www.vinted.nl/items/9-x" }] };

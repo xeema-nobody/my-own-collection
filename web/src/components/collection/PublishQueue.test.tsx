@@ -87,3 +87,10 @@ it("shows the error text only on failed rows, not on removed ones", async () => 
   expect(await screen.findByText("boom")).toBeTruthy();
   expect(screen.queryByText(/old/)).toBeNull();
 });
+
+it("a failed row whose error starts with 'after Upload:' shows the probably-live hint; other failures and states do not", async () => {
+  renderQueue([e("1", "failed", { error: "after Upload: uploaded item not found on the profile page (overlay=0)" }), e("2", "failed", { error: "boom" }),
+    e("3", "removed", { error: "after Upload: old" })]);
+  expect(await screen.findAllByText(/Upload was clicked: probably live on Vinted/)).toHaveLength(1);
+  expect(screen.getByText(/Retry creates a second listing\./)).toBeTruthy();
+});

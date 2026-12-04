@@ -4,6 +4,7 @@ import { api, copyStatus, money, photoUrl, type Listing, type Photo, type Platfo
 import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, Select } from "../ui";
+import { AFTER_UPLOAD_HINT, MarkAsPublished, afterUpload, useMarkPublished } from "./PublishQueue";
 
 export { PLATFORMS, PLATFORM_LABEL };
 export const STATUS_LABEL: Record<SaleStatus, string> = { none: "Not published", listed: "Published" };
@@ -34,6 +35,7 @@ function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: 
     mutationFn: () => api.publishRemoveVinted(id),
     onSuccess: () => { setAsk(false); qc.invalidateQueries({ queryKey: ["publish-queue"] }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["sales"] }); },
   });
+  const marked = useMarkPublished();
   const busy = !!last && (last.state === "confirmed" || last.state === "publishing");
   const url = last?.state === "published" ? last.url : link;
   const canRemove = !busy && (!!link || last?.state === "published" || last?.state === "failed");
@@ -53,6 +55,9 @@ function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: 
       </div>}
       {rm.error && <p role="alert" className="text-xs text-danger">{(rm.error as Error).message}</p>}
       {last?.state === "failed" && last.error && <p className="text-xs text-danger">{last.error}</p>}
+      {last && afterUpload(last) && <p className="text-xs text-warn">{AFTER_UPLOAD_HINT}</p>}
+      {last?.state === "failed" && <div className="flex flex-wrap items-center gap-2">
+        <MarkAsPublished id={last.id} busy={marked.isPending} onMark={(qid, u) => marked.mutate({ id: qid, url: u })} error={marked.error ? (marked.error as Error).message : null} /></div>}
       <p className="text-xs text-muted">Opens the Publish table: you confirm the title, price and photos there; nothing is sent before that.</p>
     </div>);
 }

@@ -15,6 +15,24 @@ export function useMarkPublished() {
     onSuccess: () => { for (const k of ["publish-queue", "collection", "sales", "mystery", "dashboard"]) qc.invalidateQueries({ queryKey: [k] }); } });
 }
 
+export const AFTER_UPLOAD_HINT = "Upload was clicked: probably live on Vinted. Check your profile, then Mark as published. Retry creates a second listing.";
+/** A failed entry whose error starts with "after Upload:" (the extension had already clicked Upload). */
+export const afterUpload = (q: { state: string; error?: string | null }) => q.state === "failed" && !!q.error?.startsWith("after Upload:");
+
+/** Mark as published for one failed entry: asks for the Vinted item url, then saves it. Used by the Publication block of the stack drawer. */
+export function MarkAsPublished({ id, busy, onMark, error }: { id: string; busy: boolean; onMark: (id: string, url: string) => void; error?: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  if (!open) return <Button size="sm" variant="secondary" disabled={busy} onClick={() => setOpen(true)}>Mark as published</Button>;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Input aria-label="Vinted item url" placeholder="https://www.vinted.nl/items/123..." value={url} onChange={(e) => setUrl(e.target.value)} className="w-72" />
+      <Button size="sm" disabled={busy || !VINTED_ITEM.test(url.trim())} onClick={() => { onMark(id, url.trim()); setOpen(false); }}>Save as published</Button>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Back</Button>
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+    </span>);
+}
+
 type Mark = { onMark: (id: string, url: string) => void; markError?: string | null };
 
 /** One failed row's actions. Retry warns first (a failed run may have uploaded already); Mark as published takes the item url. */
@@ -54,7 +72,7 @@ export function QueueList({ entries, busy, onAct, mark, title = "Vinted publish 
         <div key={q.id} className="flex flex-wrap items-center gap-2 text-xs">
           <span className="w-20 text-muted">{STATE_LABEL[q.state] ?? q.state}</span>
           <span className="min-w-0 flex-1 truncate">{label(q)}{q.payload.title} · {money(q.payload.price, q.payload.currency)}{q.mode === "update" ? " · update" : ""}</span>
-          {q.error && q.state === "failed" && <span className="min-w-0 max-w-full break-words text-danger">{q.error}</span>}      {/* only a failed row: removed / cancelled keep the old error as history */}
+          {q.error && q.state === "failed" && <span className="min-w-0 max-w-full break-words text-danger">{q.error}</span>}{afterUpload(q) && <span className="w-full text-warn">{AFTER_UPLOAD_HINT}</span>}      {/* only a failed row: removed / cancelled keep the old error as history */}
           {q.url && q.state === "published" && <a className="text-accent underline" href={q.url} target="_blank" rel="noreferrer">item</a>}
           {q.state === "confirmed" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "cancel")}>Cancel</Button>}
           {q.state === "publishing" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "release")}>Release</Button>}
