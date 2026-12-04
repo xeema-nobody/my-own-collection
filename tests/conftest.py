@@ -24,7 +24,7 @@ def make_card(set_id: str, num: str, priced: bool = True) -> dict:
 
 
 # Heavy files (minutes, or a known hang): skipped by default (pytest.ini `-m "not slow"`), run with `scripts/test.sh full`.
-SLOW_FILES = {"test_scan_accuracy.py", "test_ocr_tesseract.py"}
+SLOW_FILES = {"test_scan_accuracy.py"}
 
 
 def pytest_collection_modifyitems(items):

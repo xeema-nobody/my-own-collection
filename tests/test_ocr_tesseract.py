@@ -1,5 +1,6 @@
 """Tesseract provider on synthetic card-name images (rendered here, no real card art in the repo).
 Proves the pipeline; accuracy on real phone photos is checked by hand (docs/decisions.md)."""
+import functools
 import io
 import shutil
 
@@ -41,6 +42,7 @@ def test_prepare_is_grayscale_and_caps_the_long_side():
     assert max(big.size) == 2400 and big.mode == "L"
 
 
+@functools.lru_cache(maxsize=8)  # a 12 MP render + JPEG encode is most of these tests' time; bytes are immutable, safe to share
 def table_photo(name: str, card_box=(1000, 1500, 2000, 2900), table=(20, 20, 24), size=64) -> bytes:
     """A phone-style photo: dark table, the card (lit) in the middle, nothing in the top 20 %."""
     img = Image.new("RGB", (3024, 4032), table)

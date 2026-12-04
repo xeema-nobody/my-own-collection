@@ -28,7 +28,7 @@ tests/  docs/
 ```bash
 docker compose up -d --build          # mongo + api :8100 + web :5180 (vite dev)
 docker compose restart app            # backend has no --reload; restart after edits
-scripts/test.sh                       # BE tests of the files changed since HEAD (fast, serial for <= 4 files); also: scripts/test.sh tests/test_x.py | all (~45 s, xdist 2 workers) | full (+ slow OCR tests; accuracy run cold ~4 min, warm ~10 s; env SCAN_ACCURACY_SAMPLE/WORKERS/NO_CACHE) | staged (hook) ; MOC_TEST_N=0|2 forces the worker count (4+ workers restart the shared mongo)
+scripts/test.sh                       # BE tests of the files changed since HEAD (fast, serial for <= 4 files); also: scripts/test.sh tests/test_x.py | all (~40-50 s, xdist 4 workers on the throwaway `mongo-test`) | full (+ slow accuracy test; cold ~4 min, warm ~10 s; env SCAN_ACCURACY_SAMPLE/WORKERS/NO_CACHE) | staged (hook, tests an export of the git index) | stop (remove `mongo-test`, it starts on demand and stays up) ; MOC_TEST_N=0|2|3 forces the worker count; MOC_TEST_MONGO=shared uses moc-mongo (then <= 2 workers: 4+ restarted it)
 scripts/test.sh fe [files|all]        # FE vitest: changed web files (vitest related), given files, or all (~50 s, maxWorkers 3 in web/vitest.config.ts, no timeout flag needed)
 scripts/setup-hooks.sh                # enable .githooks/pre-commit (staged backend tests + tsc + vitest related); skip once with git commit --no-verify
 docker compose exec web npx tsc --noEmit   # FE typecheck

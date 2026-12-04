@@ -11,7 +11,25 @@
 - Result: 1322 passed, 15 deselected in **82 s** (was 445 s on a quiet machine). Slowest remaining test 1.1 s: no individual test is slow.
 - `scripts/fetcher.sh start` is detached (own process group, no inherited stdin) so a killed caller or a `| tail` never hangs or kills it.
 
-> Sections 12A-12D below are the original spec, kept for reference; what was actually built and measured is under "Results". Open follow-ups: dedicated test mongo (to allow 4+ workers), hook checks the working tree not the index, app-side `_slots` semaphore bound to one loop.
+## Follow-ups (2026-12-04, second session)
+
+| What | Before | After |
+|---|---|---|
+| Backend `all`, mongo | shared `moc-mongo`, 2 workers: 46.2 s | dedicated `moc-mongo-test` (tmpfs 768 MB, no auth, WiredTiger cache 0.25 GB, compose profile `test`): 2 workers 46.2 s, 3 workers 61.5 s (noisy), **4 workers 39.3 s** |
+| 3 consecutive runs at 4 workers | - | 37.4 / 37.0 / 55.2 s (pytest time), 1325 passed each; later run with the OCR file 50.8 s, 1338 passed |
+| Container restarts (`RestartCount`) | 4 workers restarted moc-mongo | none: moc-app 0, moc-web 0, moc-mongo-test 0, moc-mongo 3 before and after (older, not from these runs) |
+| Hook, one backend file | ~10 s, working tree | ~11-12 s, **index snapshot** (verified: unstaged failing test ignored; staged failing test caught) |
+| Hook, `web/src/lib/colors.ts` | 332 tests, ~66 s | 43 tests (4 files), **22.7 s** including `tsc` (13 s) |
+| `test_ocr_tesseract.py` | 27.5 s, two tests 4-5 s, in `SLOW_FILES` | 8-9 s, slowest 1.3 s (once 2.2 s), **removed from `SLOW_FILES`** |
+
+- The ~25 s target is still not reached (37-51 s): with mongo off the table the cap is CPU on the shared Docker VM (8 CPUs, 4 GB, another project runs there); 3 workers was slower than 4 only because of load noise in that run.
+- `mongo-test` starts on demand (`up -d --wait`), stays up (idle) and is removed with `scripts/test.sh stop`. `MOC_TEST_MONGO=shared` goes back to `moc-mongo`.
+- Staged mode exports `pytest.ini`, `tests/`, `app/`, `lan/` of the index to `.git/moc-staged-tree` (removed on exit). Web checks cannot use an index export (node_modules and vite live in the web container): the hook warns when a staged web file also has unstaged edits.
+- Web test selection = staged test files + tests importing the staged module or one of its direct importers (grep on `from '.../module'`). tsc covers type breakage in all importers. A module imported everywhere (`lib/api.ts`) still selects ~59 test files.
+- OCR test speed: the earlier 4-5 s was load; unloaded they were already ~0.6 s. Added `lru_cache` on `table_photo` (12 MP render + JPEG encode shared by four tests). No assertion changed.
+- Open: `_slots` semaphore in `app/providers/ocr/tesseract.py` (loop-bound, production has one loop): decision pending with the user, code unchanged.
+
+> Sections 12A-12D below are the original spec, kept for reference; what was actually built and measured is under "Results". Follow-ups done 2026-12-04 (see "Follow-ups"): dedicated test mongo + 4 workers, hook on the index, OCR file un-slowed. Still open: app-side `_slots` semaphore bound to one loop.
 
 ## 12A. Parallel backend tests (pytest-xdist)
 
@@ -68,7 +86,7 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 - `test_ocr_tesseract.py` stays in `SLOW_FILES`: the two table-photo tests still take 4-5 s (decoding / locating a 12 MP photo). They now use `stages()` with an early exit instead of `read_lines()` (which ran every stage); `read_lines()` stays covered by the other tests.
 
 ### 12D notes
-- `.githooks/pre-commit` runs `scripts/test.sh staged` (staged backend files; "only slow tests selected" counts as success) and, for staged `web/src` files, `tsc --noEmit` + `vitest related --run`. Enable with `scripts/setup-hooks.sh`. It checks the working tree, not the index.
+- `.githooks/pre-commit` runs `scripts/test.sh staged` (staged backend files; "only slow tests selected" counts as success) and, for staged `web/src` files, `tsc --noEmit` + `vitest related --run`. Enable with `scripts/setup-hooks.sh`. Superseded: backend runs on an index snapshot, web on the working tree with a warning (see "Follow-ups").
 
 ## Rules while doing this (lessons from 2026-12-04)
 
