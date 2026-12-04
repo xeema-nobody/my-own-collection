@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Pre-commit safety net (trunk-based: every commit lands on main). Staged files only, never the whole suite.
+#   backend files staged -> scripts/test.sh staged   (changed test files + tests/test_<service>*.py, xdist for > 4 files)
+#   web/src files staged -> tsc --noEmit + vitest related on the staged files
+# No TTY needed, no background processes. Escape hatch: git commit --no-verify
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+if echo "$staged" | grep -qE '^(app/.*\.py|tests/.*\.py)$'; then
+  echo "pre-commit: backend tests for staged files" >&2
+  scripts/test.sh staged || { echo "pre-commit: backend tests failed (bypass: git commit --no-verify)" >&2; exit 1; }
+fi
+
+web=$(echo "$staged" | grep -E '^web/src/.*\.(ts|tsx)$' | sed 's|^web/||' || true)
+if [ -n "$web" ]; then
+  echo "pre-commit: tsc + vitest related for staged web files" >&2
+  docker compose exec -T web npx tsc --noEmit || { echo "pre-commit: tsc failed (bypass: git commit --no-verify)" >&2; exit 1; }
+  # shellcheck disable=SC2086
+  docker compose exec -T web npx vitest related --run --passWithNoTests $web || { echo "pre-commit: vitest failed (bypass: git commit --no-verify)" >&2; exit 1; }
+fi
