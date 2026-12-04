@@ -677,4 +677,4 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Why**: Vinted's profile cards are empty overlay links (bare `/items/<id>` href, no title / aria / text), so the title match in `findItemLink` fails and a live listing is marked failed.
 - **Decision**: pick the highest-id card not already known to the queue, open it, accept only if the item page title equals the payload title, report the canonical URL. A wrong item is never reported; a mismatch fails the entry (check Vinted).
 - **Repair**: failed entries can be marked published with the real URL (backend allows published from failed). Retry stays for failures where nothing was uploaded; it warns for the profile error.
-- Details and plan: `docs/vinted-sell-flow.md` "Bug 2026-12-04".
+- Details and plan: `docs/vinted-sell-flow.md` "Bug 2026-12-04". **Built 2026-12-04.**

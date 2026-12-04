@@ -155,18 +155,45 @@
     readBack(env.doc, p, create);
   }
 
-  /** On the member profile page: href of the item card matching the title (or null). */
-  function findItemLink(doc, title) {
-    const head = title.slice(0, 25).toLowerCase();
-    for (const a of doc.querySelectorAll(ITEM_HREF)) {
-      const t = (a.getAttribute("title") || a.innerText || a.textContent || "").trim().toLowerCase();
-      if (t && (t.startsWith(head) || t.includes(head))) return a.href;
+  const OVERLAY = "a[data-testid$='--overlay-link']";
+  const itemId = (href) => { const m = /\/items\/(\d+)/.exec(href || ""); return m ? m[1] : null; };
+  const bigger = (a, b) => (a.length !== b.length ? a.length > b.length : a > b);   // numeric compare of id strings, no precision loss
+
+  /** On the member profile page: href of the newest item card whose id is not in knownIds (ids of listings the queue already
+   * knows), or null. Cards are empty overlay links (bare /items/<id> href, no title), so the title cannot be matched:
+   * the newest listing has the highest id; the caller verifies the item page title before reporting. */
+  function findItemLink(doc, knownIds) {
+    const known = new Set([...(knownIds || [])].map(String));
+    let links = [...doc.querySelectorAll(OVERLAY)];
+    if (!links.some((a) => itemId(a.href || a.getAttribute("href")))) links = [...doc.querySelectorAll(ITEM_HREF)];
+    let best = null, bestId = null;
+    for (const a of links) {
+      const href = a.href || a.getAttribute("href");
+      const id = itemId(href);
+      if (!id || known.has(id)) continue;
+      if (bestId === null || bigger(id, bestId)) { best = href; bestId = id; }
     }
-    return null;
+    return best;
+  }
+
+  /** Numeric item ids in a list of urls (published / failed queue entries). */
+  function idsOf(urls) { return (urls || []).map(itemId).filter(Boolean); }
+
+  /** Item page must show exactly the title that was uploaded (trim, case-insensitive), else Guard. */
+  function checkItemTitle(shown, want) {
+    if (String(shown || "").trim().toLowerCase() !== String(want || "").trim().toLowerCase())
+      throw new Guard("item on profile is not the one uploaded");
+  }
+
+  /** Canonical item url of the open item page: link[rel=canonical], else the location without query / hash. */
+  function itemUrl(doc, loc) {
+    const c = doc.querySelector("link[rel='canonical']");
+    const href = c && c.getAttribute("href");
+    return (href || loc).split("?")[0].split("#")[0];
   }
 
   const api = { TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
-    setPhotos, readBack, fillForm, findItemLink };
+    setPhotos, readBack, fillForm, findItemLink, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -359,6 +359,7 @@ export const api = {
   publishConfirm: (items: PublishRow[]) => req<PublishConfirmResult>("/api/publish/confirm", post({ items })),
   publishQueue: (states?: PublishState[], itemId?: string) => req<PublishEntry[]>(`/api/publish/queue${qs({ state: states, item_id: itemId })}`),
   publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${encodeURIComponent(itemId)}/remove`, { method: "POST" }),
+  publishMarkPublished: (id: string, url: string) => req<PublishEntry>(`/api/publish/queue/${id}/result`, post({ state: "published", url })),
   publishAct: (id: string, act: "cancel" | "retry" | "release") => req<PublishEntry>(`/api/publish/queue/${id}/${act}`, { method: "POST" }),
   photosZipUrl: (id: string, copy?: number) => `${BASE}/api/collection/${id}/photos.zip${qs({ copy })}`,
   salesReport: () => req<SalesReport>("/api/collection/sales/report"),

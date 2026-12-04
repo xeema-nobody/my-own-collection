@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PackItem, type PackStrategy, type VintedCondition, type VintedParcel } from "../../lib/api";
-import { QueueList } from "./PublishQueue";
+import { QueueList, useMarkPublished } from "./PublishQueue";
 import { Button, Drawer, Field, Input, Select, Skeleton } from "../ui";
 
 type Edit = { title?: string; description?: string; price?: string; condition?: VintedCondition; parcel?: VintedParcel };
@@ -43,6 +43,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
   });
   const act = useMutation({ mutationFn: ({ id, a }: { id: string; a: "cancel" | "retry" | "release" }) => api.publishAct(id, a),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["publish-queue"] }) });
+  const marked = useMarkPublished();
   const refused = confirm.data?.results.find((r) => !r.ok)?.error;
 
   const listed = useMutation({
@@ -117,7 +118,8 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
         })}
         {refused && <p role="alert" className="text-danger">{refused}</p>}
         {confirm.error && <p role="alert" className="text-danger">{String((confirm.error as Error).message)}</p>}
-        {platform === "vinted" && queue.data && queue.data.length > 0 && <QueueList entries={queue.data} busy={act.isPending} onAct={(id, a) => act.mutate({ id, a })} />}
+        {platform === "vinted" && queue.data && queue.data.length > 0 && <QueueList entries={queue.data} busy={act.isPending || marked.isPending} onAct={(id, a) => act.mutate({ id, a })}
+          mark={{ onMark: (id, url) => marked.mutate({ id, url }), markError: marked.error ? (marked.error as Error).message : null }} />}
         {pack.data && pack.data.items.length > 0 && (
           <div className="flex flex-wrap items-center gap-3">
             {platform === "cardmarket" && <a className="inline-flex items-center rounded border border-line px-3 py-1.5 hover:bg-surface-2" href={api.listingPackCsvUrl(ids, strategy, pctN)}>Download CSV sheet</a>}

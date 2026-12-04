@@ -1,18 +1,55 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PublishEntry } from "../../lib/api";
-import { Button, Skeleton } from "../ui";
+import { Button, Input, Skeleton } from "../ui";
 
 export type QueueAct = "cancel" | "retry" | "release";
 const STATE_LABEL: Record<string, string> = { confirmed: "Waiting", publishing: "Publishing", published: "Published", failed: "Failed", cancelled: "Cancelled", removed: "Removed" };
 
+const VINTED_ITEM = /^https:\/\/www\.vinted\.nl\/items\/\d+/;
+
+/** "Mark as published" for a failed row whose listing is live on Vinted: saves the pasted item url. Shared by Settings and the pack drawer. */
+export function useMarkPublished() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, url }: { id: string; url: string }) => api.publishMarkPublished(id, url),
+    onSuccess: () => { for (const k of ["publish-queue", "collection", "sales", "mystery", "dashboard"]) qc.invalidateQueries({ queryKey: [k] }); } });
+}
+
+type Mark = { onMark: (id: string, url: string) => void; markError?: string | null };
+
+/** One failed row's actions. Retry warns first (a failed run may have uploaded already); Mark as published takes the item url. */
+function FailedActions({ q, busy, onAct, mark }: { q: PublishEntry; busy: boolean; onAct: (id: string, a: QueueAct) => void; mark?: Mark }) {
+  const [mode, setMode] = useState<"retry" | "mark" | null>(null);
+  const [url, setUrl] = useState("");
+  const ok = VINTED_ITEM.test(url.trim());
+  if (mode === "retry") return (
+    <span role="alert" className="flex flex-wrap items-center gap-2 text-warn">
+      Check Vinted first: Retry creates a second listing if this one is already live.
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setMode(null); onAct(q.id, "retry"); }}>Retry anyway</Button>
+      <Button size="sm" variant="ghost" onClick={() => setMode(null)}>Back</Button>
+    </span>);
+  if (mode === "mark") return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Input aria-label="Vinted item url" placeholder="https://www.vinted.nl/items/123..." value={url} onChange={(e) => setUrl(e.target.value)} className="w-72" />
+      <Button size="sm" disabled={busy || !ok} onClick={() => { mark!.onMark(q.id, url.trim()); setMode(null); }}>Save as published</Button>
+      <Button size="sm" variant="ghost" onClick={() => setMode(null)}>Back</Button>
+    </span>);
+  return (
+    <>
+      {mark && <Button size="sm" variant="secondary" disabled={busy} onClick={() => setMode("mark")}>Mark as published</Button>}
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setMode("retry")}>Retry</Button>
+    </>);
+}
+
 /** Publish queue (6e): what the Claude session will work, is working, or has finished. Confirming a row is the approval; Cancel withdraws it. */
-export function QueueList({ entries, busy, onAct, title = "Vinted publish queue" }: { entries: PublishEntry[]; busy: boolean; onAct: (id: string, a: QueueAct) => void; title?: string }) {
+export function QueueList({ entries, busy, onAct, mark, title = "Vinted publish queue" }: { entries: PublishEntry[]; busy: boolean; onAct: (id: string, a: QueueAct) => void; mark?: Mark; title?: string }) {
   // "Copy N" shows for a stack that has (or had) more than one copy in this list, so single copies stay uncluttered
   const copiesOf = (stack?: string | null) => new Set(entries.filter((e) => e.stack_id && e.stack_id === stack).map((e) => e.copy ?? 1));
   const label = (q: PublishEntry) => q.stack_id && q.copy && (q.copy > 1 || copiesOf(q.stack_id).size > 1) ? `Copy ${q.copy} · ` : "";
   return (
     <section aria-label="Publish queue" className="space-y-1 rounded-lg border border-line p-3">
       <h3 className="font-medium">{title}</h3>
+      {mark?.markError && <p role="alert" className="text-xs text-danger">{mark.markError}</p>}
       {entries.slice(-30).reverse().map((q) => (
         <div key={q.id} className="flex flex-wrap items-center gap-2 text-xs">
           <span className="w-20 text-muted">{STATE_LABEL[q.state] ?? q.state}</span>
@@ -21,7 +58,7 @@ export function QueueList({ entries, busy, onAct, title = "Vinted publish queue"
           {q.url && q.state === "published" && <a className="text-accent underline" href={q.url} target="_blank" rel="noreferrer">item</a>}
           {q.state === "confirmed" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "cancel")}>Cancel</Button>}
           {q.state === "publishing" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "release")}>Release</Button>}
-          {q.state === "failed" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "retry")}>Retry</Button>}
+          {q.state === "failed" && <FailedActions q={q} busy={busy} onAct={onAct} mark={mark} />}
         </div>))}
     </section>);
 }
@@ -29,12 +66,13 @@ export function QueueList({ entries, busy, onAct, title = "Vinted publish queue"
 /** Opens Vinted's create page in a new tab of this browser; the Vinted publisher extension sees the hash and works the queue there. */
 export const VINTED_PUBLISH_URL = "https://www.vinted.nl/items/new#moc-publish";
 
-/** Settings > Data: every queue entry (all states), with Cancel / Release / Retry. The Claude session works "Waiting" ones one at a time. */
+/** Settings > Data: every queue entry (all states), with Cancel / Release / Retry / Mark as published. The Claude session works "Waiting" ones one at a time. */
 export default function PublishQueueView() {
   const qc = useQueryClient();
   const queue = useQuery({ queryKey: ["publish-queue", "all"], refetchInterval: 5000, queryFn: () => api.publishQueue() });
   const act = useMutation({ mutationFn: ({ id, a }: { id: string; a: QueueAct }) => api.publishAct(id, a),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["publish-queue"] }); qc.invalidateQueries({ queryKey: ["mystery"] }); } });
+  const marked = useMarkPublished();
   if (queue.isLoading) return <Skeleton className="h-16 w-full" />;
   if (queue.error) return <p role="alert" className="text-sm text-danger">{String((queue.error as Error).message)}</p>;
   if (!queue.data?.length) return <p className="text-sm text-muted">Nothing queued. Confirm a stack with "Publish on Vinted" in the collection drawer.</p>;
@@ -45,6 +83,7 @@ export default function PublishQueueView() {
         <Button size="sm" disabled={!waiting} onClick={() => window.open(VINTED_PUBLISH_URL, "_blank")}>Publish waiting{waiting ? ` (${waiting})` : ""}</Button>
         <span className="text-xs text-muted">Needs the Vinted publisher extension (extension/README.md). Its popup sets dry run.</span>
       </div>
-      <QueueList entries={queue.data} busy={act.isPending} onAct={(id, a) => act.mutate({ id, a })} title="Queue" />
+      <QueueList entries={queue.data} busy={act.isPending || marked.isPending} onAct={(id, a) => act.mutate({ id, a })}
+        mark={{ onMark: (id, url) => marked.mutate({ id, url }), markError: marked.error ? (marked.error as Error).message : null }} title="Queue" />
     </div>);
 }

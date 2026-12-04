@@ -199,3 +199,55 @@ async def test_remove_vinted_listed_without_other_listing_becomes_unpublished_an
     assert "sale" not in await db.collection_items.find_one({"stack_key": "k1"})   # no listing left: not published
     assert (await client.post("/api/publish/stack/6af000000000000000000000/remove")).status_code == 404
     assert (await client.post("/api/publish/stack/nope/remove")).status_code == 404
+
+
+async def _failed(db, client, sid, error="uploaded item not found on the profile page"):
+    await confirm(client, row(sid))
+    item = (await client.post("/api/publish/queue/next")).json()
+    await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "failed", "error": error})
+    return item["id"]
+
+
+async def test_report_published_from_failed_repairs_listing(db, client):
+    sid = await stack(db, client)
+    qid = await _failed(db, client, sid)
+    assert (await db.collection_items.find_one({"stack_key": "k1"})).get("sale") is None
+    url = "https://www.vinted.nl/items/11087385581-imposter-professor-oak-near-mint"
+    r = await client.post(f"/api/publish/queue/{qid}/result", json={"state": "published", "url": url})
+    assert r.status_code == 200 and r.json()["state"] == "published" and r.json()["url"] == url and r.json()["error"] is None
+    st = (await db.collection_items.find_one({"stack_key": "k1"}))["sale"]       # same side effects as a normal publish
+    assert st["status"] == "listed" and st["listings"][0]["url"] == url and st["listings"][0]["asking_price"] == 1500
+    # now a normal published entry: a second report is refused
+    assert (await client.post(f"/api/publish/queue/{qid}/result", json={"state": "published", "url": url})).status_code == 409
+
+
+async def test_report_from_failed_rejects_bad_url_missing_url_and_other_states(db, client):
+    sid = await stack(db, client)
+    qid = await _failed(db, client, sid)
+    for bad in ("https://example.com/items/123-x", "https://www.vinted.nl/member/123", "https://www.vinted.nl/items/abc", "https://www.vinted.nl/items/"):
+        assert (await client.post(f"/api/publish/queue/{qid}/result", json={"state": "published", "url": bad})).status_code == 422, bad
+    assert (await client.post(f"/api/publish/queue/{qid}/result", json={"state": "published"})).status_code == 422
+    assert (await client.post(f"/api/publish/queue/{qid}/result", json={"state": "failed", "error": "again"})).status_code == 409   # failed -> failed stays refused
+    assert (await client.get("/api/publish/queue", params={"state": "failed"})).json()[0]["id"] == qid                     # still failed, nothing saved
+    assert (await db.collection_items.find_one({"stack_key": "k1"})).get("sale") is None
+    good = {"state": "published", "url": "https://www.vinted.nl/items/55"}
+    await client.post(f"/api/publish/queue/{qid}/retry")                                                                     # confirmed: not publishing
+    assert (await client.post(f"/api/publish/queue/{qid}/result", json=good)).status_code == 409
+    await client.post(f"/api/publish/queue/{qid}/cancel")
+    assert (await client.post(f"/api/publish/queue/{qid}/result", json=good)).status_code == 409
+    assert (await client.post("/api/publish/queue/000000000000000000000000/result", json=good)).status_code == 404
+
+
+async def test_report_from_failed_touches_only_its_copy(db, client):
+    sid = await stack(db, client)
+    await db.collection_items.update_one({"stack_key": "k1"}, {"$set": {"quantity": 2}})
+    for c in (1, 2):
+        assert (await client.post(f"/api/collection/{sid}/photos", params={"copy": c}, content=jpeg(), headers={"content-type": "image/jpeg"})).status_code == 201
+    await confirm(client, row(f"{sid}#1"))
+    item = (await client.post("/api/publish/queue/next")).json()
+    await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "failed", "error": "x"})
+    url = "https://www.vinted.nl/items/77-x"
+    assert (await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "published", "url": url})).status_code == 200
+    from app.services import copies
+    stack_doc = await db.collection_items.find_one({"stack_key": "k1"})
+    assert copies.listings_of(stack_doc, 1)[0]["url"] == url and copies.listings_of(stack_doc, 2) == []

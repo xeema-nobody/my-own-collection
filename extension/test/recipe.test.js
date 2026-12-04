@@ -153,10 +153,51 @@ describe("photos", () => {
   });
 });
 
+// real markup of Vinted's member profile (2026-12-04): empty overlay links, bare id href, no title / aria / text
+const card = (id, base = "https://www.vinted.nl") => `<div class="feed-grid__item"><a data-testid="product-item-id-${id}--overlay-link" href="${base}/items/${id}" class="new-item-box__overlay"></a><div>12 views</div></div>`;
+
 describe("profile page", () => {
-  it("finds the uploaded item link by title prefix", () => {
-    document.body.innerHTML = `<a href="/items/1-other" title="Pikachu holo">x</a><a href="https://www.vinted.nl/items/99-charizard" title="Charizard - Base 4 - Near Mint, 15 EUR">y</a>`;
-    expect(R.findItemLink(document, "Charizard - Base 4 - Near Mint")).toBe("https://www.vinted.nl/items/99-charizard");
-    expect(R.findItemLink(document, "Mew ex")).toBeNull();
+  it("picks the highest id (the newest listing) among empty overlay links", () => {
+    document.body.innerHTML = [card("9242890736"), card("11087385581"), card("10500000000")].join("");
+    expect(R.findItemLink(document, [])).toBe("https://www.vinted.nl/items/11087385581");
+  });
+  it("compares ids numerically: more digits is bigger, no precision loss", () => {
+    document.body.innerHTML = [card("999999999"), card("1000000000"), card("12345678901234567891"), card("12345678901234567890")].join("");
+    expect(R.findItemLink(document, [])).toBe("https://www.vinted.nl/items/12345678901234567891");
+  });
+  it("ignores ids the queue already knows (published / failed urls)", () => {
+    document.body.innerHTML = [card("11087385581"), card("9242890736"), card("9000000001")].join("");
+    expect(R.findItemLink(document, ["11087385581"])).toBe("https://www.vinted.nl/items/9242890736");
+    expect(R.findItemLink(document, ["11087385581", "9242890736", "9000000001"])).toBeNull();
+  });
+  it("empty grid or no item links -> null", () => {
+    document.body.innerHTML = `<div class="feed-grid"></div><a href="/member/1-me">me</a>`;
+    expect(R.findItemLink(document, [])).toBeNull();
+    document.body.innerHTML = "";
+    expect(R.findItemLink(document, undefined)).toBeNull();
+  });
+  it("falls back to any /items/ link when the overlay testid is gone", () => {
+    document.body.innerHTML = `<a href="https://www.vinted.nl/items/5-a">a</a><a href="https://www.vinted.nl/items/77-b">b</a><a href="/items/new">new</a>`;
+    expect(R.findItemLink(document, [])).toBe("https://www.vinted.nl/items/77-b");
+  });
+  it("collects ids from urls", () => {
+    expect(R.idsOf(["https://www.vinted.nl/items/11087385581-imposter-oak", null, "https://www.vinted.nl/items/55", "junk", undefined])).toEqual(["11087385581", "55"]);
+    expect(R.idsOf(undefined)).toEqual([]);
+  });
+});
+
+describe("uploaded item verification", () => {
+  it("accepts the same title (trim, case-insensitive)", () => {
+    expect(() => R.checkItemTitle("  Imposter Professor Oak - Celebrations: Classic Collection 73 ", "imposter professor oak - celebrations: classic collection 73")).not.toThrow();
+  });
+  it.each([["Pikachu - Base 58", "Charizard - Base 4"], ["", "Charizard"], [null, "Charizard"], ["Charizard - Base 4 - extra", "Charizard - Base 4"]])("refuses %j vs %j", (shown, want) => {
+    expect(() => R.checkItemTitle(shown, want)).toThrow(/not the one uploaded/);
+    expect(() => R.checkItemTitle(shown, want)).toThrow(R.Guard);
+  });
+  it("reports the canonical url, else the location without query / hash", () => {
+    document.head.innerHTML = `<link rel="canonical" href="https://www.vinted.nl/items/11087385581-imposter-oak">`;
+    expect(R.itemUrl(document, "https://www.vinted.nl/items/11087385581?x=1#y")).toBe("https://www.vinted.nl/items/11087385581-imposter-oak");
+    document.head.innerHTML = "";
+    expect(R.itemUrl(document, "https://www.vinted.nl/items/11087385581-imposter-oak?referrer=catalog#top")).toBe("https://www.vinted.nl/items/11087385581-imposter-oak");
   });
 });

@@ -105,8 +105,15 @@
       await env.pause(2.0);
       R.checkPage(env);
       if (run.item.mode === "update") return report(run, run.item.url);
-      const href = R.findItemLink(document, run.item.payload.title);
-      if (!href) throw new R.Guard("uploaded item not found on the profile page");
+      const q = await bg({ t: "api", method: "GET", path: "/api/publish/queue?state=published&state=failed" });
+      if (q.status !== 200) throw new R.Guard(`app answered ${q.status} on the queue read; check Vinted for the new item`);
+      const known = R.idsOf((q.body || []).map((e) => e.url));
+      let href = null;
+      for (let w = 0; !(href = R.findItemLink(document, known)); w++) {   // the new card appears once Vinted has processed it
+        R.checkPage(env);
+        if (w >= 15) throw new R.Guard("uploaded item not found on the profile page");
+        await sleep(1000);
+      }
       await bg({ t: "save", patch: { step: "readurl" } });
       location.href = href;
       return;
@@ -114,7 +121,14 @@
 
     if (run.step === "readurl") {
       if (!location.pathname.includes("/items/")) throw new R.Guard("uploaded item not found on the profile page");
-      return report(run, location.href.split("?")[0].split("#")[0]);
+      let shown = "";
+      for (let w = 0; !(shown = (document.querySelector("h1")?.textContent || "").trim()); w++) {   // SPA renders after load
+        R.checkPage(env);
+        if (w >= 15) throw new R.Guard("item page did not show a title");
+        await sleep(1000);
+      }
+      R.checkItemTitle(shown, run.item.payload.title);
+      return report(run, R.itemUrl(document, location.href));
     }
   }
 

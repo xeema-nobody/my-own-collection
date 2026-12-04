@@ -2,6 +2,7 @@
 `publish_queue` until a Claude session with Chrome claims one, fills Vinted's form, uploads and reports back.
 The backend never drives the browser. One active (confirmed / publishing) entry per stack. Money is integer cents."""
 import asyncio
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,7 @@ ACTIVE = ("confirmed", "publishing")
 STATES = ("confirmed", "publishing", "published", "failed", "cancelled", "removed")
 VINTED_MAX_PHOTOS = 20
 VINTED_BASE = "https://www.vinted.nl"
+VINTED_ITEM_URL = re.compile(r"^https://www\.vinted\.nl/items/\d+([-/?#]\S*)?$")
 
 
 class QueueError(Exception):
@@ -276,12 +278,15 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
     d = await db.publish_queue.find_one({"_id": _oid(qid)})
     if not d:
         raise QueueError(404, "queue item not found")
-    if d["state"] != "publishing":
+    repair = d["state"] == "failed" and body.state == "published"     # the listing is live although the run marked it failed
+    if d["state"] != "publishing" and not repair:
         raise QueueError(409, f"item is {d['state']}, not publishing")
     if body.state == "published":
-        url = body.url or d.get("url")
+        url = body.url if repair else (body.url or d.get("url"))
         if not url:
             raise QueueError(422, "published needs the item url")
+        if repair and not VINTED_ITEM_URL.match(url):
+            raise QueueError(422, "url must be a https://www.vinted.nl/items/<id> link")
         if d["item_id"].startswith("listing:"):
             await db.deck_listings.update_one({"_id": ObjectId(d["item_id"][8:])}, {"$set": {
                 "state": "listed", "url": url, "updated_at": datetime.now(timezone.utc)}})

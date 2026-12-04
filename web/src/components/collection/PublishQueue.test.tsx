@@ -16,6 +16,7 @@ it("lists every state with Cancel / Release / Retry and posts the action", async
   expect(screen.getByText("Cancelled")).toBeTruthy();
   expect(screen.getByText("boom")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await userEvent.click(screen.getByRole("button", { name: "Retry anyway" }));
   await waitFor(() => expect(f.mock.calls.some(([u, i]) => String(u).endsWith("/api/publish/queue/3/retry") && i?.method === "POST")).toBe(true));
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Release" })).toBeTruthy();
@@ -45,4 +46,38 @@ it("a stack with several copies in the queue labels each entry with its copy", a
   expect(await screen.findByText(/Copy 1 · Card 1/)).toBeTruthy();
   expect(screen.getByText(/Copy 2 · Card 2/)).toBeTruthy();
   expect(screen.getByText("Card 3 · €3.00")).toBeTruthy();       // single-copy stack: no label
+});
+
+it("Retry on a failed row warns first and sends nothing until confirmed; Back cancels", async () => {
+  const f = vi.fn(async (_u: string, _i?: RequestInit) => ({ ok: true, status: 200, json: async () => [e("3", "failed", { error: "uploaded item not found on the profile page" })], text: async () => "{}" }));
+  vi.stubGlobal("fetch", f);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PublishQueueView /></QueryClientProvider>);
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  expect(screen.getByRole("alert").textContent).toMatch(/Check Vinted first.*second listing/);
+  expect(f.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === "POST")).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  expect(f.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === "POST")).toBe(false);
+});
+
+it("Mark as published posts the pasted item url as a published result, only for failed rows", async () => {
+  const f = vi.fn(async (_u: string, init?: RequestInit) => ({ ok: true, status: 200, json: async () => (init?.method === "POST" ? {} : [e("1", "confirmed"), e("3", "failed")]), text: async () => "{}" }));
+  vi.stubGlobal("fetch", f);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PublishQueueView /></QueryClientProvider>);
+  expect((await screen.findAllByRole("button", { name: "Mark as published" })).length).toBe(1);
+  await userEvent.click(screen.getByRole("button", { name: "Mark as published" }));
+  const save = screen.getByRole("button", { name: "Save as published" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  await userEvent.type(screen.getByLabelText("Vinted item url"), "https://example.com/items/1");
+  expect(save.disabled).toBe(true);                                   // not a vinted.nl item url
+  await userEvent.clear(screen.getByLabelText("Vinted item url"));
+  const url = "https://www.vinted.nl/items/11087385581-imposter-professor-oak";
+  await userEvent.type(screen.getByLabelText("Vinted item url"), url);
+  await userEvent.click(save);
+  await waitFor(() => {
+    const c = f.mock.calls.find(([u, i]) => String(u).endsWith("/api/publish/queue/3/result") && i?.method === "POST");
+    expect(c).toBeTruthy();
+    expect(JSON.parse(String(c![1]!.body))).toEqual({ state: "published", url });
+  });
 });

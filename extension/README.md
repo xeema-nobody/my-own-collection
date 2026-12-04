@@ -19,8 +19,8 @@ After editing extension files: click the reload icon on its card in `chrome://ex
 
 A real run (Dry run unticked) clicks Upload, reads the item URL from your profile, reports it, waits 90-135 s and takes the next waiting item (max 10 uploads per day). Do the first real Upload only after saying OK in chat.
 
-## Known bug (2026-12-04, fix planned)
-After Upload the extension cannot find the new item on your profile (Vinted's cards are empty overlay links without title) and marks the item failed although it is live. Do not press Publish waiting or Retry until fixed: see `docs/vinted-sell-flow.md` "Bug 2026-12-04".
+## After Upload
+The extension reads the known listing ids from the app's queue, waits up to ~15 s on your profile for a card with a new (not yet known) id, takes the highest one, opens it and only accepts it when the item page title equals the uploaded title. The canonical item URL is reported. Any failure after Upload stops the run and marks the item failed ("check Vinted"): the run never continues by itself. If the listing is live, use **Mark as published** on the failed row in Settings > Data (paste the item URL); Retry creates a second listing and warns first.
 
 ## Stop
 Banner **Stop** button or popup **Stop run**: releases the claimed item and ends the run.
