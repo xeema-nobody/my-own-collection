@@ -60,7 +60,7 @@ it("Vinted block: Publish button when never published, opens the Publish table b
 it("Vinted block: waiting item disables the button, listed stack offers Update with the link", async () => {
   queueStub([{ id: "q1", item_id: "s1", state: "confirmed", mode: "update", url: null, error: null, photos: 1, payload: {}, updated_at: "" }]);
   wrap(<SalePanel id="s1" sale={{ status: "listed", listings: [{ platform: "vinted", asking_price: 500, currency: "EUR", url: "https://www.vinted.nl/items/9-x" }] }} onPublish={() => {}} />);
-  expect(await screen.findByText(/Waiting for the Claude session/)).toBeTruthy();
+  expect(await screen.findByText(/publishing starts in the Vinted tab/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Update on Vinted" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("link", { name: "Vinted item" }).getAttribute("href")).toBe("https://www.vinted.nl/items/9-x");
 });

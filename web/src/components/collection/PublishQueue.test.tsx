@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import PublishQueueView from "./PublishQueue";
+import PublishQueueView, { startVintedRun } from "./PublishQueue";
 
 afterEach(() => vi.restoreAllMocks());
 const e = (id: string, state: string, extra = {}) => ({ id, item_id: "s" + id, state, mode: "create", url: null, error: null, photos: 2, updated_at: "",
@@ -93,4 +93,12 @@ it("a failed row whose error starts with 'after Upload:' shows the probably-live
     e("3", "removed", { error: "after Upload: old" })]);
   expect(await screen.findAllByText(/Upload was clicked: probably live on Vinted/)).toHaveLength(1);
   expect(screen.getByText(/Retry creates a second listing\./)).toBeTruthy();
+});
+
+it("startVintedRun opens the hash url and reports a blocked window", () => {
+  const open = vi.fn().mockReturnValueOnce({}).mockReturnValueOnce(null);
+  vi.stubGlobal("open", open);
+  expect(startVintedRun()).toBe(true);
+  expect(startVintedRun()).toBe(false);
+  expect(open).toHaveBeenCalledWith("https://www.vinted.nl/items/new#moc-publish", "_blank");
 });

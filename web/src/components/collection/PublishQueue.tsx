@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PublishEntry } from "../../lib/api";
-import { Button, Input, Skeleton } from "../ui";
+import { Button, Checkbox, Input, Skeleton } from "../ui";
 
 export type QueueAct = "cancel" | "retry" | "release";
 const STATE_LABEL: Record<string, string> = { confirmed: "Waiting", publishing: "Publishing", published: "Published", failed: "Failed", cancelled: "Cancelled", removed: "Removed" };
@@ -84,6 +84,25 @@ export function QueueList({ entries, busy, onAct, mark, title = "Vinted publish 
 /** Opens Vinted's create page in a new tab of this browser; the Vinted publisher extension sees the hash and works the queue there. */
 export const VINTED_PUBLISH_URL = "https://www.vinted.nl/items/new#moc-publish";
 
+/** Opens the Vinted publish tab (must run inside a click / its success callback). False when the browser blocked the window. */
+export function startVintedRun(): boolean { return !!window.open(VINTED_PUBLISH_URL, "_blank"); }
+
+export const AUTOSTART_KEY = "moc.publish.autostart";
+export const AUTOSTART_BLOCKED = "Your browser blocked the Vinted tab: use Settings > Data > Publish waiting.";
+/** "Start publishing right away" preference (localStorage, default on). */
+export function useAutoStart(): [boolean, (v: boolean) => void] {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem(AUTOSTART_KEY) !== "0"; } catch { return true; } });
+  return [on, (v) => { setOn(v); try { localStorage.setItem(AUTOSTART_KEY, v ? "1" : "0"); } catch { /* private mode */ } }];
+}
+/** Checkbox + dry-run hint shown next to the confirm / queue buttons. */
+export function AutoStartToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      <Checkbox label="Start publishing right away" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span>The extension's Dry run option decides whether it really uploads.</span>
+    </div>);
+}
+
 /** Settings > Data: every queue entry (all states), with Cancel / Release / Retry / Mark as published. The Claude session works "Waiting" ones one at a time. */
 export default function PublishQueueView() {
   const qc = useQueryClient();
@@ -98,7 +117,7 @@ export default function PublishQueueView() {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={!waiting} onClick={() => window.open(VINTED_PUBLISH_URL, "_blank")}>Publish waiting{waiting ? ` (${waiting})` : ""}</Button>
+        <Button size="sm" disabled={!waiting} onClick={() => startVintedRun()}>Publish waiting{waiting ? ` (${waiting})` : ""}</Button>
         <span className="text-xs text-muted">Needs the Vinted publisher extension (extension/README.md). Its popup sets dry run.</span>
       </div>
       <QueueList entries={queue.data} busy={act.isPending || marked.isPending} onAct={(id, a) => act.mutate({ id, a })}

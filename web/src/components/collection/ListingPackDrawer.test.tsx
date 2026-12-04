@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import ListingPackDrawer from "./ListingPackDrawer";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 const PACK = { platform: "vinted", strategy: "market", pct: 5, missing: [], items: [
@@ -98,4 +98,54 @@ it("a per-copy row saves only that copy's listing (the request carries copy)", a
   expect(bodies[0][1]).toMatchObject({ copy: 1, status: "listed" });
   expect(bodies[0][1].listings.map((l: { platform: string; asking_price: number }) => [l.platform, l.asking_price])).toEqual([["ebay", 2000], ["vinted", 1250]]);   // copy 2's ebay listing is not sent
   expect(bodies[1][1]).toMatchObject({ copy: 2, listings: [{ platform: "vinted", asking_price: 900 }] });
+});
+
+const URL_ = "https://www.vinted.nl/items/new#moc-publish";
+function stubQ(queue: unknown[], confirmRes: unknown = { queued: 1, failed: 0, results: [{ item_id: "s1", ok: true }] }) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, status: 200, text: async () => "{}",
+    json: async () => (String(url).includes("listing-pack") ? PACK : String(url).includes("/api/publish/queue") ? queue : String(url).includes("/api/publish/confirm") ? confirmRes : {}) })));
+}
+const confirmFirst = async () => { await screen.findByLabelText("Price 1"); await userEvent.click(screen.getAllByRole("button", { name: /Confirm publish on Vinted/ })[0]); };
+
+it("opens the Vinted publish tab after a successful confirm", async () => {
+  const open = vi.fn(() => ({})); vi.stubGlobal("open", open); stubQ([]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await confirmFirst();
+  await waitFor(() => expect(open).toHaveBeenCalledWith(URL_, "_blank"));
+});
+
+it("does not open a tab when the row was refused", async () => {
+  const open = vi.fn(() => ({})); vi.stubGlobal("open", open);
+  stubQ([], { queued: 0, failed: 1, results: [{ item_id: "s1", ok: false, error: "stack was sold" }] });
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await confirmFirst();
+  expect(await screen.findByText("stack was sold")).toBeTruthy();
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("does not open a tab when Start publishing right away is off", async () => {
+  const open = vi.fn(() => ({})); vi.stubGlobal("open", open); stubQ([]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await userEvent.click(await screen.findByRole("checkbox", { name: /Start publishing right away/ }));
+  expect(localStorage.getItem("moc.publish.autostart")).toBe("0");
+  await confirmFirst();
+  await waitFor(() => expect(screen.getByText(/Dry run/)).toBeTruthy());
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("does not open a second tab while an entry is publishing", async () => {
+  const open = vi.fn(() => ({})); vi.stubGlobal("open", open);
+  stubQ([{ id: "q9", item_id: "other", stack_id: "other", state: "publishing", mode: "create", url: null, error: null, photos: 1, payload: { title: "X", price: 100, currency: "EUR" }, updated_at: "" }]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await screen.findByText(/Claude is publishing|Publishing/);
+  await confirmFirst();
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /Confirm publish on Vinted/ })[0]).toBeTruthy());
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("shows the Publish waiting hint when the browser blocks the tab", async () => {
+  vi.stubGlobal("open", vi.fn(() => null)); stubQ([]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await confirmFirst();
+  expect(await screen.findByText(/blocked the Vinted tab/)).toBeTruthy();
 });

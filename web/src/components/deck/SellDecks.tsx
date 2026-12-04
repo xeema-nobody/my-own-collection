@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckLevel, type DeckListing, type ListingKind } from "../../lib/api";
 import PhotosPanel from "../collection/PhotosPanel";
+import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "../collection/PublishQueue";
 import { Badge, Button, Checkbox, Field, Input, Select } from "../ui";
 
 const KINDS: { value: ListingKind; label: string }[] = [{ value: "single", label: "One deck" }, { value: "bundle", label: "Bundle of 2-3 decks" }, { value: "mystery", label: "Mystery deck" }];
@@ -71,10 +72,12 @@ function Row({ l }: { l: DeckListing }) {
   const [sp, setSp] = useState(euros(l.price));
   const [fees, setFees] = useState("");
   const [ship, setShip] = useState("");
+  const [startNow, setStartNow] = useAutoStart();
+  const [blocked, setBlocked] = useState(false);
   const done = () => qc.invalidateQueries({ queryKey: ["deck-listings"] });
   const save = useMutation({ mutationFn: () => api.deckListingPatch(l.id, { title, description: desc, price: cents(price) }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.deckListingRedraft(l.id), onSuccess: (r) => { setTitle(r.title); setDesc(r.description); setPrice(euros(r.price)); done(); } });
-  const queue = useMutation({ mutationFn: async () => { await api.deckListingPatch(l.id, { title, description: desc, price: cents(price) }); return api.deckListingQueue(l.id); }, onSuccess: done });
+  const queue = useMutation({ mutationFn: async () => { await api.deckListingPatch(l.id, { title, description: desc, price: cents(price) }); return api.deckListingQueue(l.id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
   const del = useMutation({ mutationFn: () => api.deckListingDelete(l.id), onSuccess: done });
   const sell = useMutation({ mutationFn: () => api.deckListingSell(l.id, { price: cents(sp), fees: fees ? cents(fees) : undefined, shipping_paid: ship ? cents(ship) : undefined }),
     onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["decks"] }); qc.invalidateQueries({ queryKey: ["deck-cards"] }); } });
@@ -98,6 +101,8 @@ function Row({ l }: { l: DeckListing }) {
       <div className="flex flex-wrap items-center gap-2">
         {draft && <Button size="sm" variant="secondary" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>}
         {draft && <Button size="sm" disabled={queue.isPending || l.photos === 0} onClick={() => queue.mutate()}>Queue for Vinted</Button>}
+        {draft && <AutoStartToggle on={startNow} onChange={setStartNow} />}
+        {blocked && <span role="status" className="text-xs text-warn">{AUTOSTART_BLOCKED}</span>}
         {draft && l.photos === 0 && <span className="text-xs text-muted">Add at least one photo to queue.</span>}
         {l.state !== "sold" && <Button size="sm" variant="secondary" onClick={() => setSold((v) => !v)}>Mark sold</Button>}
         {draft && <Button size="sm" variant="ghost" disabled={del.isPending} onClick={() => del.mutate()}>Delete listing</Button>}

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type MysteryCandidate, type MysteryProduct as Product } from "../../lib/api";
 import { errorText } from "../QueryState";
 import PhotosPanel from "./PhotosPanel";
+import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "./PublishQueue";
 import { Badge, Button, Drawer, Field, Input } from "../ui";
 
 const euros = (c: number) => (c / 100).toFixed(2);
@@ -54,10 +55,12 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
   const [desc, setDesc] = useState(p.description);
   const [price, setPrice] = useState(euros(p.price));
   const [confirmDissolve, setConfirmDissolve] = useState(false);
+  const [startNow, setStartNow] = useAutoStart();
+  const [blocked, setBlocked] = useState(false);
   const done = () => { for (const k of ["mystery", "collection", "deck-cards", "places", "dashboard", "publish-queue"]) qc.invalidateQueries({ queryKey: [k] }); };
   const save = useMutation({ mutationFn: () => api.mysteryPatch(id, { title, description: desc, price: cents(price) ?? undefined }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.mysteryRedraft(id), onSuccess: done });
-  const queue = useMutation({ mutationFn: async () => { await api.mysteryPatch(id, { title, description: desc, price: cents(price) ?? undefined }); return api.mysteryQueue(id); }, onSuccess: done });
+  const queue = useMutation({ mutationFn: async () => { await api.mysteryPatch(id, { title, description: desc, price: cents(price) ?? undefined }); return api.mysteryQueue(id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
   const remove = useMutation({ mutationFn: (i: Product["items"][number]) => api.mysteryRemoveItems(id, [{ source: i.source, stack_id: i.stack_id, quantity: 1 }]), onSuccess: done });
   const dissolve = useMutation({ mutationFn: () => api.mysteryDissolve(id), onSuccess: () => { done(); setConfirmDissolve(false); onClose(); } });
   const err = (save.error ?? redraft.error ?? queue.error ?? remove.error ?? dissolve.error) as Error | null;
@@ -94,6 +97,8 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
           <div className="flex flex-wrap items-center gap-2">
             {editable && <Button size="sm" variant="secondary" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>}
             {editable && <Button size="sm" disabled={queue.isPending || p.photos === 0} onClick={() => queue.mutate()}>Queue for Vinted</Button>}
+            {editable && <AutoStartToggle on={startNow} onChange={setStartNow} />}
+            {blocked && <span role="status" className="text-xs text-warn">{AUTOSTART_BLOCKED}</span>}
             {editable && p.photos === 0 && <span className="text-xs text-muted">Add at least one photo to queue.</span>}
             {p.state === "queued" && <span className="text-xs text-muted">In the Vinted queue: cancel it (Settings, Data) to edit.</span>}
             {editable && <Button size="sm" variant="ghost" onClick={() => setConfirmDissolve(true)}>Dissolve</Button>}

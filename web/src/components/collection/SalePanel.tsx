@@ -23,7 +23,7 @@ const toDraft = (l: Listing): Draft => ({ platform: l.platform, price: String(l.
   notes: l.notes ?? "", shipping: l.shipping == null ? "" : String(l.shipping / 100) });
 const cents = (v: string) => Math.round(+v.replace(",", ".") * 100);
 
-const VINTED_STATE: Record<string, string> = { confirmed: "Waiting for the Claude session", publishing: "Claude is publishing it now", published: "Published", failed: "Failed" };
+const VINTED_STATE: Record<string, string> = { confirmed: "Confirmed: publishing starts in the Vinted tab (or press Publish waiting in Settings > Data)", publishing: "Claude is publishing it now", published: "Published", failed: "Failed" };
 
 /** Vinted publish state of one stack + the button that opens the Publish table (the per-item confirm there is the only approval). */
 function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: string | null; onPublish: (id: string) => void; label?: string }) {

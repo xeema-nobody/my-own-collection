@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PackItem, type PackStrategy, type VintedCondition, type VintedParcel } from "../../lib/api";
-import { QueueList, useMarkPublished } from "./PublishQueue";
+import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
 import { Button, Drawer, Field, Input, Select, Skeleton } from "../ui";
 
 type Edit = { title?: string; description?: string; price?: string; condition?: VintedCondition; parcel?: VintedParcel };
@@ -33,13 +33,20 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
   const queue = useQuery({ queryKey: ["publish-queue"], enabled: open && platform === "vinted", refetchInterval: open ? 5000 : false,
     queryFn: () => api.publishQueue(["confirmed", "publishing", "failed", "published"]) });
   const entryOf = (p: PackItem) => queue.data?.filter((q) => (q.stack_id ?? q.item_id) === (p.stack_id ?? p.item_id) && (q.copy ?? null) === (p.copy ?? null) && ACTIVE.includes(q.state))[0];
+  const [startNow, setStartNow] = useAutoStart();
+  const [blocked, setBlocked] = useState(false);
   const confirm = useMutation({
     mutationFn: (p: PackItem) => {
       const e = edits[p.item_id] ?? {};
       return api.publishConfirm([{ item_id: p.item_id, title: e.title ?? p.title, description: e.description ?? p.description, price: priceOf(p)!, currency: p.currency,
         condition: e.condition ?? p.vinted_condition, parcel: e.parcel ?? p.vinted_parcel }]);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["publish-queue"] }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["publish-queue"] });
+      setBlocked(false);
+      // a running tab takes the new item itself; only open a tab when nothing is publishing
+      if (startNow && r.results.some((x) => x.ok) && !queue.data?.some((q) => q.state === "publishing")) setBlocked(!startVintedRun());
+    },
   });
   const act = useMutation({ mutationFn: ({ id, a }: { id: string; a: "cancel" | "retry" | "release" }) => api.publishAct(id, a),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["publish-queue"] }) });
@@ -109,13 +116,15 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
               {platform === "vinted" && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2">
                   {entryOf(p)
-                    ? <span role="status" className="text-xs text-accent">{entryOf(p)!.state === "publishing" ? "Claude is publishing this now" : "Confirmed: waiting for the Claude session"}</span>
+                    ? <span role="status" className="text-xs text-accent">{entryOf(p)!.state === "publishing" ? "Claude is publishing this now" : "Confirmed: publishing starts in the Vinted tab. If nothing happens, press Publish waiting in Settings > Data."}</span>
                     : <Button size="sm" disabled={confirm.isPending || priceOf(p) === null || p.photos.length === 0 || !title.trim() || !desc.trim()}
                         onClick={() => confirm.mutate(p)}>{p.vinted_url ? "Confirm update on Vinted" : "Confirm publish on Vinted"}</Button>}
                   <span className="text-xs text-muted">{p.vinted_url ? "Has a Vinted link: updates that item's price and text." : "New Vinted item."}</span>
                 </div>)}
             </section>);
         })}
+        {platform === "vinted" && <AutoStartToggle on={startNow} onChange={setStartNow} />}
+        {blocked && <p role="status" className="text-xs text-warn">{AUTOSTART_BLOCKED}</p>}
         {refused && <p role="alert" className="text-danger">{refused}</p>}
         {confirm.error && <p role="alert" className="text-danger">{String((confirm.error as Error).message)}</p>}
         {platform === "vinted" && queue.data && queue.data.length > 0 && <QueueList entries={queue.data} busy={act.isPending || marked.isPending} onAct={(id, a) => act.mutate({ id, a })}
