@@ -20,7 +20,8 @@ case "${1:-start}" in
     fi
     CHROME="${FETCHER_CHROME_PATH:-/Applications/Google Chrome.app}"
     [ -e "$CHROME" ] || [ -n "${FETCHER_CHROME_PATH:-}" ] || { echo "Google Chrome not found in /Applications" >&2; exit 1; }
-    (cd "$ROOT/fetcher" && nohup "$PY" -m fetcher >>"$LOG" 2>&1 & echo $! >"$PIDFILE")
+    # own session / process group, no inherited stdin or pipes: killing the calling shell (or a `| tail` waiting on it) must not take the fetcher down or hang
+    (cd "$ROOT/fetcher" && set -m && nohup "$PY" -m fetcher </dev/null >>"$LOG" 2>&1 3>&- 4>&- & echo $! >"$PIDFILE") </dev/null
     for _ in $(seq 1 20); do healthy && {
       lsof -nP -iTCP:"${FETCHER_PORT:-8110}" -sTCP:LISTEN -t 2>/dev/null | head -1 >"$PIDFILE" || true
       echo "fetcher up at $URL (log: $LOG)"; exit 0; }; sleep 0.5; done
