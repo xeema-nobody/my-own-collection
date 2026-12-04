@@ -81,3 +81,9 @@ it("Mark as published posts the pasted item url as a published result, only for 
     expect(JSON.parse(String(c![1]!.body))).toEqual({ state: "published", url });
   });
 });
+
+it("shows the error text only on failed rows, not on removed ones", async () => {
+  renderQueue([e("1", "removed", { error: "no redirect after Upload: old" }), e("2", "failed", { error: "boom" })]);
+  expect(await screen.findByText("boom")).toBeTruthy();
+  expect(screen.queryByText(/old/)).toBeNull();
+});

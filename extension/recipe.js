@@ -176,6 +176,20 @@
     return best;
   }
 
+  /** Vinted's own validation messages on the open form (invalid fields, error texts), for the failure banner. Empty when none found. */
+  function formErrors(doc) {
+    const out = [];
+    const add = (t) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t && t.length < 200 && !out.includes(t)) out.push(t); };
+    for (const e of doc.querySelectorAll("[aria-invalid='true']")) {
+      const id = e.getAttribute("aria-describedby");
+      const d = id && doc.getElementById(id);
+      add(d ? d.textContent : "");
+      if (!d) add(`${e.getAttribute("data-testid") || e.name || "a field"} is invalid`);
+    }
+    for (const e of doc.querySelectorAll("[data-testid*='error'], [class*='Text__error'], [role='alert']")) add(e.innerText ?? e.textContent);
+    return out.slice(0, 4);
+  }
+
   /** Numeric item ids in a list of urls (published / failed queue entries). */
   function idsOf(urls) { return (urls || []).map(itemId).filter(Boolean); }
 
@@ -193,7 +207,7 @@
   }
 
   const api = { TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
-    setPhotos, readBack, fillForm, findItemLink, idsOf, checkItemTitle, itemUrl };
+    setPhotos, readBack, fillForm, findItemLink, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

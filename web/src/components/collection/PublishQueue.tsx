@@ -54,7 +54,7 @@ export function QueueList({ entries, busy, onAct, mark, title = "Vinted publish 
         <div key={q.id} className="flex flex-wrap items-center gap-2 text-xs">
           <span className="w-20 text-muted">{STATE_LABEL[q.state] ?? q.state}</span>
           <span className="min-w-0 flex-1 truncate">{label(q)}{q.payload.title} · {money(q.payload.price, q.payload.currency)}{q.mode === "update" ? " · update" : ""}</span>
-          {q.error && <span className="text-danger">{q.error}</span>}
+          {q.error && q.state === "failed" && <span className="min-w-0 max-w-full break-words text-danger">{q.error}</span>}      {/* only a failed row: removed / cancelled keep the old error as history */}
           {q.url && q.state === "published" && <a className="text-accent underline" href={q.url} target="_blank" rel="noreferrer">item</a>}
           {q.state === "confirmed" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "cancel")}>Cancel</Button>}
           {q.state === "publishing" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "release")}>Release</Button>}

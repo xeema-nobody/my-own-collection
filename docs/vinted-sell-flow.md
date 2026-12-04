@@ -110,3 +110,6 @@ Real run, 5 Singles queued, first one (Imposter Professor Oak, Celebrations: Cla
 4. Safety: when a run hits any failure after Upload was clicked (`uploading` / `readurl`), the run stops (already so) and must not auto-continue; keep that.
 5. Tests: recipe.test.js with the real overlay-link markup (no title, bare id href, several ids, known ids excluded, empty grid), the title check, backend report-from-failed, FE Mark as published.
 6. One-off repair of the existing failed entry (Imposter Professor Oak) with the real URL via the new action, and the 4 waiting items stay waiting. **Do not press Publish waiting or Retry before the fix is in.**
+
+## Upload blocked by a form validation error (2026-12-04)
+Vinted rejects some titles on submit (e.g. too many capital letters, Zacian LV.X / SWSH135); the page then stays on the form and the run ended with "no redirect after Upload: <page header>". The extension now reports Vinted's own message (`recipe.formErrors`: aria-invalid fields + error texts) instead. The entry is marked failed (check Vinted: nothing was uploaded in this case); edit the title in the pack drawer, then Retry. Queue rows show the error text only while failed. The exact capitals rule is not known: no automatic title rewrite yet.

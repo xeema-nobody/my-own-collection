@@ -99,7 +99,10 @@
     if (run.step === "uploading") {                       // Upload was clicked: from here an error marks the item failed
       for (let waited = 0; !path().includes("/member/"); waited++) {
         R.checkPage(env);
-        if (waited >= 30) throw new R.Guard("no redirect after Upload: " + document.body.innerText.slice(0, 200));
+        if (waited >= 30) {
+          const errs = R.formErrors(document);
+          throw new R.Guard("no redirect after Upload" + (errs.length ? ", Vinted says: " + errs.join(" | ") : " (no form error found; check the form in the tab)"));
+        }
         await sleep(1000);
       }
       await env.pause(2.0);

@@ -201,3 +201,15 @@ describe("uploaded item verification", () => {
     expect(R.itemUrl(document, "https://www.vinted.nl/items/11087385581-imposter-oak?referrer=catalog#top")).toBe("https://www.vinted.nl/items/11087385581-imposter-oak");
   });
 });
+
+describe("form errors", () => {
+  it("reads aria-invalid fields with their message and error texts", () => {
+    document.body.innerHTML = `<input data-testid="title--input" aria-invalid="true" aria-describedby="m"><span id="m">Title has too many capital letters</span>
+      <div data-testid="price-error">Price too low</div><div>fine</div>`;
+    expect(R.formErrors(document)).toEqual(["Title has too many capital letters", "Price too low"]);
+  });
+  it("empty when the form has no error", () => {
+    document.body.innerHTML = `<input data-testid="title--input"><p>Sell an item Photos Main</p>`;
+    expect(R.formErrors(document)).toEqual([]);
+  });
+});
