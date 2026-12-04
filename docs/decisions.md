@@ -664,8 +664,11 @@ User: store and fetch prices only for cards the user selects into the collection
 
 - **Cause**: `pokemon:swshp-SWSH135` (Zacian LV.X) got no graded prices. PriceCharting files it as `Zacian LV #SWSH135` under `Pokemon Celebrations` (name without `.X`, other set); alt.xyz writes `#135` and `Sword and Shield Black Star Promo`. Our query sent `SWSH135 ... SWSH Black Star Promos` and the filters needed the exact number, `swsh` and `promos`.
 - **Decision**: a promo code (`SWSH`, `SM`, `XY`, `BW`, `DP`, `HGSS`, `SVP` + digits, `match.PROMO_PREFIXES`) is unique, so the set is not required to match for it (PriceCharting, floor 0.5 overlap = score 0.8, still needs number, language and name), `X LV` accepts `X LV.X`, and alt.xyz gets bare digits, no abbreviation and plural-folded set words. Ordinary numbers are unchanged. Alternative rejected: loosening the matcher for everyone (wrong-set matches elsewhere); a manual confirm per card stays available.
-- **Verified live** on the card (graded PSA / CGC / BGS keys from both sources). Not verified: other promo families; PriceCharting's ungraded price for this card looks wrong (see roadmap log).
+- **Verified live** on the card (graded PSA / CGC / BGS keys from both sources). Not verified: other promo families.
 
 
 ## Vinted description footer (2026-12-04, user request)
 - Every generated Vinted description ends, after two empty lines, with the closing lines in `listing_pack.with_footer`: singles / slabs / sealed get "Minimum order €5: if this item costs less, I'm happy to combine it with others" + "Fair offers are welcome, just send me a message"; decks and mystery listings get only the offers line (always above the minimum). The 2000-character limit shortens the body, never the footer. `MIN_ORDER_EUR` is a constant. Only new drafts change: stored / queued listings keep their text until regenerated.
+
+## SWSH135 raw price check: no bug (2026-12-04)
+- The open question "PriceCharting raw $3.59 vs $362 on TCGplayer" was a unit misread: prices are integer cents. Live `/api/cards/pokemon:swshp-SWSH135/compare`: PriceCharting 359 (USD 3.59), TCGplayer 362 (USD 3.62) agree; the Celebrations-filed product is the right card. The only spread is Cardmarket (EUR 1.01 stale catalog, 1.10 web) vs the US sources (~3.3 EUR): a regional price gap, not a matching error. Headline = PriceCharting EUR 3.32 by the preference order. No code change; the raw headline does not need to ignore reprint-filed PriceCharting matches.
