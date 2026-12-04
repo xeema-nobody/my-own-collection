@@ -11,6 +11,8 @@
 - Result: 1322 passed, 15 deselected in **82 s** (was 445 s on a quiet machine). Slowest remaining test 1.1 s: no individual test is slow.
 - `scripts/fetcher.sh start` is detached (own process group, no inherited stdin) so a killed caller or a `| tail` never hangs or kills it.
 
+> Sections 12A-12D below are the original spec, kept for reference; what was actually built and measured is under "Results". Open follow-ups: dedicated test mongo (to allow 4+ workers), hook checks the working tree not the index, app-side `_slots` semaphore bound to one loop.
+
 ## 12A. Parallel backend tests (pytest-xdist)
 
 Goal: full `all` run ~25 s (3-4x), safe, deterministic.

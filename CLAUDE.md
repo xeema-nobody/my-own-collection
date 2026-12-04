@@ -42,7 +42,7 @@ Never `docker compose down -v` (deletes the mongo volume = all collection data).
 
 ## Workflow: trunk-based
 
-Work directly on `main`. Do NOT create feature branches (no `git checkout -b`, no worktrees for features). Main is the rule: small verified commits straight to `main` (conventional message); if something breaks, fix it forward on `main` and reprioritise in `docs/roadmap.md`, never park work on a branch. Never push unless the user asks. Never leave uncommitted work from an earlier task mixed with a new one: commit or ask first.
+Work directly on `main`. Do NOT create feature branches (no `git checkout -b`, no worktrees for features). Main is the rule: small verified commits straight to `main` (conventional message); if something breaks, fix it forward on `main` and reprioritise in `docs/roadmap.md`, never park work on a branch. Never push unless the user asks. Commits run `.githooks/pre-commit` (staged backend tests + `tsc` + vitest related) once `scripts/setup-hooks.sh` was run; `--no-verify` only when the user agrees. Long test runs: always wrap in `timeout` (e.g. `timeout 600 scripts/test.sh ...`) and run in the background once. Never leave uncommitted work from an earlier task mixed with a new one: commit or ask first.
 
 ## Conventions
 
