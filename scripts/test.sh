@@ -32,7 +32,7 @@ fe() { docker compose exec -T web npx vitest "$@"; }
 
 run_backend() {   # run_backend <workers|""> <pytest args...>
   local n="$1"; shift
-  docker compose run --rm -T -v "$PWD/tests:/code/tests" -v "$PWD/lan:/code/lan" -v "$PWD/pytest.ini:/code/pytest.ini" -v "$PWD/app:/code/app" app \
+  docker compose run --rm -T -e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$PWD/tests:/code/tests" -v "$PWD/lan:/code/lan" -v "$PWD/pytest.ini:/code/pytest.ini" -v "$PWD/app:/code/app" app \
     sh -c 'pip install -q pytest pytest-asyncio hypothesis pytest-timeout pytest-xdist 2>&1 | tail -0; n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"' sh "$n" "$@"
 }
 
@@ -47,7 +47,10 @@ case "$mode" in
     if [ "$mode" = fast ]; then list="$(changed)"; else list="$(staged)"; fi
     files=(); while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(backend_files "$list")
     if [ ${#files[@]} -eq 0 ]; then echo "no changed tests / matching services: pass files, or use 'all'" >&2; exit 0; fi
-    run_backend "$(workers_for ${#files[@]})" "${files[@]}" ;;
+    # pytest exit 5 = everything deselected (e.g. only `slow` files changed): not a failure for fast / staged
+    rc=0; run_backend "$(workers_for ${#files[@]})" "${files[@]}" || rc=$?
+    if [ "$rc" -eq 5 ]; then echo "only slow tests selected: skipped (use 'full' or -m slow)" >&2; exit 0; fi
+    exit "$rc" ;;
   fe)
     shift || true
     if [ "${1:-}" = all ]; then fe run
