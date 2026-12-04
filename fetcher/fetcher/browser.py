@@ -60,7 +60,19 @@ class ChromePage:
             return ""
 
     async def content(self):
-        return await self._p.content()
+        """HTML snapshot. Playwright refuses while the page is navigating ("Unable to retrieve content because the page is
+        navigating"): wait for the load to settle and retry a few times before giving up."""
+        for attempt in range(5):
+            try:
+                return await self._p.content()
+            except Exception as e:
+                if "navigating" not in str(e) or attempt == 4:
+                    raise
+                try:
+                    await self._p.wait_for_load_state("domcontentloaded", timeout=5000)
+                except Exception:
+                    pass
+                await asyncio.sleep(0.5)
 
     async def wait_for_selector(self, selector, timeout_s):
         await self._p.wait_for_selector(selector, timeout=timeout_s * 1000)
