@@ -28,13 +28,14 @@ tests/  docs/
 ```bash
 docker compose up -d --build          # mongo + api :8100 + web :5180 (vite dev)
 docker compose restart app            # backend has no --reload; restart after edits
-docker compose run --rm -v $PWD/tests:/code/tests -v $PWD/lan:/code/lan -v $PWD/pytest.ini:/code/pytest.ini app sh -c "pip install -q pytest pytest-asyncio hypothesis && python -m pytest"
+scripts/test.sh                       # BE tests of the files changed since HEAD (fast); also: scripts/test.sh tests/test_x.py | all (~7 min) | full (+ slow OCR tests)
 docker compose exec web npx tsc --noEmit   # FE typecheck
 docker compose exec web npm test         # FE vitest (jsdom, fetch mocked); if 5 s timeouts under load: npx vitest run --testTimeout=30000 --no-file-parallelism
 scripts/lan.sh setup|up|down|status    # phone scanning gate (docs/README.md)
 scripts/backup.sh                     # mongodump -> backups/ (docs/backup.md)
 scripts/restore.sh <file> [--to-scratch]   # restore / verify a dump
 ```
+**Tests: run only the affected files while working (`scripts/test.sh`). The whole suite (`all`) and `full` only when the user asks or once before reporting a big change; never in a polling loop.** Slow OCR / accuracy files are marked `slow` and skipped by default (`tests/conftest.py` SLOW_FILES).
 Never `docker compose down -v` (deletes the mongo volume = all collection data).
 
 ## Workflow: trunk-based
