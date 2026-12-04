@@ -349,3 +349,31 @@ async def test_alt_no_sold_tiles_is_not_found():
             return FetchResponse("error", detail="TimeoutError: Page.wait_for_selector a[href^=\"/itm/\"]")
     res = await get_provider("altxyz").fetch(STAR_CARD, Timeout(), today=TODAY)
     assert res.status == "not_found"
+
+
+# --- promo numbers (SWSH135): shops write '#135' / file the reprint under Celebrations
+ZACIAN = {"_id": "pokemon:swshp-SWSH135", "name": "Zacian LV.X", "number": "SWSH135", "language": "en",
+          "rarity": "Promo", "set": {"id": "swshp", "name": "SWSH Black Star Promos"}}
+
+
+def test_alt_search_url_promo_number_uses_bare_digits_and_no_abbreviation():
+    assert altxyz.search_url(ZACIAN).endswith("query=Zacian%20LV.X%20135%20Black%20Star%20Promos")
+
+
+def test_alt_tile_matches_promo_number_and_set_words():
+    t = {"title": "2021 Pokemon Sword and Shield Black Star Promo Celebrations Collection Holo",
+         "name": "Zacian Lv X", "number": "135"}
+    assert altxyz.tile_matches(ZACIAN, t)
+    assert not altxyz.tile_matches(ZACIAN, {**t, "number": "136"})
+    assert not altxyz.tile_matches(ZACIAN, {**t, "title": t["title"].replace("Black Star Promo", "Basics")})
+
+
+def test_pricecharting_promo_reprint_in_other_set_is_matched():
+    from app.providers.price.base import Candidate
+    c = Candidate("https://pc/zacian-lv-swsh135", "Zacian LV #SWSH135", "Zacian LV", "Pokemon Celebrations",
+                  "SWSH135", "en")
+    assert pick(ZACIAN, [c])[0] is c
+    plain = {**ZACIAN, "number": "135"}                 # not a promo code: set still has to match
+    assert pick(plain, [Candidate("u", "Zacian LV", "Zacian LV", "Pokemon Celebrations", "135", "en")])[0] is None
+    other = Candidate("u", "Zacian V #SWSH135", "Zacian V", "Pokemon Promo", "SWSH135", "en")
+    assert pick(ZACIAN, [other])[0] is None

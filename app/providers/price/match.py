@@ -36,6 +36,25 @@ def norm(s: str | None) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", s)).strip()
 
 
+# promo number families: 'SWSH135' is promo no. 135, which shops often write as plain '135' or file under a reprint set
+PROMO_PREFIXES = ("swsh", "sm", "xy", "bw", "dp", "hgss", "svp")
+
+
+def promo_number(n: str | None) -> tuple[str, str] | None:
+    """('swsh', '135') for 'SWSH135'; None for ordinary numbers."""
+    m = re.fullmatch(r"([a-z]+)(\d+)", norm_number(n))
+    return (m.group(1), m.group(2)) if m and m.group(1) in PROMO_PREFIXES else None
+
+
+def same_number(card_number: str | None, shop_number: str | None) -> bool:
+    """Equal numbers, or a promo code against its bare digits ('SWSH135' vs '135')."""
+    a, b = norm_number(card_number), norm_number(shop_number)
+    if a == b:
+        return True
+    pa, pb = promo_number(a), promo_number(b)
+    return bool((pa and b == pa[1]) or (pb and a == pb[1]))
+
+
 def norm_number(n: str | None) -> str:
     n = (n or "").split("/")[0].strip().lower()
     m = re.fullmatch(r"([a-z]*)0*(\d+)([a-z]*)", n)
@@ -87,12 +106,16 @@ def score(card: dict, cand: Candidate) -> float:
         return 0.0
     card_base, card_has_variant = _core(card["name"])
     cand_base, cand_has_variant = _core(cand.name)
-    if cand_base != card_base:
+    promo = promo_number(card.get("number")) is not None
+    # PriceCharting drops the '.X' of 'Zacian LV.X' ('Zacian LV'); only trusted together with a promo number
+    if cand_base != card_base and not (promo and card_base == f"{cand_base} x" and cand_base.endswith(" lv")):
         return 0.0
     want = _tokens((card.get("set") or {}).get("name") or "")
     want = (want - SET_NOISE) or want
     have = _tokens(cand.set_name)
     set_part = len(want & have) / len(want) if want else 0.5
+    if promo:       # promo numbers are unique; shops file reprints under another set (SWSH135 under Celebrations)
+        set_part = max(set_part, 0.5)
     s = 0.6 + 0.4 * set_part
     if cand_has_variant and not card_has_variant:
         s -= VARIANT_PENALTY

@@ -12,7 +12,7 @@ from app.providers.fetcher import FetcherClient
 from app.providers.price.base import (
     GRADER_RE, AdapterResult, Sale, grade_from_title, parse_money, sold_points)
 from app.providers.price.match import (
-    STAR, _tokens, language_of, norm, norm_number, search_name, strip_variant)
+    PROMO_PREFIXES, STAR, _tokens, language_of, norm, promo_number, same_number, search_name, strip_variant)
 from app.providers.price.resolve import safe_fetch
 
 SOURCE = "altxyz"
@@ -27,7 +27,12 @@ def search_url(card: dict) -> str:
     rarity = card.get("rarity")
     if norm(rarity) in norm(set_name):     # 'Classic Collection' in 'Celebrations: Classic Collection'
         rarity = None
-    parts = [search_name(card["name"]), card["number"], " ".join(set_name.split()), rarity]
+    number = card["number"]
+    promo = promo_number(number)
+    if promo:       # alt titles say '#135' and 'Sword and Shield', never 'SWSH135' / 'SWSH'
+        number = promo[1]
+        set_name = " ".join(w for w in set_name.split() if norm(w) not in PROMO_PREFIXES)
+    parts = [search_name(card["name"]), number, " ".join(set_name.split()), rarity]
     return f"{BASE}/browse?query={quote(' '.join(p for p in parts if p))}"
 
 
@@ -78,9 +83,14 @@ def parse_tiles(html: str) -> list[dict]:
     return out
 
 
+def _set_tokens(text: str) -> set[str]:
+    """Set words without promo abbreviations ('SWSH'), plural folded ('Promos' = 'Promo')."""
+    return {t.removesuffix("s") for t in _tokens(text) if t not in PROMO_PREFIXES}
+
+
 def tile_matches(card: dict, t: dict, check_rarity: bool = True) -> bool:
     """Same card and print: number + base name, set tokens and rarity inside the tile title."""
-    if norm_number(t["number"]) != norm_number(card["number"]):
+    if not same_number(card["number"], t["number"]):
         return False
     # the star is "Gold Star" in the tile title, not in its name field
     star = STAR in card["name"]
@@ -89,7 +99,7 @@ def tile_matches(card: dict, t: dict, check_rarity: bool = True) -> bool:
         return False
     if language_of(t["title"]) != (card.get("language") or "en"):
         return False
-    if not _tokens((card.get("set") or {}).get("name") or "") <= _tokens(t["title"]):
+    if not _set_tokens((card.get("set") or {}).get("name") or "") <= _set_tokens(t["title"]):
         return False
     rarity = norm(card.get("rarity"))
     return not (check_rarity and rarity) or rarity in norm(t["title"])
