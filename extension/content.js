@@ -189,7 +189,13 @@
       const s = await bg({ t: "settings" });
       history.replaceState(null, "", location.pathname + location.search);
       run = { active: true, dry: s.dry, step: "claim", published: 0, item: null };
-      await bg({ t: "start", run });
+      const started = await bg({ t: "start", run });
+      if (started && started.busy) {
+        banner("A publish run is already working in another tab; this item stays queued and is taken next.", "info");
+        await sleep(4000);
+        await bg({ t: "closeTab" });
+        return;                                                    // touch nothing else: no claim, no queue call
+      }
       run = await bg({ t: "state" });
     }
     if (!run) return;

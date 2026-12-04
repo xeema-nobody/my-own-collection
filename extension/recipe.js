@@ -215,7 +215,13 @@
     return (href || loc).split("?")[0].split("#")[0];
   }
 
-  const api = { TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
+  /** A stored run blocks a new start only while its tab still exists, on vinted.nl, and is another tab than the asker. */
+  function isLiveRun(run, tab, askerTab) {
+    if (!run || run.tab == null || run.tab === askerTab) return false;
+    return !!tab && /^https:\/\/([^/]+\.)?vinted\.nl(\/|$)/.test(String(tab.url || ""));
+  }
+
+  const api = { isLiveRun, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
     setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;

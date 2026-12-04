@@ -1,4 +1,6 @@
 /* Service worker: the only place that talks to the app (http://localhost:8100) and holds run state. */
+importScripts("recipe.js");                                   // MocRecipe.isLiveRun (pure, tested in test/recipe.test.js)
+const isLiveRun = (...a) => MocRecipe.isLiveRun(...a);
 const API = "http://localhost:8100";
 const DEFAULTS = { dry: true, maxPerDay: 10, minGapS: 90 };
 
@@ -37,7 +39,16 @@ async function handle(msg, sender) {
       const { run } = await chrome.storage.session.get("run");
       return run && (run.tab === tab || msg.any) ? run : null;       // only the tab that started the run works it
     }
-    case "start": await chrome.storage.session.set({ run: { ...msg.run, tab } }); return true;
+    case "start": {
+      const { run } = await chrome.storage.session.get("run");
+      if (run && run.tab != null && run.tab !== tab) {
+        const other = await chrome.tabs.get(run.tab).catch(() => null);        // tab gone = stale run, replaced
+        if (isLiveRun(run, other, tab)) return { ok: false, busy: true };
+      }
+      await chrome.storage.session.set({ run: { ...msg.run, tab } });
+      return { ok: true };
+    }
+    case "closeTab": if (tab != null) await chrome.tabs.remove(tab); return true;
     case "save": {
       const { run } = await chrome.storage.session.get("run");
       if (!run || run.tab !== tab) return false;

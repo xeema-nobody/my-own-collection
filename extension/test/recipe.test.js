@@ -226,3 +226,16 @@ describe("form errors", () => {
     expect(R.formErrors(document)).toEqual([]);
   });
 });
+
+describe("isLiveRun", () => {
+  const run = { tab: 5 };
+  const tab = (url) => ({ id: 5, url });
+  it("is live when another vinted.nl tab holds the run", () => expect(R.isLiveRun(run, tab("https://www.vinted.nl/items/new"), 9)).toBe(true));
+  it("is stale when the tab is gone", () => expect(R.isLiveRun(run, null, 9)).toBe(false));
+  it("is stale when the tab left vinted.nl", () => expect(R.isLiveRun(run, tab("https://example.com/"), 9)).toBe(false));
+  it("is not blocking for the run's own tab or without a run", () => {
+    expect(R.isLiveRun(run, tab("https://www.vinted.nl/"), 5)).toBe(false);
+    expect(R.isLiveRun(null, tab("https://www.vinted.nl/"), 9)).toBe(false);
+  });
+  it("does not match look-alike hosts", () => expect(R.isLiveRun(run, tab("https://vinted.nl.evil.com/"), 9)).toBe(false));
+});
