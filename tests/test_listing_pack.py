@@ -143,6 +143,27 @@ def test_text_trainer_gallery_dropped_when_number_says_it():
     assert "sleeve" not in desc and "toploader" not in desc and "📦" in desc and "💬" in desc
 
 
+def test_text_reprint_sets_use_a_vinted_set_name_and_no_old_number():
+    from app.services.listing_pack import _text
+    card = {"name": "Cleffa", "number": "20", "variants": ["holofoil"], "set": {"id": "cel25c", "name": "Celebrations: Classic Collection"}}
+    title, desc = _text(_row(card))
+    assert title == "Cleffa - Celebrations 25th - Near Mint"
+    assert desc.startswith("✨ Cleffa - Celebrations 25th\n") and "Classic Collection" not in desc and "20" not in desc.split("\n")[0]
+    oak = {**card, "name": "Imposter Professor Oak", "number": "73"}
+    assert _text(_row(oak))[0] == "Imposter Professor Oak - Celebrations 25th - Near Mint"
+    assert _text(_row({**card, "set": {"id": "me55c", "name": "30th Celebration: Classic Collection"}}))[0] == "Cleffa - 30th Celebration - Near Mint"
+    assert _text(_row({**card, "set": {"id": "30th-c", "name": "30th Classic Collection"}}))[0] == "Cleffa - 30th Classic Collection - Near Mint"
+
+
+def test_text_main_celebrations_keeps_its_number_and_svp_names_are_unified():
+    from app.services.listing_pack import _text
+    lugia = {"name": "Lugia", "number": "22", "variants": ["holofoil"], "set": {"id": "cel25", "name": "Celebrations"}}
+    assert _text(_row(lugia))[0] == "Lugia - Celebrations 22 - Near Mint"
+    for n in ("SVP Black Star Promos", "Scarlet & Violet Black Star Promos", "Scarlet & Violet Promos"):
+        pk = {"name": "Toxel", "number": "119", "variants": ["holofoil"], "set": {"id": "svp", "name": n}}
+        assert _text(_row(pk))[0] == "Toxel - Scarlet & Violet Promos 119 - Near Mint"
+
+
 def test_text_variant_only_when_card_has_several_and_never_rarity():
     from app.services.listing_pack import _text
     card = {"name": "Alcremie VMAX", "number": "23", "rarity": "Rare Holo VMAX", "variants": ["normal", "holofoil"],

@@ -68,8 +68,23 @@ def price_for(row: dict, strategy: str, pct: int) -> int | None:
 GALLERY = {"TG": " Trainer Gallery", "GG": " Galarian Gallery"}
 
 
+# Catalog set id -> the name buyers know on Vinted (the catalog name is wrong or inconsistent for titles).
+SET_LABEL = {"cel25c": "Celebrations 25th", "me55c": "30th Celebration", "svp": "Scarlet & Violet Promos"}
+# Special reprint sets: many cards look exactly like the old print and the catalog number is the OLD set's number
+# (Cleffa 20 in Celebrations: Classic Collection), so titles / descriptions carry set and name only, no number.
+REPRINT_SETS = {"cel25c", "me55c", "30th-c"}
+
+
+def _card_number(c: dict) -> str:
+    """Number shown in titles: empty for reprint sets (the number is the old set's, it would mislead)."""
+    return "" if (c.get("set") or {}).get("id") in REPRINT_SETS else str(c.get("number", ""))
+
+
 def _set_label(c: dict) -> str:
     """Set name for titles, e.g. 'Lost Origin Trainer Gallery' + TG09 -> 'Lost Origin' (the TG prefix says it)."""
+    sid = (c.get("set") or {}).get("id")
+    if sid in SET_LABEL:
+        return SET_LABEL[sid]
     name, num = (c.get("set") or {}).get("name", ""), str(c.get("number", ""))
     suffix = GALLERY.get(num[:2].upper()) if num[2:3].isdigit() else None
     return name[:-len(suffix)] if suffix and name.endswith(suffix) else name
@@ -100,7 +115,7 @@ def _text(row: dict) -> tuple[str, str]:
         return _sealed_text(row)
     it, c = row["item"], row["card"] or {}
     g = it.get("grading")
-    name, label, num = c.get("name", "Card"), _set_label(c), c.get("number", "")
+    name, label, num = c.get("name", "Card"), _set_label(c), _card_number(c)
     where = f"{label} {num}".strip()
     lines = [f"✨ {name} - {where}"]
     if it.get("variant") and len(c.get("variants") or []) > 1:  # only worth saying when the card has several versions
