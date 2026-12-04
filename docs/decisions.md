@@ -678,3 +678,8 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Decision**: pick the highest-id card not already known to the queue, open it, accept only if the item page title equals the payload title, report the canonical URL. A wrong item is never reported; a mismatch fails the entry (check Vinted).
 - **Repair**: failed entries can be marked published with the real URL (backend allows published from failed). Retry stays for failures where nothing was uploaded; it warns for the profile error.
 - Details and plan: `docs/vinted-sell-flow.md` "Bug 2026-12-04". **Built 2026-12-04.**
+
+## Vinted publish: failures after Upload say what was seen, and stay recoverable (2026-12-04, roadmap 6e)
+- **Why**: the id-based pick failed once on a live listing and the message was identical to the old title-match failure, so a stale extension build and a real miss cannot be told apart.
+- **Decision**: the extension shows its version, a "not found" error carries what the page contained, the search is more patient (30 s, one reload), and every failure after Upload is shown as "probably live: check Vinted, Mark as published". The app never guesses a URL itself and Vinted's private API is not used (403 without Vinted's own headers).
+- Details: `docs/vinted-sell-flow.md` "Bug 2026-12-04b".

@@ -113,3 +113,23 @@ Real run, 5 Singles queued, first one (Imposter Professor Oak, Celebrations: Cla
 
 ## Upload blocked by a form validation error (2026-12-04)
 Vinted rejects some titles on submit (e.g. too many capital letters, Zacian LV.X / SWSH135); the page then stays on the form and the run ended with "no redirect after Upload: <page header>". The extension now reports Vinted's own message (`recipe.formErrors`: aria-invalid fields + error texts) instead. The entry is marked failed (check Vinted: nothing was uploaded in this case); edit the title in the pack drawer, then Retry. Queue rows show the error text only while failed. The exact capitals rule is not known: no automatic title rewrite yet.
+
+## Bug 2026-12-04b: id pick still reports "uploaded item not found on the profile page" (Cleffa copy 2) - analysis, plan, not built
+Real run after the first fix: Cleffa (copy 2) was uploaded and live (`/items/11087738719-cleffa-celebrations-classic-collection-20-near-mint`), the "Item listed" dialog was open on the profile, banner "uploaded item not found on the profile page (marked failed: check Vinted)". Repaired by hand with Mark as published (copy 2 listed).
+
+**Verified live afterwards (read-only, Chrome):**
+- Profile `/member/132135326` has 10 `a[data-testid$='--overlay-link']` cards, newest first, hrefs are **relative** (`/items/11087738719`), Cleffa is the highest id and not among the known ids (known = Oak `11087385581` and older). Item page h1 and `link[rel=canonical]` match the payload title / slug URL exactly. So the pick logic (highest unknown id) and the title check are right **for the settled page**; opening the card by id is what the user suggested ("click it to see the url"), and that is what `readurl` already does (navigates to the candidate, reads canonical).
+- Vinted's JSON API (`/api/v2/wardrobe/<id>/items`) answers 403 to a plain same-origin fetch (needs Vinted's own CSRF / anon headers): not an option, and not worth fighting.
+
+**Not proven (cannot be reproduced without uploading):** why the poll saw no new card for the whole window. Candidates, most likely first:
+1. The page was still the old content script (extension not reloaded, or the Vinted tab predates the reload): the old code fails immediately with the same message. The message is identical in old and new code, so the failure cannot tell them apart. Fix: show the extension version in the banner and popup, and bump it (0.1.0 -> 0.2.0) so a stale build is obvious.
+2. The grid renders only after the first paint of the profile / after the success dialog (card list lazy / hidden behind the dialog, "Processing" card without overlay link yet) and 15 s was not enough or the list needed a nudge.
+3. Race on the queue read (known ids) - unlikely, the entry had no url.
+
+**Plan (extension/content.js, recipe.js, manifest, popup, FE):**
+1. Diagnostics: on "not found" the Guard message carries what was seen: `overlay=<n> items=<n> ids=[first 5] known=<n> waited=<s>s ext=<version>` (helper `recipe.describeProfile(doc, known)`), so the next failure explains itself.
+2. More patient and sturdier search: poll up to 30 s, scrolling the page top / grid into view each few seconds (lazy render), then **one reload** of the profile (run state flag `reloaded`, so no loop) and another 20 s, then fail.
+3. Extension version in the banner text and popup; bump manifest to 0.2.0; README step "reload the extension AND refresh the Vinted tab".
+4. Failures after Upload are tagged "after Upload:" and the failed row (Settings > Data, pack drawer, stack Publication block) shows "Upload was clicked: probably live on Vinted, check your profile, then Mark as published (Retry creates a second listing)". The stack Publication block (Failed state) gets the same Mark as published action as the queue row (today only Remove Vinted record / Publish).
+5. Tests: recipe.test.js (describeProfile with real overlay markup, relative hrefs, empty grid), FE tests for the hint and the Publication block action.
+6. Docs: this section -> fixed, extension/README.md, roadmap 6e + changelog, decisions.md, docs/README.md.
