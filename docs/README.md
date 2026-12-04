@@ -58,6 +58,7 @@ Tests: see `CLAUDE.md` for the commands. Backend: `scripts/test.sh` (pytest in t
 - `architecture.md` - technical design, data model, API
 - `pricing.md` - price semantics, valuation rules, sources
 - `grading-upside.md` - Step 11 (built): graded 8 / 9 / 10 prices and net after fee on the Singles list
+- `grading-population.md` - Step 13 (planned): population per grade next to those columns
 - `decisions.md` - discovery answers and source findings
 - `backup.md` - backup, verify, restore, scheduling
 - `roadmap.md` - what is done, your pending operator tasks, open next steps
