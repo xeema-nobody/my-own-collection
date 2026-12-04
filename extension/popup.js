@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 async function refresh() {
   const s = await chrome.runtime.sendMessage({ t: "settings" });
   const run = await chrome.runtime.sendMessage({ t: "state", any: true });
+  $("ver").textContent = "v" + chrome.runtime.getManifest().version;
   $("dry").checked = s.dry;
   $("info").textContent = `Today: ${s.day.n}/${s.maxPerDay} uploaded. ` + (run ? `Run active (${run.dry ? "dry" : "real"}, ${run.step}).` : "No run active.");
 }

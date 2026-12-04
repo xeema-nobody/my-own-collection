@@ -22,6 +22,8 @@
     },
   };
 
+  const VERSION = chrome.runtime.getManifest().version;
+
   function banner(text, kind, onStop) {
     let b = document.getElementById("moc-banner");
     if (!b) {
@@ -32,7 +34,7 @@
     }
     b.style.background = kind === "error" ? "#b3261e" : kind === "done" ? "#1b6e3c" : "#1d3557";
     b.style.color = "#fff";
-    b.textContent = "my-own-collection: " + text;
+    b.textContent = `my-own-collection v${VERSION}: ` + text;
     if (onStop) {
       const x = document.createElement("button");
       x.textContent = "Stop";
@@ -111,13 +113,36 @@
       const q = await bg({ t: "api", method: "GET", path: "/api/publish/queue?state=published&state=failed" });
       if (q.status !== 200) throw new R.Guard(`app answered ${q.status} on the queue read; check Vinted for the new item`);
       const known = R.idsOf((q.body || []).map((e) => e.url));
-      let href = null;
-      for (let w = 0; !(href = R.findItemLink(document, known)); w++) {   // the new card appears once Vinted has processed it
-        R.checkPage(env);
-        if (w >= 15) throw new R.Guard("uploaded item not found on the profile page");
-        await sleep(1000);
+      const scrollNudge = () => {
+        document.querySelector("[class*='feed-grid']")?.scrollIntoView({ block: "center" });
+        window.scrollTo(0, document.body.scrollHeight);   // lazy grid; never touches the "Item listed" dialog
+      };
+      const poll = async (secs) => {
+        for (let w = 0; w < secs; w++) {
+          const h = R.findItemLink(document, known);
+          if (h) return h;
+          R.checkPage(env);
+          if (w % 3 === 2) scrollNudge();
+          await sleep(1000);
+        }
+        return R.findItemLink(document, known);
+      };
+      let href = null, waited = 0;
+      if (!run.reloaded) {
+        href = await poll(30);
+        waited = 30;
+        if (!href) {                                      // once: reload the profile (flag saved first, so no loop)
+          await bg({ t: "save", patch: { reloaded: true } });
+          location.reload();
+          return;
+        }
+      } else {
+        waited = 30;
+        href = await poll(20);
+        waited += 20;
       }
-      await bg({ t: "save", patch: { step: "readurl" } });
+      if (!href) throw new R.Guard(`uploaded item not found on the profile page (${R.describeProfile(document, known)} waited=${waited}s ext=${VERSION})`);
+      await bg({ t: "save", patch: { step: "readurl", reloaded: false } });
       location.href = href;
       return;
     }
@@ -150,6 +175,7 @@
 
   async function guardStop(run, e) {
     const uploadClicked = ["uploading", "readurl"].includes(run.step);
+    if (uploadClicked) e = new R.Guard("after Upload: " + e.message);
     if (run.item) {
       if (uploadClicked) await bg({ t: "api", method: "POST", path: `/api/publish/queue/${run.item.id}/result`, json: { state: "failed", error: String(e.message).slice(0, 500) } });
       else await release(run);

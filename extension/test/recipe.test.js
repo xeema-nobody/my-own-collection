@@ -186,6 +186,19 @@ describe("profile page", () => {
   });
 });
 
+describe("describeProfile", () => {
+  const rel = (id) => card(id, "");
+  it("summarises overlay cards with relative hrefs: counts, first 5 ids, known", () => {
+    document.body.innerHTML = ["11087738719", "11087385581", "10500000000", "9242890736", "9000000001", "8000000001", "7000000001"].map(rel).join("");
+    expect(R.describeProfile(document, ["11087385581", 5])).toBe("overlay=7 items=7 ids=[11087738719,11087385581,10500000000,9242890736,9000000001] known=2");
+  });
+  it("empty grid", () => {
+    document.body.innerHTML = `<div class="feed-grid"></div>`;
+    expect(R.describeProfile(document, [])).toBe("overlay=0 items=0 ids=[] known=0");
+    expect(R.describeProfile(document, undefined)).toBe("overlay=0 items=0 ids=[] known=0");
+  });
+});
+
 describe("uploaded item verification", () => {
   it("accepts the same title (trim, case-insensitive)", () => {
     expect(() => R.checkItemTitle("  Imposter Professor Oak - Celebrations: Classic Collection 73 ", "imposter professor oak - celebrations: classic collection 73")).not.toThrow();

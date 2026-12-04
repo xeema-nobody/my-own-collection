@@ -8,7 +8,9 @@ Chrome MV3 extension that works the app's publish queue in your own logged-in Vi
 3. The extension ID must be `bimomfclaapdbjclnekkhegdlpjcnnkb` (pinned by the manifest key; the backend allows only this origin). Pin the extension icon to the toolbar.
 4. Be logged in to https://www.vinted.nl in this Chrome.
 
-After editing extension files: click the reload icon on its card in `chrome://extensions`.
+After editing extension files: click the reload icon on its card in `chrome://extensions` **and refresh every open Vinted tab** (the old content script stays in tabs opened before the reload). Check the version: the banner on Vinted and the popup show `v<version>` (now 0.2.0); an old or missing version means a stale tab.
+
+Failures after Upload was clicked are reported as `after Upload: ...` and stop the run: the item is probably live, check the profile, then Mark as published in the app (Retry creates a second listing). "uploaded item not found" carries what the page held (`overlay= items= ids=[..] known= waited= ext=`); the search polls 30 s (scrolling), reloads the profile once, polls 20 s more.
 
 ## Dry run on one queued card
 1. App: confirm one card with "Publish on Vinted" (collection drawer). Leave `docker compose up` running (API on :8100).

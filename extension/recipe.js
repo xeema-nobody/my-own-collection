@@ -176,6 +176,15 @@
     return best;
   }
 
+  /** One-line summary of what the profile page holds, for the "not found" failure: overlay-link count, /items/ link count,
+   * first 5 item ids found, number of ids the queue already knows. hrefs may be relative (/items/<id>). */
+  function describeProfile(doc, known) {
+    const overlay = doc.querySelectorAll(OVERLAY).length;
+    const links = [...doc.querySelectorAll(ITEM_HREF)];
+    const ids = links.map((a) => itemId(a.href || a.getAttribute("href"))).filter(Boolean);
+    return `overlay=${overlay} items=${links.length} ids=[${ids.slice(0, 5).join(",")}] known=${new Set([...(known || [])].map(String)).size}`;
+  }
+
   /** Vinted's own validation messages on the open form (invalid fields, error texts), for the failure banner. Empty when none found. */
   function formErrors(doc) {
     const out = [];
@@ -207,7 +216,7 @@
   }
 
   const api = { TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
-    setPhotos, readBack, fillForm, findItemLink, formErrors, idsOf, checkItemTitle, itemUrl };
+    setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
