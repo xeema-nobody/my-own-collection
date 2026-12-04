@@ -14,6 +14,22 @@ services:
       timeout: 5s
       retries: 5
 
+  # Throwaway mongo for the test suite only (profile "test", started by scripts/test.sh): RAM storage, no auth, small cache,
+  # no published port, no volume. Keeps xdist workers off the real moc-mongo. Data is lost on every restart on purpose.
+  mongo-test:
+    profiles: ["test"]
+    image: mongo:7
+    container_name: moc-mongo-test
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25", "--quiet"]
+    tmpfs:
+      - /data/db:size=768m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
   app:
     build: .
     container_name: moc-app
