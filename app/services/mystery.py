@@ -22,6 +22,7 @@ from app.services import collection as coll
 from app.services import deck_cards, others, placement, valuation_cache
 from app.services import mystery_pick as mp
 from app.services import photos as photos_svc
+from app.services.listing_pack import with_footer
 from app.services.publish_queue import ACTIVE
 
 CONFIG_ID = "mystery"
@@ -185,7 +186,7 @@ def draft_text(kind: str, items: list[dict]) -> tuple[str, str]:
             "What is inside is a surprise: the contents are not revealed and cannot be chosen or swapped. "
             "A specific card or a hit is not guaranteed.\n\n"
             "Shipped well packed. Message me with any question, I am happy to combine several items.")
-    return title, desc
+    return title, with_footer(desc, 2000, min_order=False)
 
 
 def _view(d: dict, photos: int = 0) -> dict:

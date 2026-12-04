@@ -150,3 +150,18 @@ def test_text_variant_only_when_card_has_several_and_never_rarity():
     title, desc = _text(_row(card))
     assert title == "Alcremie VMAX - Champion's Path 23 - Near Mint"
     assert "Rarity" not in desc and "Variant: holofoil" in desc
+
+
+async def test_vinted_description_ends_with_min_order_and_offers_after_two_empty_lines(db, client):
+    from app.services.listing_pack import MIN_ORDER_LINE, OFFERS_LINE
+    desc = (await pack(client, [await stack(db)]))["items"][0]["description"]
+    assert desc.endswith(f"\n\n\n{MIN_ORDER_LINE}\n{OFFERS_LINE}")
+    assert "€5" in MIN_ORDER_LINE
+
+
+def test_footer_survives_the_length_cut_and_mystery_gets_only_the_offers_line():
+    from app.services.listing_pack import OFFERS_LINE, MIN_ORDER_LINE, with_footer
+    warnings: list[str] = []
+    out = with_footer("x" * 5000, 2000, warnings)
+    assert len(out) <= 2000 and out.endswith(OFFERS_LINE) and MIN_ORDER_LINE in out and warnings
+    assert MIN_ORDER_LINE not in with_footer("body", 2000, min_order=False)

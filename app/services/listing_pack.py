@@ -29,6 +29,19 @@ def _grade_text(g: dict) -> str:
     return f"{company or 'Other'} {int(grade) if float(grade).is_integer() else grade}"
 
 
+# Closing lines of a Vinted description, after two empty lines. The minimum applies to single cards / slabs / sealed
+# (a deck or a mystery box is always above it), offers apply to every listing.
+MIN_ORDER_EUR = 5
+MIN_ORDER_LINE = f"🛒 Minimum order €{MIN_ORDER_EUR}: if this item costs less, I'm happy to combine it with others to reach it."
+OFFERS_LINE = "🤝 Fair offers are welcome, just send me a message."
+
+
+def with_footer(desc: str, limit: int, warnings: list[str] | None = None, min_order: bool = True) -> str:
+    """`desc` + two empty lines + the footer lines; the body is shortened (never the footer) to stay within `limit`."""
+    footer = "\n\n\n" + "\n".join(([MIN_ORDER_LINE] if min_order else []) + [OFFERS_LINE])
+    return _cut(desc, limit - len(footer), "description", warnings if warnings is not None else []) + footer
+
+
 def _cut(text: str, limit: int, what: str, warnings: list[str]) -> str:
     if len(text) <= limit:
         return text
@@ -177,7 +190,7 @@ async def build_pack(db, ids: list[str], platform: str, strategy: str = "market"
             warnings.append("no photos")
         if platform == "vinted":
             title = _cut(title, VINTED_TITLE_MAX, "title", warnings)
-            desc = _cut(desc, VINTED_DESC_MAX, "description", warnings)
+            desc = with_footer(desc, VINTED_DESC_MAX, warnings)
         elif r["item"].get("grading"):
             warnings.append("slab: not a Cardmarket single, left out of the sheet")
         elif is_sealed(r):

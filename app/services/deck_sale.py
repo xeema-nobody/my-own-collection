@@ -16,6 +16,7 @@ from app.db.models import DeckListingIn, DeckListingPatch, DeckSaleSettings, Dec
 from app.services import decks as decks_svc
 from app.services import ownership as own
 from app.services import photos as photos_svc
+from app.services.listing_pack import with_footer
 
 OPEN = ("draft", "queued", "listed")
 DEFAULT_CATEGORY = "Card decks"
@@ -153,8 +154,8 @@ async def draft(db, kind: str, deck_ids: list[str], level: str | None, discount:
         priced = [v for v in vals if v is not None]
         avg = round(sum(priced) / len(priced)) if priced else None
         sug = suggest_price(avg, level, cfg)
-        desc = (f"Mystery Pokémon TCG deck, {level} level: a ready-to-play 60-card deck picked at random from my collection, "
-                f"you get one complete deck. Cards are used (played condition). Casual play.")
+        desc = with_footer(f"Mystery Pokémon TCG deck, {level} level: a ready-to-play 60-card deck picked at random from my collection, "
+                           f"you get one complete deck. Cards are used (played condition). Casual play.", 2000, min_order=False)
         return {"title": _title(kind, [], level), "description": desc, "suggestion": sug, "price": sug["price"], "eligible": len(pool)}
     want = {"single": (1, 1), "bundle": (2, 3)}[kind]
     if not want[0] <= len(deck_ids) <= want[1] or len(set(deck_ids)) != len(deck_ids):
@@ -164,12 +165,12 @@ async def draft(db, kind: str, deck_ids: list[str], level: str | None, discount:
     names = [f["deck"]["name"] for f in facts]
     if kind == "single":
         f = facts[0]
-        return {"title": _title(kind, names, None), "description": describe_deck(f["deck"], f["cards"], f["odds"]),
+        return {"title": _title(kind, names, None), "description": with_footer(describe_deck(f["deck"], f["cards"], f["odds"]), 2000, min_order=False),
                 "suggestion": sugs[0], "price": sugs[0]["price"]}
     price = bundle_price([s["price"] for s in sugs], discount)
     desc = f"Bundle of {len(facts)} ready-to-play Pokémon decks, {discount}% off compared to buying them separately.\n\n" + \
         "\n\n".join(describe_deck(f["deck"], f["cards"], f["odds"]) for f in facts)
-    return {"title": _title(kind, names, None), "description": desc[:2000],
+    return {"title": _title(kind, names, None), "description": with_footer(desc, 2000, min_order=False),
             "suggestion": {"decks": sugs, "discount_pct": discount, "price": price}, "price": price}
 
 
