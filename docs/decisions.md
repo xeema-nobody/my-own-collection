@@ -685,8 +685,9 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Decision**: the extension shows its version, a "not found" error carries what the page contained, the search is more patient (30 s, one reload), and every failure after Upload is shown as "probably live: check Vinted, Mark as published". The app never guesses a URL itself and Vinted's private API is not used (403 without Vinted's own headers).
 - Details: `docs/vinted-sell-flow.md` "Bug 2026-12-04b". **Built 2026-12-04** (extension 0.2.0).
 
-## Vinted auto-start on confirm (2026-12-04, roadmap Step 6e, planned)
+## Vinted auto-start on confirm (2026-12-04, roadmap Step 6e, built, extension 0.2.1)
 - **Decision (user):** confirming a row should also start the publish run, instead of a second manual "Publish waiting" in Settings > Data. The queue stays: the confirm still writes the `confirmed` entry first; if the run does not start or fails, the entry waits / fails as today and Publish waiting remains the fallback.
 - **Mechanism:** the app opens the existing `#moc-publish` URL after a successful confirm (no new extension permission, no `externally_connectable`, backend unchanged). Skipped when the queue already shows a `publishing` entry (the running tab takes the new item itself) or when the drawer checkbox "Start publishing right away" (localStorage, default on) is off.
 - **Why the extension changes too:** `start` overwrote the run state of whichever tab came last, so two run tabs could upload at once. It now refuses while a live run exists in another open vinted.nl tab; the extra tab explains itself and closes. Version 0.2.1.
 - **Unchanged:** per-row confirm is the only approval, one item at a time, 90-135 s gaps, 10 uploads/day, stop on any failure after Upload, popup Dry run (default on) still decides if anything is uploaded. Details: `docs/vinted-sell-flow.md` "Auto-start on confirm".
+- **Scope built:** Listing pack drawer, mystery "Queue for Vinted" and deck listing queue share one helper + checkbox; the last two cannot pre-check for a `publishing` entry, the extension guard covers it.

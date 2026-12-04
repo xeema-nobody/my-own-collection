@@ -136,9 +136,9 @@ Real run after the first fix: Cleffa (copy 2) was uploaded and live (`/items/110
 
 **Built (2026-12-04):** `recipe.describeProfile`; `uploading` step polls 30 s (scroll nudge every ~3 s, the "Item listed" dialog is never dismissed), one reload of the profile (run flag `reloaded`, reset when `readurl` starts), 20 s more, then Guard "uploaded item not found on the profile page (overlay= items= ids=[..] known= waited=<s>s ext=<version>)"; every failure after Upload is prefixed "after Upload: " and still stops the run; manifest 0.2.0, `v<version>` in banner and popup; failed rows with "after Upload:" show the "probably live" hint (queue list in Settings > Data and pack drawer); the stack Publication block gets Mark as published for a failed entry. Tests: `extension/test/recipe.test.js`, `PublishQueue.test.tsx`, `SalePanel.test.tsx`. Reload = chrome://extensions reload AND refresh Vinted tabs.
 
-## Auto-start on confirm (analysis + plan 2026-12-04, **planned, not built**)
+## Auto-start on confirm (analysis + plan 2026-12-04, **built 2026-12-04**, extension 0.2.1)
 
-### Problem
+### Problem (solved)
 Publishing one card takes two manual stages: (1) Listing pack drawer > "Confirm publish on Vinted" only writes a `confirmed` entry into `publish_queue` ("Confirmed: waiting for the Claude session"); (2) the user then goes to Settings > Data > "Vinted publish queue" and presses **Publish waiting (n)**, which opens `https://www.vinted.nl/items/new#moc-publish` so the extension starts a run. Stage 2 is pure friction: the confirm click is already the user's approval (decisions.md "Assisted Vinted publish"), and nothing else is decided in stage 2.
 
 ### Goal
@@ -187,3 +187,6 @@ Confirming a row also starts the extension run right away. The queue stays the s
 
 ### Risk
 Unattended-looking start is still user-initiated: the click that confirms is the click that starts, the run only takes items the user confirmed, one at a time, with the same gaps and daily cap (decisions.md "Marketplace terms"). No credentials, no new automation surface.
+
+### Built 2026-12-04
+As planned. Deviation/extras: `isLiveRun(run, tab, askerTab)` lives in `recipe.js` (loaded into the service worker with `importScripts`); the helper `startVintedRun` plus `useAutoStart` / `AutoStartToggle` (shared checkbox) sit in `PublishQueue.tsx`. SellDecks and Mystery have their own "Queue for Vinted" buttons (other endpoints, no queue data in the component): they reuse the helper and checkbox but cannot check for a `publishing` entry; the extension's busy-tab guard covers that case. Live dry-run verification (list above) is up to the user.
