@@ -44,7 +44,8 @@ run_backend() {   # run_backend <workers|""> <pytest args...>
   local n="$1"; shift
   local murl=()
   if [ "${MOC_TEST_MONGO:-}" != shared ]; then ensure_test_mongo; murl=(-e "MONGO_URL=$TEST_MONGO_URL"); fi
-  docker compose run --rm -T ${murl[@]+"${murl[@]}"} -e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$PWD/tests:/code/tests" -v "$PWD/lan:/code/lan" -v "$PWD/pytest.ini:/code/pytest.ini" -v "$PWD/app:/code/app" app \
+  local src="${SRC_ROOT:-$PWD}"   # the working tree, or an export of the git index (staged mode)
+  docker compose run --rm -T ${murl[@]+"${murl[@]}"} -e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app" app \
     sh -c 'pip install -q pytest pytest-asyncio hypothesis pytest-timeout pytest-xdist 2>&1 | tail -0; n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"' sh "$n" "$@"
 }
 
@@ -58,6 +59,16 @@ case "$mode" in
   full) run_backend "${MOC_TEST_N:-4}" -m "slow or not slow" --timeout=120 tests ;;
   fast|staged)
     if [ "$mode" = fast ]; then list="$(changed)"; else list="$(staged)"; fi
+    if [ "$mode" = staged ]; then
+      # Test what will be committed, not the working tree: export the index (tests/, app/, lan/, pytest.ini) to a temp dir
+      # inside .git (always a Docker-shared path, never committed) and mount that instead of the live folders.
+      SRC_ROOT="$(git rev-parse --absolute-git-dir)/moc-staged-tree"; export SRC_ROOT
+      rm -rf "$SRC_ROOT"; mkdir -p "$SRC_ROOT"
+      git checkout-index --prefix="$SRC_ROOT/" -- pytest.ini $(git ls-files tests app lan)
+      # tests/private is git-ignored (slow OCR samples only); lan/ may hold only ignored files: mounts need the folders
+      mkdir -p "$SRC_ROOT/lan"
+      trap 'rm -rf "$SRC_ROOT"' EXIT
+    fi
     files=(); while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(backend_files "$list")
     if [ ${#files[@]} -eq 0 ]; then echo "no changed tests / matching services: pass files, or use 'all'" >&2; exit 0; fi
     # pytest exit 5 = everything deselected (e.g. only `slow` files changed): not a failure for fast / staged

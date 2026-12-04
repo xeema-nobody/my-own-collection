@@ -1,22 +1,45 @@
 #!/usr/bin/env bash
 # Pre-commit safety net (trunk-based: every commit lands on main). Staged files only, never the whole suite.
-#   backend files staged -> scripts/test.sh staged   (changed test files + tests/test_<service>*.py, xdist for > 4 files)
-#   web/src files staged -> tsc --noEmit + vitest related on the staged files
-# No TTY needed, no background processes. Escape hatch: git commit --no-verify
+#   backend files staged -> scripts/test.sh staged   (runs on an EXPORT OF THE INDEX, so unstaged edits cannot hide or cause a failure)
+#   web/src files staged -> tsc --noEmit + vitest on the staged test files and on the tests that import a staged module directly
+# Web limitation: tsc and vitest run on the working tree (node_modules / vite live in the web container), so the hook warns
+# when a staged web file also has unstaged changes. Escape hatch: git commit --no-verify. No TTY needed, no background processes.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 
 if echo "$staged" | grep -qE '^(app/.*\.py|tests/.*\.py)$'; then
-  echo "pre-commit: backend tests for staged files" >&2
+  echo "pre-commit: backend tests for staged files (index snapshot)" >&2
   scripts/test.sh staged || { echo "pre-commit: backend tests failed (bypass: git commit --no-verify)" >&2; exit 1; }
 fi
 
-web=$(echo "$staged" | grep -E '^web/src/.*\.(ts|tsx)$' | sed 's|^web/||' || true)
+web=$(echo "$staged" | grep -E '^web/src/.*\.(ts|tsx)$' || true)
 if [ -n "$web" ]; then
-  echo "pre-commit: tsc + vitest related for staged web files" >&2
+  partial=$(git diff --name-only -- $web || true)
+  if [ -n "$partial" ]; then
+    echo "pre-commit: WARNING web checks run on the working tree; these staged files also have unstaged changes:" >&2
+    echo "$partial" | sed 's/^/  /' >&2
+  fi
+  # tests to run: staged test files + the tests that import a staged module directly or through one of its direct importers
+  # (two levels, not the whole transitive closure: `vitest related` on lib/colors.ts pulled 332 tests, ~66 s; two levels = 4).
+  # tsc below covers type breakage everywhere. A module imported by half the app (lib/api.ts) still selects many tests.
+  imp() { grep -rlE "from ['\"][^'\"]*/($1)(\.tsx?)?['\"]" web/src --include='*.ts' --include='*.tsx' || true; }
+  tests=""
+  for f in $web; do
+    case "$f" in
+      *.test.ts|*.test.tsx) tests="$tests $f" ;;
+      *)
+        alt=$(basename "${f%.*}")
+        for g in $(imp "$alt" | grep -v '\.test\.' || true); do alt="$alt|$(basename "${g%.*}")"; done
+        tests="$tests $(imp "$alt" | grep '\.test\.' | tr '\n' ' ' || true)" ;;
+    esac
+  done
+  tests=$(echo $tests | tr ' ' '\n' | grep . | sed 's|^web/||' | sort -u | tr '\n' ' ' || true)
+  echo "pre-commit: tsc + vitest ($(echo $tests | wc -w | tr -d ' ') test files) for staged web files" >&2
   docker compose exec -T web npx tsc --noEmit || { echo "pre-commit: tsc failed (bypass: git commit --no-verify)" >&2; exit 1; }
-  # shellcheck disable=SC2086
-  docker compose exec -T web npx vitest related --run --passWithNoTests $web || { echo "pre-commit: vitest failed (bypass: git commit --no-verify)" >&2; exit 1; }
+  if [ -n "$tests" ]; then
+    # shellcheck disable=SC2086
+    docker compose exec -T web npx vitest run --passWithNoTests $tests || { echo "pre-commit: vitest failed (bypass: git commit --no-verify)" >&2; exit 1; }
+  fi
 fi
