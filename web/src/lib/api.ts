@@ -199,8 +199,10 @@ export type CollectionTotals = { stacks: number; cards: number; value: number; c
 /** One grade of the grading projection (Singles). Cents per copy, base currency; null = no graded price (never the raw price). */
 export type GradeCell = { value: number; net: number | null; estimated: boolean; thin: boolean; sample_size: number | null;
   price_kind: string | null; source: string | null; grade_key_used: string | null; match: string };
+/** Population (Step 13, information only): copies graded at each grade by this grader; null = unknown, 0 = a real zero. */
+export type GradePop = { "8": number | null; "9": number | null; "10": number | null; total: number | null; as_of: string | null };
 export type GradeUpside = { company: string; fee: number; raw_unit: number | null; grades: Record<"8" | "9" | "10", GradeCell | null>;
-  best_net: number | null; worth: boolean };
+  best_net: number | null; worth: boolean; pop?: GradePop };
 export type GradingDefaults = { company: string; fee: number; min_net: number };
 export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals; grading?: GradingDefaults };
 export type FacetValue = { value: string; count: number; label?: string };

@@ -306,7 +306,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
                 <Td><PlaceChips i={i} /><div><OwnedBadge i={i} /></div></Td>
                 {singles && <Td>{i.ownership === "own" ? <span className="text-muted">Not for sale</span> : <SaleBadge sale={i.sale} quantity={i.quantity} />}</Td>}
                 <Td num><Value i={i} plain={singles} /></Td>
-                {showGrading && GRADE_KEYS.map((g) => <Td key={g} num><GradeCellView cell={i.grade_upside?.grades?.[g]} /></Td>)}
+                {showGrading && GRADE_KEYS.map((g) => <Td key={g} num><GradeCellView cell={i.grade_upside?.grades?.[g]} pop={i.grade_upside?.pop} grade={g} company={i.grade_upside?.company} /></Td>)}
                 {showGrading && <Td num><BestNet u={i.grade_upside} />{i.grade_upside?.worth && <div><Badge tone="ok">Worth grading</Badge></div>}</Td>}
                 <Td num><div>{money(i.cost)}</div><AcqBadge type={i.acquired?.type} /></Td>
                 <Td num className={i.pl == null ? "text-muted" : i.pl >= 0 ? "text-ok" : "text-danger"}>{i.pl == null ? "—" : money(i.pl)}</Td>

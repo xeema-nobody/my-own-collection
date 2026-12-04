@@ -1,4 +1,4 @@
-import { money, type GradeCell, type GradeUpside, type GradingDefaults } from "../../lib/api";
+import { money, type GradeCell, type GradePop, type GradeUpside, type GradingDefaults } from "../../lib/api";
 import { GRADERS } from "../../lib/collectionList";
 import { Checkbox, Input, Select } from "../ui";
 import { whyEstimated } from "./parts";
@@ -14,15 +14,43 @@ const netTone = (n: number | null | undefined) => n != null && n > 0 ? "text-acc
 const tip = (c: GradeCell) => [c.price_kind, c.source, c.sample_size ? `${c.sample_size} sale${c.sample_size === 1 ? "" : "s"}` : null,
   c.thin ? "thin: few sales" : null].filter(Boolean).join(" · ");
 
-/** One grade of one stack: graded price of a copy, with the net after raw price and fee underneath. */
-export function GradeCellView({ cell }: { cell: GradeCell | null | undefined }) {
-  if (!cell) return <span className="text-muted" title="No graded price">—</span>;
+/** Compact count: 0-999 exact, 1.2k, 14k, 1.2M; "—" when unknown (0 is a real zero). */
+export function fmtPop(n: number | null | undefined): string {
+  if (n == null) return "—";
+  if (n < 1000) return String(n);
+  if (n < 999_500) { const k = n < 10_000 ? Math.round(n / 100) / 10 : Math.round(n / 1000); return `${k}k`; }
+  return `${Math.round(n / 100_000) / 10}M`;
+}
+
+const popDate = (iso: string | null) => iso ? iso.slice(0, 10) : null;
+
+/** Tooltip / drawer text for one grade's population: exact count, share of all graded copies, as-of date. */
+export function popTip(company: string, grade: string, pop: GradePop | null | undefined): string {
+  const n = pop?.[grade as "8" | "9" | "10"];
+  if (n == null) return `No ${company} population yet: use "Fetch prices" for this card`;
+  const share = pop?.total ? ` (${Math.round(n / pop.total * 100)} % of ${pop.total.toLocaleString("en-US")} graded)` : "";
+  const d = popDate(pop?.as_of ?? null);
+  return [`${company} ${grade}: ${n.toLocaleString("en-US")} graded${share}`,
+    d ? `as of ${d}, PriceCharting` : "PriceCharting",
+    grade === "10" && company !== "PSA" ? "plain 10: Pristine / Black Label are not split out" : null,
+    "per card print, not per variant"].filter(Boolean).join(" · ");
+}
+
+/** One grade of one stack: graded price of a copy, with the net after raw price and fee underneath,
+ *  and (when the API sent population) a muted third line `pop 5.6k`. */
+export function GradeCellView({ cell, pop, grade, company }: {
+  cell: GradeCell | null | undefined; pop?: GradePop | null; grade?: string; company?: string;
+}) {
+  const popLine = pop && grade && company
+    ? <div className="whitespace-nowrap text-xs text-muted" title={popTip(company, grade, pop)}>pop {fmtPop(pop[grade as "8" | "9" | "10"])}</div> : null;
+  if (!cell) return <div><span className="text-muted" title="No graded price">—</span>{popLine}</div>;
   return <div title={tip(cell)}>
     <span className="inline-flex items-center justify-end gap-1">
       {cell.estimated && <span className="text-warn" title="Estimated: another grade or company-agnostic price">≈</span>}
       <span className="font-semibold">{money(cell.value)}</span>
       {cell.thin && <span className="text-xs text-muted">thin</span>}</span>
-    <div className={`text-xs ${netTone(cell.net)}`}>{signedMoney(cell.net)}</div></div>;
+    <div className={`text-xs ${netTone(cell.net)}`}>{signedMoney(cell.net)}</div>
+    {popLine}</div>;
 }
 
 export function BestNet({ u }: { u: GradeUpside | null | undefined }) {
@@ -68,7 +96,9 @@ export function GradingLines({ u }: { u: GradeUpside }) {
             <span className={`num ${netTone(c.net)}`}>{signedMoney(c.net)}</span>
             {why && <span className="text-xs text-warn">≈ {why}</span>}
             {c.thin && <span className="text-xs text-muted">thin{c.sample_size ? `: ${c.sample_size} sold` : ""}</span>}</>
-            : <span className="text-muted">no graded price</span>}</div>;
+            : <span className="text-muted">no graded price</span>}
+          {u.pop && <span className="whitespace-nowrap text-xs text-muted" title={popTip(u.company, g, u.pop)}>
+            pop {fmtPop(u.pop[g])}{u.pop[g] != null && u.pop.total ? ` · ${Math.round(u.pop[g]! / u.pop.total * 100)} %` : ""}</span>}</div>;
       })}
       {none && <p className="text-xs text-muted">No graded price yet: use "Fetch prices for this stack" above.</p>}
     </section>);
