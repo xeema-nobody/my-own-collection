@@ -8,6 +8,11 @@ from app.main import app
 
 
 @pytest.fixture
+async def db(fresh_db):   # seeds documents without `game` and runs the migration: needs a never-migrated database
+    return fresh_db
+
+
+@pytest.fixture
 async def client(db):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
         yield c

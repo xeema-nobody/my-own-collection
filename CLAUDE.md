@@ -28,7 +28,7 @@ tests/  docs/
 ```bash
 docker compose up -d --build          # mongo + api :8100 + web :5180 (vite dev)
 docker compose restart app            # backend has no --reload; restart after edits
-scripts/test.sh                       # BE tests of the files changed since HEAD (fast); also: scripts/test.sh tests/test_x.py | all (~7 min) | full (+ slow OCR tests)
+scripts/test.sh                       # BE tests of the files changed since HEAD (fast); also: scripts/test.sh tests/test_x.py | all (~1.5 min) | full (+ slow OCR tests)
 docker compose exec web npx tsc --noEmit   # FE typecheck
 docker compose exec web npm test         # FE vitest (jsdom, fetch mocked); if 5 s timeouts under load: npx vitest run --testTimeout=30000 --no-file-parallelism
 scripts/lan.sh setup|up|down|status    # phone scanning gate (docs/README.md)

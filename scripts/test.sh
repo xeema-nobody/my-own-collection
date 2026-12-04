@@ -2,7 +2,7 @@
 # Backend tests in the app image (throwaway mongo). Small by default; the full run is opt-in.
 #   scripts/test.sh                 fast: only test files changed since HEAD (+ tests/test_<service>*.py of changed app files)
 #   scripts/test.sh tests/test_x.py [pytest args]   exactly those
-#   scripts/test.sh all             whole suite without the slow files (~7 min)
+#   scripts/test.sh all             whole suite without the slow files (~1.5 min)
 #   scripts/test.sh full            everything incl. slow OCR / accuracy tests (hang-prone: 120 s per-test timeout)
 # FE: docker compose exec web npx tsc --noEmit && docker compose exec web npx vitest run <files>
 set -euo pipefail

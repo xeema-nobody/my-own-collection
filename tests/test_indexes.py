@@ -4,6 +4,11 @@ from pymongo.errors import DuplicateKeyError
 from app.db import mongo
 
 
+@pytest.fixture
+async def db(fresh_db):   # these tests change / rebuild indexes
+    return fresh_db
+
+
 async def test_unused_text_index_is_dropped_and_not_recreated(db):
     await db.cards.create_index([("name", "text"), ("search_text", "text")], name="cards_text")
     assert "cards_text" in await db.cards.index_information()

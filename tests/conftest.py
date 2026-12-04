@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime, timezone
 
@@ -81,16 +82,65 @@ def no_card_images(monkeypatch):
     monkeypatch.setattr(artmatch, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(boom)))
 
 
+async def _prepare_session_db(name: str) -> None:
+    client = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
+    old = mongo._client, mongo._db
+    mongo._client, mongo._db = client, client[name]
+    try:
+        await mongo.init_indexes()           # ~0.5-1.4 s: once per session, not once per test
+    finally:
+        mongo._client, mongo._db = old
+        client.close()
+
+
+@pytest.fixture(scope="session")
+def session_db_name():
+    """One throwaway database with every index, shared by the whole run (emptied after each test)."""
+    name = f"moc_test_{uuid.uuid4().hex[:8]}"
+    asyncio.run(_prepare_session_db(name))
+    yield name
+
+    async def drop():
+        c = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
+        await c.drop_database(name)
+        c.close()
+    asyncio.run(drop())
+
+
+async def _seed_fx(db) -> None:
+    # Today's FX cached up front so services never reach the network.
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    await db.fx_rates.insert_one({"date": today, "base": "USD", "quote": "EUR", "rate": 0.9})
+
+
 @pytest.fixture
-async def db():
-    """Throwaway database on the compose mongo; global accessors point at it for the test."""
+async def db(session_db_name):
+    """The shared, indexed test database, empty at the start of every test. Creating a database + ~50 indexes per
+    test cost ~0.9 s each (most of the suite's time); emptying the collections costs ~10 ms. A test that changes
+    indexes or needs a never-migrated database uses `fresh_db` instead."""
+    client = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
+    old = mongo._client, mongo._db
+    mongo._client, mongo._db = client, client[session_db_name]
+
+    async def clear():
+        for n in await mongo._db.list_collection_names():
+            await mongo._db[n].delete_many({})
+    await clear()
+    await _seed_fx(mongo._db)
+    yield mongo._db
+    await clear()
+    client.close()
+    mongo._client, mongo._db = old
+
+
+@pytest.fixture
+async def fresh_db():
+    """Throwaway database built from scratch (old behaviour): for tests that alter indexes or run migrations."""
     client = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
     old = mongo._client, mongo._db
     mongo._client, mongo._db = client, client[f"moc_test_{uuid.uuid4().hex[:8]}"]
     await mongo.init_indexes()
-    # Today's FX cached up front so services never reach the network.
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    await mongo._db.fx_rates.insert_one({"date": today, "base": "USD", "quote": "EUR", "rate": 0.9})
+    await _seed_fx(mongo._db)
     yield mongo._db
     await client.drop_database(mongo._db.name)
     client.close()

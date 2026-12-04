@@ -58,7 +58,8 @@ def test_variant_none_stack_key_and_validation():
         CollectionIn(card_id="x")
 
 
-async def test_migration_v2_idempotent(db):
+async def test_migration_v2_idempotent(fresh_db):
+    db = fresh_db   # drops an index: needs its own database
     await db.prices.drop_index("prices_observation_key")
     d = lambda y, m, dd: datetime(y, m, dd, tzinfo=UTC)  # noqa: E731
     base = {"card_id": "pokemon:a-1", "kind": "market", "grade_key": "raw", "currency": "EUR"}
