@@ -1,27 +1,61 @@
 #!/usr/bin/env bash
-# Backend tests in the app image (throwaway mongo). Small by default; the full run is opt-in.
+# Backend tests in the app image (throwaway mongo), front-end tests in the web container. Small by default; the full run is opt-in.
 #   scripts/test.sh                 fast: only test files changed since HEAD (+ tests/test_<service>*.py of changed app files)
 #   scripts/test.sh tests/test_x.py [pytest args]   exactly those
-#   scripts/test.sh all             whole suite without the slow files (~1.5 min)
-#   scripts/test.sh full            everything incl. slow OCR / accuracy tests (hang-prone: 120 s per-test timeout)
-# FE: docker compose exec web npx tsc --noEmit && docker compose exec web npx vitest run <files>
+#   scripts/test.sh all             whole suite without the slow files (parallel, xdist)
+#   scripts/test.sh full            everything incl. slow OCR / accuracy tests (hang-prone: 120 s per-test timeout, 30 min for the accuracy run)
+#   scripts/test.sh fe              front end: vitest on the web/ files changed since HEAD (vitest related), nothing if none
+#   scripts/test.sh fe <files>      front end: vitest on exactly those files / filters (e.g. src/lib/api.test.ts)
+#   scripts/test.sh fe all          front end: whole vitest suite
+#   MOC_TEST_N=0|2|auto             force the xdist worker count (default: serial for <= 4 test files, else 2; 4+ workers made the shared mongo restart)
+# Staged-file variant for the pre-commit hook: scripts/test.sh staged (see .githooks/pre-commit, docs/test-speed.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-fast}"
+
+# changed (or staged) files -> backend test files to run
+backend_files() {
+  local list="$1" f b
+  while IFS= read -r f; do
+    case "$f" in
+      tests/test_*.py) [ -f "$f" ] && echo "$f" ;;
+      app/*/*.py|app/*.py) b="$(basename "$f" .py)"; for t in tests/test_"$b"*.py; do [ -f "$t" ] && echo "$t"; done ;;
+    esac
+  done <<< "$list" | sort -u
+}
+
+changed() { { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u; }
+staged() { git diff --cached --name-only --diff-filter=ACMR; }
+
+# vitest in the web container (no TTY: works from hooks and Claude Code)
+fe() { docker compose exec -T web npx vitest "$@"; }
+
+run_backend() {   # run_backend <workers|""> <pytest args...>
+  local n="$1"; shift
+  docker compose run --rm -T -v "$PWD/tests:/code/tests" -v "$PWD/lan:/code/lan" -v "$PWD/pytest.ini:/code/pytest.ini" -v "$PWD/app:/code/app" app \
+    sh -c 'pip install -q pytest pytest-asyncio hypothesis pytest-timeout pytest-xdist 2>&1 | tail -0; n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"' sh "$n" "$@"
+}
+
+workers_for() {   # workers_for <number of test files>; "all"-type runs pass 99
+  if [ -n "${MOC_TEST_N:-}" ]; then echo "$MOC_TEST_N"; elif [ "$1" -le 4 ]; then echo 0; else echo 2; fi
+}
+
 case "$mode" in
-  all) args=(tests) ;;
-  full) args=(-m "slow or not slow" --timeout=120 tests) ;;
-  fast)
-    files=()
-    while IFS= read -r f; do
-      case "$f" in
-        tests/test_*.py) [ -f "$f" ] && files+=("$f") ;;
-        app/*/*.py|app/*.py) b="$(basename "$f" .py)"; for t in tests/test_"$b"*.py; do [ -f "$t" ] && files+=("$t"); done ;;
-      esac
-    done < <({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
+  all) run_backend "${MOC_TEST_N:-2}" tests ;;
+  full) run_backend "${MOC_TEST_N:-2}" -m "slow or not slow" --timeout=120 tests ;;
+  fast|staged)
+    if [ "$mode" = fast ]; then list="$(changed)"; else list="$(staged)"; fi
+    files=(); while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(backend_files "$list")
     if [ ${#files[@]} -eq 0 ]; then echo "no changed tests / matching services: pass files, or use 'all'" >&2; exit 0; fi
-    args=($(printf '%s\n' "${files[@]}" | sort -u)) ;;
-  *) args=("$@") ;;
+    run_backend "$(workers_for ${#files[@]})" "${files[@]}" ;;
+  fe)
+    shift || true
+    if [ "${1:-}" = all ]; then fe run
+    elif [ $# -gt 0 ]; then fe run "$@"
+    else
+      files=(); while IFS= read -r f; do case "$f" in web/src/*) files+=("${f#web/}") ;; esac; done < <(changed)
+      if [ ${#files[@]} -eq 0 ]; then echo "no changed web/src files: pass files, or use 'fe all'" >&2; exit 0; fi
+      fe related --run --passWithNoTests "${files[@]}"
+    fi ;;
+  *) run_backend "$(workers_for $(printf '%s\n' "$@" | grep -c '^tests/.*\.py' || true))" "$@" ;;
 esac
-exec docker compose run --rm -v "$PWD/tests:/code/tests" -v "$PWD/lan:/code/lan" -v "$PWD/pytest.ini:/code/pytest.ini" -v "$PWD/app:/code/app" app \
-  sh -c 'pip install -q pytest pytest-asyncio hypothesis pytest-timeout 2>&1 | tail -0; python -m pytest --timeout=120 "$@"' sh "${args[@]}"

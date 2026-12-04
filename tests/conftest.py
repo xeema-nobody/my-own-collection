@@ -1,4 +1,5 @@
 import asyncio
+import os
 import uuid
 from datetime import datetime, timezone
 
@@ -95,8 +96,10 @@ async def _prepare_session_db(name: str) -> None:
 
 @pytest.fixture(scope="session")
 def session_db_name():
-    """One throwaway database with every index, shared by the whole run (emptied after each test)."""
-    name = f"moc_test_{uuid.uuid4().hex[:8]}"
+    """One throwaway database with every index, shared by the whole run of this process / xdist worker (emptied after each
+    test, dropped at the end)."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")   # pytest-xdist: gw0, gw1... one database per worker
+    name = f"moc_test_{worker}_{uuid.uuid4().hex[:8]}"
     asyncio.run(_prepare_session_db(name))
     yield name
 
