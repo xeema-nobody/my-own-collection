@@ -48,3 +48,16 @@ async def store_chart_seed(db, card_id: str, source: str, chart: list[tuple[date
                           "fetched_at": now}}, upsert=True) for d, cents in chart]
     res = await db.prices.bulk_write(ops, ordered=False)
     return res.upserted_count  # history only: latest_price is untouched, no cache bump needed
+
+
+async def store_grade_pop(db, card_id: str, pop: dict[str, dict[str, int]], source: str = "pricecharting") -> bool:
+    """Step 13: population per grader onto the card (`grade_pop.<COMPANY>`), merged per grader so a page
+    without CGC keeps the stored CGC. Idempotent; empty `pop` = no write. Not a price: no history."""
+    if not pop:
+        return False
+    sets = {f"grade_pop.{company}": counts for company, counts in pop.items()}
+    sets.update({"grade_pop_at": datetime.now(timezone.utc), "grade_pop_source": source})
+    res = await db.cards.update_one({"_id": card_id}, {"$set": sets})
+    if res.matched_count:
+        valuation_cache.bump()   # the cache holds card docs; the grading projection reads grade_pop from them
+    return bool(res.matched_count)

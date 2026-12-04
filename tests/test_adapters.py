@@ -377,3 +377,31 @@ def test_pricecharting_promo_reprint_in_other_set_is_matched():
     assert pick(plain, [Candidate("u", "Zacian LV", "Zacian LV", "Pokemon Celebrations", "135", "en")])[0] is None
     other = Candidate("u", "Zacian V #SWSH135", "Zacian V", "Pokemon Promo", "SWSH135", "en")
     assert pick(ZACIAN, [other])[0] is None
+
+
+# ---- Step 13: population report on the product page ---------------------------------------------------
+
+def _pop_page(js):
+    return f"<script>VGPC.pop_data = {js};</script>"
+
+
+def test_parse_pop_real_fixture():
+    pop = pricecharting.parse_pop(fx("pricecharting/product_mew_ex_205.html"))
+    assert pop["PSA"]["10"] == 5563 and pop["PSA"]["9"] == 8985 and pop["PSA"]["1"] == 1
+    assert pop["CGC"]["10"] == 1355 and pop["CGC"]["1"] == 0
+    assert set(pop) == {"PSA", "CGC"} and len(pop["PSA"]) == 10
+    assert pricecharting.parse_product(fx("pricecharting/product_mew_ex_205.html"), "u", TODAY).pop == pop
+
+
+@pytest.mark.parametrize("html", [
+    "<html></html>", _pop_page("{broken"), _pop_page("[1,2]"), _pop_page('{"psa":[1,2,3]}'),
+    _pop_page('{"psa":[1,2,3,4,5,6,7,8,9,-1]}'), _pop_page('{"psa":[1,2,3,4,5,6,7,8,9,"x"]}'),
+    _pop_page('{"psa":[1,2,3,4,5,6,7,8,9,1.5]}'), _pop_page('{"zzz":[1,2,3,4,5,6,7,8,9,10]}'),
+    _pop_page('{"psa":null}'), ""])
+def test_parse_pop_bad_input_is_skipped(html):
+    assert pricecharting.parse_pop(html) == {}
+
+
+def test_parse_pop_keeps_good_grader_next_to_bad_one_and_uppercases():
+    pop = pricecharting.parse_pop(_pop_page('{"bgs":[0,0,0,0,0,0,0,1,2,3],"psa":[1],"foo":[0,0,0,0,0,0,0,0,0,0]}'))
+    assert pop == {"BGS": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 1, "9": 2, "10": 3}}

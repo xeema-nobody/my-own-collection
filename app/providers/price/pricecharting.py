@@ -17,6 +17,8 @@ from app.providers.price.resolve import find_product, safe_fetch
 SOURCE = "pricecharting"
 BASE = "https://www.pricecharting.com"
 CHART_RE = re.compile(r"VGPC\.chart_data\s*=\s*(\{.*?\});", re.S)
+POP_RE = re.compile(r"VGPC\.pop_data\s*=\s*(\{.*?\});", re.S)
+POP_GRADERS = ("PSA", "BGS", "CGC", "SGC", "ACE")
 
 
 def search_url(card: dict) -> str:
@@ -98,11 +100,31 @@ def parse_chart(html: str) -> list[tuple[date, int]]:
     return [(datetime.fromtimestamp(ms / 1000, timezone.utc).date(), int(c)) for ms, c in series if c]
 
 
+def parse_pop(html: str) -> dict[str, dict[str, int]]:
+    """Population report: `{"PSA": {"1": n, ..., "10": n}}`. One list of ten counts (grades 1..10 ascending)
+    per grader; unknown graders, wrong length and non-int / negative values are skipped. Never raises."""
+    m = POP_RE.search(html or "")
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(1))
+    except ValueError:
+        return {}
+    out: dict[str, dict[str, int]] = {}
+    for key, arr in (data.items() if isinstance(data, dict) else []):
+        company = str(key).upper()
+        if (company not in POP_GRADERS or not isinstance(arr, list) or len(arr) != 10
+                or any(type(n) is not int or n < 0 for n in arr)):
+            continue
+        out[company] = {str(g): n for g, n in enumerate(arr, 1)}
+    return out
+
+
 def parse_product(html: str, url: str, today: date) -> AdapterResult:
     sales = parse_sales(html)
     points = parse_prices(html, url) + sold_points(sales, SOURCE, today, url)
     return AdapterResult("ok" if points else "not_found", points=points, sales=sales, url=url,
-                         chart=parse_chart(html), detail=None if points else "no prices on page")
+                         chart=parse_chart(html), pop=parse_pop(html), detail=None if points else "no prices on page")
 
 
 class PriceChartingProvider:

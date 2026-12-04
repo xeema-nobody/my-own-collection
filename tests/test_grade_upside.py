@@ -168,3 +168,48 @@ async def test_normal_fetch_stores_graded_keys_for_a_raw_single(db):
     u = gu.project(stored, ITEM, 1000, rates, [], "PSA", 2500, 500, datetime(2026, 10, 28, tzinfo=timezone.utc))
     assert u["grades"]["8"] and u["grades"]["8"]["match"] == "bucket" and u["grades"]["8"]["estimated"]
     assert u["grades"]["9"] and u["grades"]["10"]
+
+
+# ---- Step 13: population is information only -----------------------------------------------------------
+
+POP = {"PSA": {**{str(g): 0 for g in range(1, 11)}, "8": 3020, "9": 8985, "10": 5563},
+       "CGC": {**{str(g): 1 for g in range(1, 11)}, "10": 0}}
+
+
+def with_pop(c, pop=POP):
+    return {**c, "grade_pop": pop, "grade_pop_at": datetime(2026, 12, 1, tzinfo=timezone.utc)}
+
+
+def test_pop_follows_company_and_total_is_sum_of_all_grades():
+    c = with_pop(card({"G8": 2000}))
+    p = proj(c)["pop"]
+    assert p == {"8": 3020, "9": 8985, "10": 5563, "total": 17568, "as_of": "2026-12-01T00:00:00+00:00"}
+    q = proj(c, company="CGC")["pop"]
+    assert q["10"] == 0 and q["8"] == 1 and q["total"] == 9   # zero stays 0, not None
+    assert proj(c, company="BGS")["pop"] == {"8": None, "9": None, "10": None, "total": None, "as_of": None}
+    assert proj(card({}))["pop"]["total"] is None and gu.project(None, ITEM, None, RATES, [], "PSA", 2500, 500, NOW)["pop"]["8"] is None
+
+
+def test_pop_never_changes_price_cells_or_worth():
+    base = card({"G8": 2000, "G9": 6000, "PSA10": 20000})
+    a, b = proj(base), proj(with_pop(base))
+    assert {k: a[k] for k in ("grades", "best_net", "worth", "raw_unit", "fee")} == \
+           {k: b[k] for k in ("grades", "best_net", "worth", "raw_unit", "fee")}
+
+
+def test_pop_without_any_graded_price_keeps_cells_none():
+    u = proj(with_pop(card({})))
+    assert u["grades"] == {"8": None, "9": None, "10": None}
+    assert u["best_net"] is None and u["worth"] is False and u["pop"]["10"] == 5563
+
+
+async def test_normal_fetch_stores_grade_pop_for_a_raw_single(db):
+    from pathlib import Path
+    from app.providers.price import pricecharting
+    from app.services.sales import store_grade_pop
+    html = (Path(__file__).parent / "fixtures" / "pricecharting/product_mew_ex_205.html").read_text()
+    await db.cards.insert_one({"_id": "pokemon:mew-205", "tcg": "pokemon", "kind": "card", "name": "Mew ex",
+                               "variants": ["normal"], "latest_price": {}})
+    await store_grade_pop(db, "pokemon:mew-205", pricecharting.parse_product(html, "u", NOW.date()).pop)
+    stored = await db.cards.find_one({"_id": "pokemon:mew-205"})
+    assert proj(stored)["pop"]["10"] == 5563 and proj(stored, company="CGC")["pop"]["10"] == 1355

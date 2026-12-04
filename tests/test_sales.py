@@ -108,3 +108,40 @@ async def test_pricecharting_fixture_roundtrip(db):
     assert await store_sales(db, CID, res.sales) == len(ids)
     assert await store_sales(db, CID, res.sales) == 0
     assert await store_chart_seed(db, CID, "pricecharting", res.chart) == len({d for d, _ in res.chart})
+
+
+# ---- Step 13: grade population on the card ------------------------------------------------------------
+
+async def test_store_grade_pop_merge_idempotent_empty(db):
+    from app.services.sales import store_grade_pop
+    await db.cards.insert_one({"_id": CID, "name": "x"})
+    psa = {"PSA": {str(g): g for g in range(1, 11)}}
+    cgc = {"CGC": {str(g): 0 for g in range(1, 11)}}
+    assert not await store_grade_pop(db, CID, {})
+    assert "grade_pop" not in await db.cards.find_one({"_id": CID})   # empty = no write
+    assert await store_grade_pop(db, CID, {**psa, **cgc})
+    c1 = await db.cards.find_one({"_id": CID})
+    assert c1["grade_pop"]["PSA"]["10"] == 10 and c1["grade_pop"]["CGC"]["10"] == 0
+    assert c1["grade_pop_at"] and c1["grade_pop_source"] == "pricecharting"
+    await store_grade_pop(db, CID, {"PSA": {str(g): 2 * g for g in range(1, 11)}})   # only PSA: CGC stays
+    c2 = await db.cards.find_one({"_id": CID})
+    assert c2["grade_pop"]["PSA"]["10"] == 20 and c2["grade_pop"]["CGC"] == c1["grade_pop"]["CGC"]
+    await store_grade_pop(db, CID, psa)
+    await store_grade_pop(db, CID, psa)   # same page twice = same doc
+    assert (await db.cards.find_one({"_id": CID}))["grade_pop"]["PSA"] == psa["PSA"]
+    assert await db.cards.count_documents({}) == 1
+
+
+async def test_store_grade_pop_unknown_card_does_not_upsert(db):
+    from app.services.sales import store_grade_pop
+    assert not await store_grade_pop(db, "nope", {"PSA": {"10": 1}})
+    assert await db.cards.count_documents({}) == 0
+
+
+async def test_fetch_prices_stores_grade_pop_on_the_card(db):
+    [c] = await seed(db, "1")
+    pop = {"PSA": {str(g): g for g in range(1, 11)}}
+    p = FakeProvider("pricecharting", default=AdapterResult("ok", points=[pt("pricecharting")], url=PC_URL, pop=pop))
+    await pf.fetch_prices([c], ["pricecharting"], provider_for=providers(pricecharting=p), client=FakeClient())
+    card = await db.cards.find_one({"_id": c})
+    assert card["grade_pop"] == pop and card["grade_pop_at"]

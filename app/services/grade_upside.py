@@ -28,6 +28,18 @@ def _cell(card: dict, item: dict, company: str, grade: int, rates: dict, sales: 
             "grade_key_used": r["grade_key_used"], "match": r["match"]}
 
 
+def _pop(card: dict | None, company: str) -> dict:
+    """Information only (Step 13): count per grade at this grader, `total` = grades 1..10, None when the card has
+    no population for the grader (0 is a real zero). Never read by net / best_net / worth."""
+    counts = ((card or {}).get("grade_pop") or {}).get(company)
+    at = (card or {}).get("grade_pop_at")
+    if not counts:
+        return {"8": None, "9": None, "10": None, "total": None, "as_of": None}
+    return {**{str(g): counts.get(str(g)) for g in GRADES},
+            "total": sum(counts.get(str(g)) or 0 for g in range(1, 11)),
+            "as_of": at.isoformat() if hasattr(at, "isoformat") else at}
+
+
 def project(card: dict | None, item: dict, raw_unit: int | None, rates: dict, sales: list[dict], company: str,
             fee: int, min_net: int, now: datetime | None = None) -> dict:
     """Pure: the `grade_upside` block of one stack."""
@@ -37,7 +49,8 @@ def project(card: dict | None, item: dict, raw_unit: int | None, rates: dict, sa
     nets = [c["net"] for c in cells.values() if c and c["net"] is not None]
     n9 = (cells["9"] or {}).get("net")
     return {"company": company, "fee": fee, "raw_unit": raw_unit, "grades": cells,
-            "best_net": max(nets) if nets else None, "worth": n9 is not None and n9 >= min_net}
+            "best_net": max(nets) if nets else None, "worth": n9 is not None and n9 >= min_net,
+            "pop": _pop(card, company)}
 
 
 def raw_unit_of(row: dict) -> int | None:

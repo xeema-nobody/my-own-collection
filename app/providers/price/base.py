@@ -48,6 +48,7 @@ class AdapterResult:
     candidates: list[Candidate] = field(default_factory=list)
     detail: str | None = None
     chart: list[tuple[date, int]] = field(default_factory=list)   # history seed (3.6)
+    pop: dict[str, dict[str, int]] = field(default_factory=dict)   # population per grader / grade (Step 13)
 
 
 def parse_money(text: str) -> int | None:

@@ -13,7 +13,7 @@ from app.providers.price import SCRAPED, get_provider
 from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
 from app.services.pricing import store_scraped_points, tracked_card_ids
-from app.services.sales import store_chart_seed, store_sales
+from app.services.sales import store_chart_seed, store_grade_pop, store_sales
 from app.services.snapshots import evaluate_alerts_all, take_all
 
 log = logging.getLogger(__name__)
@@ -310,6 +310,7 @@ async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict)
             await store_scraped_points(db, card_id, res.points)
             stats["sales_new"] += await store_sales(db, card_id, res.sales)
             stats["seeded"] += await store_chart_seed(db, card_id, source, res.chart)
+            await store_grade_pop(db, card_id, res.pop)
             stats["ok"] += 1
         elif res.status == "needs_match":
             stats["needs_match"] += 1
