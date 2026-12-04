@@ -135,3 +135,55 @@ Real run after the first fix: Cleffa (copy 2) was uploaded and live (`/items/110
 6. Docs: this section -> fixed, extension/README.md, roadmap 6e + changelog, decisions.md, docs/README.md.
 
 **Built (2026-12-04):** `recipe.describeProfile`; `uploading` step polls 30 s (scroll nudge every ~3 s, the "Item listed" dialog is never dismissed), one reload of the profile (run flag `reloaded`, reset when `readurl` starts), 20 s more, then Guard "uploaded item not found on the profile page (overlay= items= ids=[..] known= waited=<s>s ext=<version>)"; every failure after Upload is prefixed "after Upload: " and still stops the run; manifest 0.2.0, `v<version>` in banner and popup; failed rows with "after Upload:" show the "probably live" hint (queue list in Settings > Data and pack drawer); the stack Publication block gets Mark as published for a failed entry. Tests: `extension/test/recipe.test.js`, `PublishQueue.test.tsx`, `SalePanel.test.tsx`. Reload = chrome://extensions reload AND refresh Vinted tabs.
+
+## Auto-start on confirm (analysis + plan 2026-12-04, **planned, not built**)
+
+### Problem
+Publishing one card takes two manual stages: (1) Listing pack drawer > "Confirm publish on Vinted" only writes a `confirmed` entry into `publish_queue` ("Confirmed: waiting for the Claude session"); (2) the user then goes to Settings > Data > "Vinted publish queue" and presses **Publish waiting (n)**, which opens `https://www.vinted.nl/items/new#moc-publish` so the extension starts a run. Stage 2 is pure friction: the confirm click is already the user's approval (decisions.md "Assisted Vinted publish"), and nothing else is decided in stage 2.
+
+### Goal
+Confirming a row also starts the extension run right away. The queue stays the single source of truth and the fallback: nothing is removed, a confirm that does not start a run (extension missing, popup blocked, logged out, run failed) leaves the entry `confirmed` / `failed` exactly as today and "Publish waiting" still works.
+
+### How the pieces work today (verified in code)
+- `POST /api/publish/confirm` only queues. The app never drives the browser; only a human-opened tab with `#moc-publish` starts a run (`content.js main()`: no run in this tab + hash `#moc-publish` -> `bg start` -> step `claim`).
+- The run claims with `POST /api/publish/queue/next` (atomic `confirmed -> publishing`, 409 while another entry is `publishing`), fills, uploads, reports, waits 90-135 s (cap 10 real uploads/day, `DEFAULTS` in `background.js`) and claims the next `confirmed` item; "queue empty" ends the run.
+- `ListingPackDrawer.tsx` is the only caller of `api.publishConfirm`, and its queue query (`["publish-queue"]`, every 5 s while open) already holds the `publishing` entries.
+- `VINTED_PUBLISH_URL` is exported from `PublishQueue.tsx`; "Publish waiting" is `window.open(VINTED_PUBLISH_URL, "_blank")`.
+
+### Analysis: what has to be solved
+1. **Start trigger.** The simplest correct trigger is the one that already exists: the app opens `VINTED_PUBLISH_URL` after the confirm call succeeded. No new permission, no `externally_connectable`, no native messaging; the extension contract does not change.
+2. **Popup blocker.** `window.open` must run inside the click's user activation (Chrome keeps it ~5 s). The confirm call is a fast local request, so opening in `onSuccess` is fine; `window.open` may still return `null` (blocked): then keep the "waiting" status and show a hint, never an error. Do not open before the API answers (a failed confirm must not start anything).
+3. **A run may already be active (real bug found while analysing).** `background.js` `start` blindly overwrites `run` with the new tab (`{ ...msg.run, tab }`) and `main()` only checks `state` for its own tab. A second `#moc-publish` tab therefore **hijacks the run state** and two tabs can upload at the same time (breaks the 90-135 s gap and the daily-cap accounting). Auto-open makes this likely (confirm several rows in a row), so the guard is part of this change, not optional.
+   - App side (cheap, avoids tab churn): open a tab only when the queue shows no `publishing` entry. The running tab claims the new `confirmed` item after its gap by itself.
+   - Extension side (safety, stale data / races): `start` refuses when a run exists whose tab is still open on vinted.nl (`chrome.tabs.get`). The extra tab shows a banner "A publish run is already working in another tab; this item stays queued and is taken next" and the service worker closes that tab after ~4 s (`chrome.tabs.remove(sender.tab.id)`, needs no extra permission). A run whose tab is gone (closed / crashed) is stale and is replaced (the previous behaviour).
+4. **Race at run end.** If the active run is just finishing ("queue empty") when the new item is queued, the item stays `confirmed`. Acceptable: it is the existing fallback (Publish waiting); the status text says so.
+5. **Dry run.** The popup toggle (default ON) is read by the extension, the app cannot know it. With dry run on, an auto-started run fills, releases the item (back to `confirmed`) and stops. Correct but surprising, so the drawer says: "The extension's Dry run option decides whether it really uploads." Not changed.
+6. **Opt-out.** A checkbox in the drawer, "Start publishing right away", default ON, stored in `localStorage` (`moc.publish.autostart`), so batch-confirming without tabs is still possible. No backend setting needed.
+7. **Which flows.** Anything confirming through the Listing pack drawer: Singles, slabs, sealed, Reprice "Update on Vinted" (same drawer). During implementation check `SellDecks` / mystery "Queue for Vinted": if they have their own confirm button that queues, reuse the same helper and checkbox; if not, leave them out and note it.
+8. **Unchanged on purpose:** queue states and endpoints, Publish waiting, Cancel / Release / Retry / Mark as published, the guards after Upload (failure stops the run), stored-link updates, daily cap, gaps, per-row confirm as the only approval. No auto-retry of failed items.
+
+### Changes
+**Web (`web/src`)**
+- `components/collection/PublishQueue.tsx`: add exported helper `startVintedRun(): boolean` (`window.open(VINTED_PUBLISH_URL, "_blank")`, true when a window came back); "Publish waiting" uses it too.
+- `components/collection/ListingPackDrawer.tsx`: `startNow` state (localStorage, default true) + checkbox "Start publishing right away" next to the confirm button area; in the confirm mutation `onSuccess`, when at least one result is `ok`, `startNow` is on and no queue entry is `publishing`: `startVintedRun()`; `false` -> note "Your browser blocked the Vinted tab: use Settings > Data > Publish waiting". Status line for a confirmed entry: "Confirmed: publishing starts in the Vinted tab. If nothing happens, press Publish waiting in Settings > Data." (keep "Claude is publishing this now" for `publishing`). Dry-run hint text under the checkbox.
+- `SalePanel.tsx`: its "Waiting for the Claude session" wording follows the same text.
+- Tests: `ListingPackDrawer.test.tsx` (opens the URL after a successful confirm; not when a row is refused; not when the checkbox is off; not when an entry is `publishing`; blocked window shows the hint), `PublishQueue.test.tsx` (helper), `SalePanel.test.tsx` if the text changes.
+
+**Extension (`extension/`, version 0.2.0 -> 0.2.1)**
+- `background.js`: `start` returns `{ ok: false, busy: true }` when a live run exists in another open vinted.nl tab, else stores the run and returns `{ ok: true }`; new message `closeTab` (`chrome.tabs.remove(sender.tab.id)`).
+- `content.js main()`: handle `busy` (banner, wait ~4 s, `closeTab`, do nothing else; never touches the queue). Banner / popup show 0.2.1.
+- `manifest.json` / `package.json` version 0.2.1. Logic that can be pure goes into `recipe.js` (e.g. `isLiveRun(run, tabExists)`) so `extension/test/recipe.test.js` covers it with jsdom; the service-worker part stays thin.
+- No new permission, no backend change.
+
+**Backend:** none. (`/api/publish/queue/next` already refuses a second concurrent claim with 409.)
+
+**Docs to update when built:** this section -> "built" with the date; `extension/README.md` (Start: confirm starts the run, the busy-tab behaviour, version 0.2.1, reload + refresh Vinted tabs); `docs/README.md` Vinted usage; `docs/roadmap.md` 6e line + changelog row; `docs/decisions.md` "Auto-start on confirm" entry; `docs/architecture.md` if it describes the Publish waiting step.
+
+### Verification (after build)
+1. Unit: vitest FE + extension (`cd extension && npm test`), `scripts/test.sh fe` on changed files, `tsc`.
+2. Live, dry run first (popup Dry run ON): confirm one card -> a Vinted tab opens by itself, banner "DRY RUN OK", item back to `confirmed`. Confirm a second card while the first tab still runs -> no second tab (queue shows `publishing`); force the race by confirming with the checkbox off, then on in two quick clicks -> the second tab shows the busy banner and closes.
+3. Real run only with the user's OK: one card confirm -> published without touching Settings.
+4. Fallback checks: extension disabled / popup blocked -> entry stays `confirmed`, Publish waiting works.
+
+### Risk
+Unattended-looking start is still user-initiated: the click that confirms is the click that starts, the run only takes items the user confirmed, one at a time, with the same gaps and daily cap (decisions.md "Marketplace terms"). No credentials, no new automation surface.
