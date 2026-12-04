@@ -1,6 +1,6 @@
 # Test speed (roadmap Step 12)
 
-**Status:** 2026-12-04. Part 0 is done and committed; 12A-12D are planned (spec only, no code yet). Decisions: `decisions.md` "Test suite speed".
+**Status:** 2026-12-04. Part 0 and 12A-12D are built and committed; measured numbers in "Results" below. Decisions: `decisions.md` "Test suite speed".
 **Why:** the full backend run took 7.5 min on a quiet machine and up to 19 min under load (shared Docker VM), and runs were repeated and polled, leaving stuck shells. Work is trunk-based on `main` (CLAUDE.md), so the suite has to be cheap enough to run before every commit.
 
 ## 0. Done (2026-12-04)
@@ -42,6 +42,31 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 - `.githooks/pre-commit` (versioned): staged files -> if backend changed run `scripts/test.sh` (fast mode, changed files only, parallel from 12A); if `web/` changed run `npx tsc --noEmit` and vitest on the related files (12B). Fails the commit on any failure; `git commit --no-verify` stays the explicit escape hatch (say so in the docs).
 - Enable with `git config core.hooksPath .githooks` (document it in CLAUDE.md and README; a one-line `scripts/setup-hooks.sh` is fine). Must work without a TTY (Claude Code runs commits), never poll, never spawn background shells, total budget target < 60 s for a typical change.
 - Never run the whole suite in the hook; `all` / `full` stay opt-in.
+
+## Results (2026-12-04, measured on the shared Docker VM, which also runs another project's containers)
+
+| What | Before | After |
+|---|---|---|
+| Backend `all` (1322 tests) | 82 s serial (445 s before Part 0) | **46.2 / 45.7 / 43.6 s**, 2 xdist workers, 1322 passed each time |
+| Frontend whole suite (385 tests) | 172 s with `--no-file-parallelism --testTimeout=30000`; 105 s with default workers and 4 timeouts | **57 / 49 / 49 s**, `maxWorkers: 3`, 385 passed each time, no timeout flag |
+| `test_scan_accuracy.py` | tens of minutes, serial | cold 3 m 40 s (42 photos names, 15 numbers), warm (cache) 11 s; same 36/42 = 86 % and 14/15 = 93 % |
+| `test_ocr_tesseract.py` | 94.7 s serial; two tests 40.5 s and 32.0 s | 27.5 s; those two 5.4 s and 3.7 s; rest 0.9-2.4 s |
+| Pre-commit hook | none | one backend test file ~10 s; a widely imported web file (e.g. `lib/colors.ts`) pulls 332 related tests, ~66 s |
+
+### 12A notes
+- `session_db_name` = `moc_test_<PYTEST_XDIST_WORKER|main>_<uuid>`, dropped at session end. Race check: no cross-worker globals found (xdist workers are separate processes; module caches and `settings` monkeypatches are per process; `publish_dir` tests already use `tmp_path`; no fixed ports).
+- The ~25 s target was NOT reached. Worker count is limited by the single shared mongo, not CPU: `-n auto` (7 workers) made `test_artmatch.py` time out (120 s; it takes 4 s alone) and aborted the run; 4 workers restarted the mongo container mid-run (250 connection errors). 2 workers is stable, so it is the default (`MOC_TEST_N` overrides). `OMP_NUM_THREADS=1` / `OPENBLAS_NUM_THREADS=1` are set for the image-heavy tests.
+- Not done: a separate `-n 0` run this session (the 82 s / 1322 baseline is from Part 0). Three consecutive `-n 2` runs gave 1322 passed.
+
+### 12B notes
+- Cause measured: the same test file takes 2 s alone and 17 s in a default parallel run. Default `maxWorkers` (cpus - 1 = 7) oversubscribes the VM. No test was changed, no assertion touched. A `node` environment project for `src/lib/*.test.ts` was tried (75 s that run, noisy) and dropped; the shim for `userEvent({delay: null})` was not needed.
+
+### 12C notes
+- The accuracy hang: the OCR provider has a module-level `_slots = asyncio.Semaphore(2)`. Under contention it binds to the first test's event loop, so the second test failed with a different-loop error and left tasks running (process never exited; one run was stuck for ~2 h). It also capped OCR at 2 concurrent. Fix is test-only: a fresh `Semaphore(WORKERS)` per test and `asyncio.TaskGroup`. The app code is unchanged. Cache: `tests/private/.ocr_cache` (inside the git-ignored `tests/private/`), key = file hash + hash of `scan.py`, `tesseract.py`, decoys / label names, `tesseract --version`.
+- `test_ocr_tesseract.py` stays in `SLOW_FILES`: the two table-photo tests still take 4-5 s (decoding / locating a 12 MP photo). They now use `stages()` with an early exit instead of `read_lines()` (which ran every stage); `read_lines()` stays covered by the other tests.
+
+### 12D notes
+- `.githooks/pre-commit` runs `scripts/test.sh staged` (staged backend files; "only slow tests selected" counts as success) and, for staged `web/src` files, `tsc --noEmit` + `vitest related --run`. Enable with `scripts/setup-hooks.sh`. It checks the working tree, not the index.
 
 ## Rules while doing this (lessons from 2026-12-04)
 

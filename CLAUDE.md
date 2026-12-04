@@ -4,7 +4,7 @@ Guidance for Claude Code in this repo. Keep current when tooling or layout chang
 
 ## What this is
 
-**my-own-collection** — personal TCG collection manager (Pokémon first, schema generic). FastAPI + Motor (MongoDB 7) backend, Vite React TS SPA. Local only, single user, no auth. Docs: `docs/README.md` (overview/usage), `architecture.md`, `pricing.md`, `decisions.md`, `roadmap.md`, `mtg-deck-rules.md` (MTG Commander deck rules, spec for 9d), `grading-cert-pages.md` (cert page per grader; PSA/BGS only via the host fetcher), `grading-upside.md` (Step 11: graded 8/9/10 columns on Singles, built), `test-speed.md` (Step 12: faster tests, plan + measurements). Session context: `temp/follow_up.md` (gitignored).
+**my-own-collection** — personal TCG collection manager (Pokémon first, schema generic). FastAPI + Motor (MongoDB 7) backend, Vite React TS SPA. Local only, single user, no auth. Docs: `docs/README.md` (overview/usage), `architecture.md`, `pricing.md`, `decisions.md`, `roadmap.md`, `mtg-deck-rules.md` (MTG Commander deck rules, spec for 9d), `grading-cert-pages.md` (cert page per grader; PSA/BGS only via the host fetcher), `grading-upside.md` (Step 11: graded 8/9/10 columns on Singles, built), `test-speed.md` (Step 12: faster tests, built, measurements). Session context: `temp/follow_up.md` (gitignored).
 
 ## Layout
 
@@ -28,9 +28,11 @@ tests/  docs/
 ```bash
 docker compose up -d --build          # mongo + api :8100 + web :5180 (vite dev)
 docker compose restart app            # backend has no --reload; restart after edits
-scripts/test.sh                       # BE tests of the files changed since HEAD (fast); also: scripts/test.sh tests/test_x.py | all (~1.5 min) | full (+ slow OCR tests)
+scripts/test.sh                       # BE tests of the files changed since HEAD (fast, serial for <= 4 files); also: scripts/test.sh tests/test_x.py | all (~45 s, xdist 2 workers) | full (+ slow OCR tests; accuracy run cold ~4 min, warm ~10 s; env SCAN_ACCURACY_SAMPLE/WORKERS/NO_CACHE) | staged (hook) ; MOC_TEST_N=0|2 forces the worker count (4+ workers restart the shared mongo)
+scripts/test.sh fe [files|all]        # FE vitest: changed web files (vitest related), given files, or all (~50 s, maxWorkers 3 in web/vitest.config.ts, no timeout flag needed)
+scripts/setup-hooks.sh                # enable .githooks/pre-commit (staged backend tests + tsc + vitest related); skip once with git commit --no-verify
 docker compose exec web npx tsc --noEmit   # FE typecheck
-docker compose exec web npm test         # FE vitest (jsdom, fetch mocked); if 5 s timeouts under load: npx vitest run --testTimeout=30000 --no-file-parallelism
+docker compose exec web npm test         # FE vitest (jsdom, fetch mocked)
 scripts/lan.sh setup|up|down|status    # phone scanning gate (docs/README.md)
 scripts/backup.sh                     # mongodump -> backups/ (docs/backup.md)
 scripts/restore.sh <file> [--to-scratch]   # restore / verify a dump
