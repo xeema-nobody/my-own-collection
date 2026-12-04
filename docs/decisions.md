@@ -653,3 +653,9 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Singles table**: no Details column, Value without the source badge, Own badge under the card name.
 - **Filters** behind a button (search + sort + grader stay visible), presets inside the panel.
 
+## Test suite speed (2026-12-04, Step 12)
+- **Cause measured, not guessed**: the `db` fixture created a database and ~50 indexes per test (0.45-1.4 s each) for ~1,300 tests; emptying an indexed database is ~9 ms. No single test is slow (slowest 1.1 s). `test_scan_accuracy.py` is not a hang but a serial Tesseract run over 76 private photos (tens of minutes); `test_ocr_tesseract.py` is ~15 s per test. Runs also got slower under load (the Docker VM is shared with other projects' containers).
+- **Done**: one session database indexed once and emptied around each test (`fresh_db` = old behaviour for index / migration tests), `slow` marker (`SLOW_FILES`) deselected by default, `scripts/test.sh` (fast = changed files, all, full), 120 s per-test timeout. 445 s -> 82 s.
+- **Planned (Step 12, `docs/test-speed.md`)**: xdist with a database per worker, vitest speed, make the slow files practical, pre-commit hook on changed files only.
+- **Process rule**: no polling loops, no `| tail` on long commands, one run at a time, run only affected tests while iterating (CLAUDE.md).
+
