@@ -83,7 +83,14 @@ def no_card_images(monkeypatch):
     monkeypatch.setattr(artmatch, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(boom)))
 
 
+def _assert_test_db(name: str) -> None:
+    """Never let a test fixture touch the real collection (`settings.mongo_db`) or any non-test database."""
+    if not name.startswith("moc_test_") or name == settings.mongo_db:
+        raise RuntimeError(f"refusing to run tests on database {name!r}: test databases must be named moc_test_*")
+
+
 async def _prepare_session_db(name: str) -> None:
+    _assert_test_db(name)
     client = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
     old = mongo._client, mongo._db
     mongo._client, mongo._db = client, client[name]
@@ -121,6 +128,7 @@ async def db(session_db_name):
     """The shared, indexed test database, empty at the start of every test. Creating a database + ~50 indexes per
     test cost ~0.9 s each (most of the suite's time); emptying the collections costs ~10 ms. A test that changes
     indexes or needs a never-migrated database uses `fresh_db` instead."""
+    _assert_test_db(session_db_name)
     client = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
     old = mongo._client, mongo._db
     mongo._client, mongo._db = client, client[session_db_name]
@@ -142,6 +150,7 @@ async def fresh_db():
     client = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
     old = mongo._client, mongo._db
     mongo._client, mongo._db = client, client[f"moc_test_{uuid.uuid4().hex[:8]}"]
+    _assert_test_db(mongo._db.name)
     await mongo.init_indexes()
     await _seed_fx(mongo._db)
     yield mongo._db
