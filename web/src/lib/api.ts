@@ -9,19 +9,21 @@ export const safeUrl = (u: string | null | undefined): string | undefined =>
 export type PackStrategy = "market" | "under" | "floor";
 export type PackItem = { item_id: string; card_id: string; title: string; description: string; price: number | null; currency: string;
   quantity: number; photos: string[]; warnings: string[]; sale?: StackSale | null;
+  /** Vinted rows are one copy (`item_id` = `<stack>#<copy>`); the Cardmarket stock sheet is one row per stack (`copy` null). */
+  stack_id?: string; copy?: number | null;
   slab: boolean; vinted_condition: VintedCondition; vinted_parcel: VintedParcel; vinted_url: string | null;
   market_price?: number | null; queued?: boolean; stored?: { title: string; description: string; condition: VintedCondition; parcel: VintedParcel; price: number } | null };
 export type VintedCondition = "New with tags" | "New without tags" | "Very good" | "Good" | "Satisfactory";
 export type VintedParcel = "small" | "medium" | "large";
 export type PublishState = "confirmed" | "publishing" | "published" | "failed" | "cancelled" | "removed";
 export type PublishRow = { item_id: string; title: string; description: string; price: number; currency: string; condition: VintedCondition; parcel: VintedParcel };
-export type PublishEntry = { id: string; item_id: string; state: PublishState; mode: "create" | "update"; url: string | null; error: string | null;
+export type PublishEntry = { id: string; item_id: string; stack_id?: string | null; copy?: number | null; state: PublishState; mode: "create" | "update"; url: string | null; error: string | null;
   photos: number; payload: PublishRow; updated_at: string };
 export type PublishConfirmResult = { queued: number; failed: number; results: { item_id: string; ok: boolean; id?: string; error?: string }[] };
 export type ListingPack = { platform: string; strategy: PackStrategy; pct: number; items: PackItem[]; missing: string[] };
 
 export type RepriceRow = {
-  item_id: string; card_id: string; name: string | null; set: string | null; number: string | null; grade_key: string; quantity: number;
+  item_id: string; copy: number; card_id: string; name: string | null; set: string | null; number: string | null; grade_key: string; quantity: number;
   platform: Platform; url: string | null; currency: string; asking_price: number | null; market: number | null;
   change_pct: number | null; change_amount: number | null; suggested: number | null; needs_platform_update: boolean; warnings: string[];
   last_sold: { price: number; currency: string | null; price_base: number | null; source: string | null; sold_at: string | null; condition_unknown: boolean } | null };
@@ -101,9 +103,13 @@ export type OpeningReport = { openings: OpeningRow[]; products: OpeningProduct[]
     hit_rate: number | null; vs_kept: number | null; excluded_unknown_cost: number } };
 export type Platform = "vinted" | "cardmarket" | "ebay" | "marktplaats" | "other";
 export type SaleStatus = "none" | "ready" | "listed" | "reserved" | "withdrawn";
-export type Listing = { platform: Platform; asking_price: number; currency: string; listed_at?: string | null; url?: string | null; notes?: string | null; shipping?: number | null; asking_base?: number | null; needs_platform_update?: boolean };
-export type StackSale = { status: SaleStatus; listings: Listing[] };
-export type RemoveExtra = { reason?: ExitReason; price?: number | null; currency?: string; note?: string | null;
+export type Listing = { platform: Platform; asking_price: number; currency: string; listed_at?: string | null; url?: string | null; notes?: string | null; shipping?: number | null; asking_base?: number | null; needs_platform_update?: boolean;
+  /** Which copy of the stack (missing = copy 1). */ copy?: number };
+/** `status` is the stack's combined status; `copies` has one status per copy ("1", "2"...) once the stack has a sale. */
+export type StackSale = { status: SaleStatus; listings: Listing[]; copies?: Record<string, SaleStatus> };
+/** Status of one copy; a stack without per-copy data counts as one status for copy 1. */
+export const copyStatus = (s: StackSale | null | undefined, copy: number): SaleStatus => s?.copies ? s.copies[String(copy)] ?? "none" : copy === 1 ? s?.status ?? "none" : "none";
+export type RemoveExtra = { copy?: number | null; reason?: ExitReason; price?: number | null; currency?: string; note?: string | null;
   platform?: Platform | null; fees?: number | null; shipping_paid?: number | null };
 export type SalesReport = { by_status: Record<string, { stacks: number; cards: number }>; listed_value: number;
   platforms: Record<string, { stacks: number; cards: number; value: number }>;
@@ -138,7 +144,7 @@ export type ScanCert = { cert: CertInfo; cards: ScanCard[]; how_exact: "exact" |
 export type ScanIdentify = { text: string; confidence: "high" | "medium" | "low" | "none"; names: string[]; total: number; cards: ScanCard[]; read?: ScanRead | null; exact?: boolean; slab?: ScanSlab | null; detected?: boolean; cert?: ScanCert | null };
 export type ScanSearch = { total: number; page: number; cards: ScanCard[] };
 export type PhotoKind = "front" | "back" | "corner" | "surface" | "slab_front" | "slab_back" | "other";
-export type Photo = { id: string; stack_id: string; kind: PhotoKind; cover: boolean; order: number; w: number; h: number; bytes: number; created_at: string };
+export type Photo = { id: string; stack_id: string; copy: number; kind: PhotoKind; cover: boolean; order: number; w: number; h: number; bytes: number; created_at: string };
 export const photoUrl = (id: string, size: "full" | "thumb" = "full") => `${BASE}/api/photos/${id}?size=${size}`;
 export type ScanAdded = { label: string; stack: { id: string; quantity: number; type_conflict?: boolean; duplicate?: boolean }; event: ScanEvent };
 export type ScanEvent = { id: string; at: string; kind?: "add" | "undo"; card_id: string; label: string; quantity_added: number; quantity_after: number; type_conflict: boolean;
@@ -186,8 +192,16 @@ export type AcqEdit = { id: string; action: "edit" | "bulk" | "merge" | "import"
 
 /** Totals of the whole filtered set (not just the page). Money = cents; pl is null when no stack has cost + value. */
 export type CollectionTotals = { stacks: number; cards: number; value: number; cost: number; pl: number | null; pl_ex_pulled: number | null;
-  cost_basis_cost: number; cost_basis_cost_ex_pulled: number; cost_missing: number; needs_price: number; unpriced: number; listed_stacks?: number; listed_value?: number; ready_stacks?: number };
-export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals };
+  cost_basis_cost: number; cost_basis_cost_ex_pulled: number; cost_missing: number; needs_price: number; unpriced: number; listed_stacks?: number; listed_value?: number; ready_stacks?: number;
+  /** Step 11, only with the grading projection: stacks worth grading, sum of the positive net at grade 9 x copies */
+  worth_stacks?: number; grading_potential?: number };
+/** One grade of the grading projection (Singles). Cents per copy, base currency; null = no graded price (never the raw price). */
+export type GradeCell = { value: number; net: number | null; estimated: boolean; thin: boolean; sample_size: number | null;
+  price_kind: string | null; source: string | null; grade_key_used: string | null; match: string };
+export type GradeUpside = { company: string; fee: number; raw_unit: number | null; grades: Record<"8" | "9" | "10", GradeCell | null>;
+  best_net: number | null; worth: boolean };
+export type GradingDefaults = { company: string; fee: number; min_net: number };
+export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals; grading?: GradingDefaults };
 export type FacetValue = { value: string; count: number; label?: string };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
@@ -336,7 +350,7 @@ export const api = {
   addOpeningPulls: (openingId: string, pulled: PullIn[]) => req<{ opening_id: string; pulled: PullOut[] }>(`/api/openings/${openingId}/pulls`, post({ pulled })),
   bulkRemoveStacks: (ids: string[], reason: ExitReason, note?: string | null) =>
     req<BulkRemoveResult>("/api/collection/bulk-remove", post({ ids, reason, note: note || null })),
-  setSale: (id: string, b: StackSale) => req<{ id: string; sale: StackSale }>(`/api/collection/${id}/sale`, { method: "PUT", body: JSON.stringify(b) }),
+  setSale: (id: string, b: { status: SaleStatus; listings: Listing[]; copy?: number }) => req<{ id: string; sale: StackSale }>(`/api/collection/${id}/sale`, { method: "PUT", body: JSON.stringify(b) }),
   bulkSale: (ids: string[], status: Exclude<SaleStatus, "listed">) =>
     req<{ updated: number; failed: number; results: { id: string; ok: boolean; dropped_listings?: number; error?: string }[] }>("/api/collection/bulk-sale", post({ ids, status })),
   listingPack: (b: { ids: string[]; platform: "vinted" | "cardmarket"; strategy: PackStrategy; pct: number }) =>
@@ -345,9 +359,9 @@ export const api = {
     `${BASE}/api/collection/listing-pack.csv${qs({ ids: ids.join(","), strategy, pct, game: activeGame })}`,
   publishConfirm: (items: PublishRow[]) => req<PublishConfirmResult>("/api/publish/confirm", post({ items })),
   publishQueue: (states?: PublishState[], itemId?: string) => req<PublishEntry[]>(`/api/publish/queue${qs({ state: states, item_id: itemId })}`),
-  publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${itemId}/remove`, { method: "POST" }),
+  publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${encodeURIComponent(itemId)}/remove`, { method: "POST" }),
   publishAct: (id: string, act: "cancel" | "retry" | "release") => req<PublishEntry>(`/api/publish/queue/${id}/${act}`, { method: "POST" }),
-  photosZipUrl: (id: string) => `${BASE}/api/collection/${id}/photos.zip`,
+  photosZipUrl: (id: string, copy?: number) => `${BASE}/api/collection/${id}/photos.zip${qs({ copy })}`,
   salesReport: () => req<SalesReport>("/api/collection/sales/report"),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
@@ -391,7 +405,7 @@ export const api = {
   setUnitPrice: (id: string, unit_price: number) => req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify({ unit_price }) }),
   removeWish: (id: string) => req<void>(`/api/wishlist/${id}`, { method: "DELETE" }),
   reprice: () => req<RepriceTable>("/api/reprice"),
-  repriceConfirm: (b: { item_id: string; platform: Platform; asking_price: number }) => req<{ id: string }>("/api/reprice/confirm", post(b)),
+  repriceConfirm: (b: { item_id: string; platform: Platform; asking_price: number; copy?: number }) => req<{ id: string }>("/api/reprice/confirm", post(b)),
   repriceEvaluate: () => req<{ price_moves: number; sold_comps: number }>("/api/reprice/evaluate", post({})),
   alerts: () => req<AlertRule[]>("/api/alerts"),
   createAlert: (b: AlertIn) => req<AlertRule>("/api/alerts", post(b)),
@@ -416,8 +430,8 @@ export const api = {
   jaImportStatus: () => req<JaImportStatus>("/api/scan/ja/import"),
   scanLookup: (number: string, set?: string) => req<ScanIdentify>("/api/scan/lookup" + qs({ number, set: set || undefined })),
   photos: (stackId: string) => req<Photo[]>(`/api/collection/${stackId}/photos`),
-  uploadPhoto: (stackId: string, photo: Blob, kind: PhotoKind = "other") =>
-    req<Photo>(`/api/collection/${stackId}/photos` + qs({ kind }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
+  uploadPhoto: (stackId: string, photo: Blob, kind: PhotoKind = "other", copy?: number) =>
+    req<Photo>(`/api/collection/${stackId}/photos` + qs({ kind, copy }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
   scanPhoto: (stackId: string, photo: Blob, kind: PhotoKind = "other") =>
     req<Photo>("/api/scan/photo" + qs({ stack_id: stackId, kind }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
   patchPhoto: (id: string, b: { kind?: PhotoKind; cover?: boolean; position?: number }) =>

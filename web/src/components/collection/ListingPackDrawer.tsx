@@ -32,7 +32,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
 
   const queue = useQuery({ queryKey: ["publish-queue"], enabled: open && platform === "vinted", refetchInterval: open ? 5000 : false,
     queryFn: () => api.publishQueue(["confirmed", "publishing", "failed", "published"]) });
-  const entryOf = (id: string) => queue.data?.filter((q) => q.item_id === id && ACTIVE.includes(q.state))[0];
+  const entryOf = (p: PackItem) => queue.data?.filter((q) => (q.stack_id ?? q.item_id) === (p.stack_id ?? p.item_id) && (q.copy ?? null) === (p.copy ?? null) && ACTIVE.includes(q.state))[0];
   const confirm = useMutation({
     mutationFn: (p: PackItem) => {
       const e = edits[p.item_id] ?? {};
@@ -51,8 +51,11 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
       const rows = (pack.data?.items ?? []).filter((p) => priceOf(p) !== null && !(platform === "cardmarket" && p.warnings.some((w) => w.startsWith("slab"))));
       let done = 0;
       for (const p of rows) {
-        const keep = (p.sale?.listings ?? []).filter((l) => l.platform !== platform);  // other platforms stay, this one is replaced
-        await api.setSale(p.item_id, { status: "listed", listings: [...keep, { platform, asking_price: priceOf(p)!, currency: p.currency, listed_at: day }] });
+        // other platforms stay, this one is replaced. A Vinted row is one copy: only that copy's listings are touched;
+        // the Cardmarket sheet row is the whole stack (a listing without `copy` is stored for every copy)
+        const keep = (p.sale?.listings ?? []).filter((l) => l.platform !== platform && (p.copy == null || (l.copy ?? 1) === p.copy));
+        await api.setSale(p.stack_id ?? p.item_id, { copy: p.copy ?? undefined, status: "listed",
+          listings: [...keep, { platform, asking_price: priceOf(p)!, currency: p.currency, listed_at: day }] });
         done++;
       }
       return done;
@@ -76,6 +79,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
           const title = e.title ?? p.title, desc = e.description ?? p.description;
           return (
             <section key={p.item_id} aria-label={`Pack ${n + 1}`} className="space-y-2 rounded-lg border border-line p-3">
+              {p.copy != null && p.quantity > 1 && <p className="text-xs font-medium text-accent">Copy {p.copy} of {p.quantity}: its own listing and photos</p>}
               <Field label="Title"><Input aria-label={`Title ${n + 1}`} value={title} onChange={(ev) => set(p.item_id, { title: ev.target.value })} /></Field>
               <Field label="Description">
                 <textarea aria-label={`Description ${n + 1}`} rows={6} value={desc} onChange={(ev) => set(p.item_id, { description: ev.target.value })}
@@ -99,12 +103,12 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
                 <Button size="sm" variant="secondary" onClick={() => copy(title)}>Copy title</Button>
                 <Button size="sm" variant="secondary" onClick={() => copy(desc)}>Copy description</Button>
                 <Button size="sm" variant="secondary" onClick={() => { const c = priceOf(p); if (c !== null) copy(euros(c)); }}>Copy price {priceOf(p) !== null ? money(priceOf(p)!, p.currency) : ""}</Button>
-                {p.photos.length > 0 && <a className="inline-flex items-center rounded border border-line px-2 py-1 text-xs hover:bg-surface-2" href={api.photosZipUrl(p.item_id)}>Photos ({p.photos.length}) .zip</a>}
+                {p.photos.length > 0 && <a className="inline-flex items-center rounded border border-line px-2 py-1 text-xs hover:bg-surface-2" href={api.photosZipUrl(p.stack_id ?? p.item_id, p.copy ?? undefined)}>Photos ({p.photos.length}) .zip</a>}
               </div>
               {platform === "vinted" && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2">
-                  {entryOf(p.item_id)
-                    ? <span role="status" className="text-xs text-accent">{entryOf(p.item_id)!.state === "publishing" ? "Claude is publishing this now" : "Confirmed: waiting for the Claude session"}</span>
+                  {entryOf(p)
+                    ? <span role="status" className="text-xs text-accent">{entryOf(p)!.state === "publishing" ? "Claude is publishing this now" : "Confirmed: waiting for the Claude session"}</span>
                     : <Button size="sm" disabled={confirm.isPending || priceOf(p) === null || p.photos.length === 0 || !title.trim() || !desc.trim()}
                         onClick={() => confirm.mutate(p)}>{p.vinted_url ? "Confirm update on Vinted" : "Confirm publish on Vinted"}</Button>}
                   <span className="text-xs text-muted">{p.vinted_url ? "Has a Vinted link: updates that item's price and text." : "New Vinted item."}</span>

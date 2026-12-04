@@ -4,7 +4,7 @@ Guidance for Claude Code in this repo. Keep current when tooling or layout chang
 
 ## What this is
 
-**my-own-collection** — personal TCG collection manager (Pokémon first, schema generic). FastAPI + Motor (MongoDB 7) backend, Vite React TS SPA. Local only, single user, no auth. Docs: `docs/README.md` (overview/usage), `architecture.md`, `pricing.md`, `decisions.md`, `roadmap.md`, `mtg-deck-rules.md` (MTG Commander deck rules, spec for 9d), `grading-cert-pages.md` (cert page per grader; PSA/BGS only via the host fetcher). Session context: `temp/follow_up.md` (gitignored).
+**my-own-collection** — personal TCG collection manager (Pokémon first, schema generic). FastAPI + Motor (MongoDB 7) backend, Vite React TS SPA. Local only, single user, no auth. Docs: `docs/README.md` (overview/usage), `architecture.md`, `pricing.md`, `decisions.md`, `roadmap.md`, `mtg-deck-rules.md` (MTG Commander deck rules, spec for 9d), `grading-cert-pages.md` (cert page per grader; PSA/BGS only via the host fetcher), `grading-upside.md` (Step 11: graded 8/9/10 columns on Singles, built). Session context: `temp/follow_up.md` (gitignored).
 
 ## Layout
 
@@ -14,7 +14,7 @@ app/                 Python backend
   config.py          pydantic-settings (.env)
   db/                mongo.py (client, init_indexes), models.py (request models)
   api/               routers per domain: cards, collection, wishlist, dashboard, alerts, admin, places, mystery, mtg_decks
-  services/          catalog_import, search, collection (valuation), places + placement (storage), mystery + mystery_pick (mystery boxes), mtg_card + mtg_deck* + mtg_proposals + mtg_decks (Commander builder), wishlist, pricing, fx, snapshots, alerts, refresh, jobs
+  services/          catalog_import, search, collection (valuation), grade_upside (Singles grading columns), places + placement (storage), mystery + mystery_pick (mystery boxes), mtg_card + mtg_deck* + mtg_proposals + mtg_decks (Commander builder), wishlist, pricing, fx, snapshots, alerts, refresh, jobs
   providers/         catalog/ (CatalogProvider, pokemontcg), price/ (fx), ocr/ (tesseract)
   security.py        phone-mode gate (X-Moc-Gate allowlist), see architecture.md 'Phone scanning'
   jobs/scheduler.py  APScheduler, only if SCHEDULER_ENABLED

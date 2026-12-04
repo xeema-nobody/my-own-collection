@@ -16,7 +16,7 @@ import OwnedBadge from "../components/OwnedBadge";
 import { groupOf, placeOptions, usePlaces } from "../lib/place";
 import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
 
-type Sort = "added" | "value" | "qty" | "name" | "set" | "place";
+type Sort = "added" | "value" | "unit" | "qty" | "name" | "set" | "place";
 
 /** Deck cards: bulk / promo cards kept for decks. Separate from the collection: no collection value, no P/L, no selling. */
 export default function DeckCards() {
@@ -114,7 +114,7 @@ export default function DeckCards() {
       {list.isLoading && <Skeleton className="h-64 w-full" />}
       {list.data && items.length === 0 && <EmptyState title="No deck cards">{dirty ? "No cards match these filters." : "Scan bulk with Add by scanning (Deck cards mode), or move a stack from the Collection."}</EmptyState>}
       {items.length > 0 && <Table>
-        <THead><Th className="w-8"><Checkbox aria-label="Select all on this page" label="" checked={allOnPage} onChange={togglePage} /></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}{th("Place", "place")}<Th num>Unit</Th>{th("Value", "value", true)}<Th>Reserved</Th></THead>
+        <THead><Th className="w-8"><Checkbox aria-label="Select all on this page" label="" checked={allOnPage} onChange={togglePage} /></Th><Th>Card</Th>{th("Set", "set")}{th("Copies", "qty", true)}{th("Place", "place")}{th("Unit", "unit", true)}{th("Value", "value", true)}<Th>Reserved</Th></THead>
         <tbody>{items.map((i, n) => (
           <Fragment key={i.id}>
           {group && (n === 0 || groupOf(items[n - 1]) !== groupOf(i)) && <Tr className="bg-surface-2"><Td colSpan={8} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
@@ -158,9 +158,9 @@ function Details({ i, onDone }: { i: any; onDone: () => void }) {
         <Button size="sm" disabled={qty === i.quantity || save.isPending} onClick={() => save.mutate()}>Save</Button></div>
       <section className="space-y-1 rounded border border-line p-3" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       <MoveOwnership kind="deck" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onDone} />
-      <form className="space-y-2 rounded border border-line p-3" aria-label="Move to collection" onSubmit={(e) => { e.preventDefault(); back.mutate(); }}>
-        <div className="font-medium">Move to Collection</div>
-        <p className="text-xs text-muted">The copies become a raw stack in the collection (no cost) and count toward its value.</p>
+      <form className="space-y-2 rounded border border-line p-3" aria-label="Move to Singles" onSubmit={(e) => { e.preventDefault(); back.mutate(); }}>
+        <div className="font-medium">Move to Singles</div>
+        <p className="text-xs text-muted">The copies become a raw stack in Singles (no cost, own) and count toward the collection value.</p>
         <div className="flex flex-wrap items-center gap-3"><Stepper label="copies to move" value={move} min={1} max={i.quantity} onChange={setMove} />
           <div className="w-24"><Select aria-label="Condition" value={cond} onChange={setCond} options={CONDITIONS.map((c) => ({ value: c, label: c }))} /></div>
           <Button type="submit" size="sm" variant="secondary" disabled={back.isPending}>Move</Button></div>

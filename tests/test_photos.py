@@ -125,3 +125,31 @@ async def test_gate_allows_only_the_photo_post(db, monkeypatch):
         assert r.status_code == 403 and "phone" in r.json()["detail"]
         assert (await c.post("/api/collection/64b000000000000000000000/photos", content=b"x", headers=h)).status_code == 403
         assert (await c.delete("/api/photos/64b000000000000000000000", headers=h)).status_code == 403
+
+
+async def test_photos_belong_to_a_copy(db, client):
+    sid = await stack(db)
+    await db.collection_items.update_one({"_id": __import__("bson").ObjectId(sid)}, {"$set": {"quantity": 2}})
+    a = (await client.post(f"/api/collection/{sid}/photos?kind=front", content=jpeg(400, 300))).json()
+    b = (await client.post(f"/api/collection/{sid}/photos?kind=front&copy=2", content=jpeg(400, 300))).json()
+    assert (a["copy"], b["copy"]) == (1, 2)
+    assert (await client.post(f"/api/collection/{sid}/photos?copy=3", content=jpeg(400, 300))).status_code == 422
+    assert {p["copy"] for p in (await client.get(f"/api/collection/{sid}/photos")).json()} == {1, 2}
+
+
+async def test_legacy_photo_without_copy_counts_as_copy_one(db, client):
+    sid = await stack(db)
+    await client.post(f"/api/collection/{sid}/photos", content=jpeg(400, 300))
+    await db.photos.update_many({}, {"$unset": {"copy": ""}})
+    assert (await client.get(f"/api/collection/{sid}/photos")).json()[0]["copy"] == 1
+
+
+async def test_removing_a_copy_drops_the_top_copys_photos(db, client):
+    from bson import ObjectId
+    sid = await stack(db)
+    await db.collection_items.update_one({"_id": ObjectId(sid)}, {"$set": {"quantity": 2}})
+    await client.post(f"/api/collection/{sid}/photos", content=jpeg(400, 300))
+    await client.post(f"/api/collection/{sid}/photos?copy=2", content=jpeg(400, 300))
+    await collection_svc.remove(db, sid, 1)
+    left = (await client.get(f"/api/collection/{sid}/photos")).json()
+    assert [p["copy"] for p in left] == [1] and left[0]["cover"] is True

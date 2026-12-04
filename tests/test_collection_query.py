@@ -216,3 +216,89 @@ async def test_presets_crud_and_validation(client):
     assert (await client.delete(f"/api/collection/presets/{r.json()['id']}")).status_code == 204
     assert (await client.delete(f"/api/collection/presets/{r.json()['id']}")).status_code == 404
     assert (await client.get("/api/collection/presets")).json() == []
+
+
+def test_sort_unit_is_value_per_copy_none_last():
+    def row(i, value, qty):
+        return {"item": {"_id": i, "quantity": qty}, "value": value}
+    rows = [row("a", 240, 15), row("b", 232, 1), row("c", None, 3), row("d", 228, 12)]  # unit 16, 232, -, 19
+    assert [r["item"]["_id"] for r in cq.sort_rows(rows, "unit", None)] == ["b", "d", "a", "c"]
+    assert [r["item"]["_id"] for r in cq.sort_rows(rows, "unit", "asc")] == ["a", "d", "b", "c"]
+
+
+# ---- Step 11: grading upside -------------------------------------------------
+
+async def _graded_world(db):
+    """Singles: Card1 (raw 10.00, PSA 8/9/10), Card2 (raw 50.00 x3, PSA9 60.00), Card3 (raw 5.00, no graded), Card4 (no raw)."""
+    specs = [("g", "1", 1000, {"PSA8": 4000, "PSA9": 9000, "PSA10": 20000}, 1),
+             ("g", "2", 5000, {"PSA9": 6000}, 3),
+             ("g", "3", 500, {}, 1),
+             ("g", "4", None, {"PSA9": 9000}, 1)]
+    for sid, n, raw, graded, qty in specs:
+        c = make_card(sid, n, priced=False)
+        c.update(name=f"Card{n}", name_norm=f"card{n}", search_text=f"card{n}")
+        c["latest_price"] = {"pricecharting": {"market": {
+            **({"raw": {"_": {"market": raw, "currency": "EUR"}}} if raw else {}),
+            **{g: {"_": {"market": v, "currency": "EUR"}} for g, v in graded.items()}}}}
+        await db.cards.insert_one(c)
+        await stack(db, c, f"g{n}", qty=qty)
+
+
+async def test_upside_off_no_projection(client, db):
+    await _graded_world(db)
+    r = (await client.get("/api/collection", params={"kind": "singles"})).json()
+    assert "grading" not in r and all("grade_upside" not in i for i in r["items"])
+    assert "worth_stacks" not in r["totals"]
+
+
+async def test_upside_columns_defaults_and_page_items(client, db):
+    await _graded_world(db)
+    r = (await client.get("/api/collection", params={"kind": "singles", "grade_company": "PSA"})).json()
+    assert r["grading"] == {"company": "PSA", "fee": 2500, "min_net": 500}
+    by = {i["card"]["name"]: i for i in r["items"]}
+    g1 = by["Card1"]["grade_upside"]
+    assert g1["grades"]["9"]["net"] == 9000 - 1000 - 2500 and g1["worth"] is True and g1["best_net"] == 20000 - 3500
+    g2 = by["Card2"]["grade_upside"]   # quantity 3: raw per copy 50.00, not multiplied
+    assert g2["raw_unit"] == 5000 and g2["grades"]["9"]["net"] == 6000 - 5000 - 2500 and g2["worth"] is False
+    assert by["Card3"]["grade_upside"]["grades"] == {"8": None, "9": None, "10": None}
+    assert by["Card4"]["grade_upside"] is None   # no raw price: not projected
+    assert r["totals"]["worth_stacks"] == 1
+    assert r["totals"]["grading_potential"] == 5500   # only Card1 has a positive net at 9
+
+
+async def test_upside_fee_param_and_sort_and_filter(client, db):
+    await _graded_world(db)
+    p = {"kind": "singles", "sort": "upside", "grading_fee": 0}
+    r = (await client.get("/api/collection", params=p)).json()
+    assert r["grading"]["company"] == "PSA" and r["grading"]["fee"] == 0   # sort alone turns it on, defaults from config
+    names = [i["card"]["name"] for i in r["items"]]
+    assert names[:2] == ["Card1", "Card2"]            # net9 8000 > 1000 (desc default); Card3 / Card4 (None) last
+    assert set(names[2:]) == {"Card3", "Card4"}
+    r = (await client.get("/api/collection", params={**p, "order": "asc"})).json()
+    assert [i["card"]["name"] for i in r["items"]][:2] == ["Card2", "Card1"]
+    w = (await client.get("/api/collection", params={"kind": "singles", "worth_grading": "true"})).json()
+    assert [i["card"]["name"] for i in w["items"]] == ["Card1"] and w["total"] == 1
+    nw = (await client.get("/api/collection", params={"kind": "singles", "worth_grading": "false"})).json()
+    assert {i["card"]["name"] for i in nw["items"]} == {"Card2", "Card3", "Card4"}
+
+
+async def test_upside_other_kinds_ignore_params(client, db):
+    await _graded_world(db)
+    r = await client.get("/api/collection", params={"kind": "cards", "sort": "upside", "worth_grading": "true",
+                                                    "grade_company": "BGS"})
+    assert r.status_code == 200
+    j = r.json()
+    assert "grading" not in j and j["total"] == 4 and all("grade_upside" not in i for i in j["items"])
+
+
+async def test_upside_bad_params_422(client, db):
+    assert (await client.get("/api/collection", params={"kind": "singles", "grade_company": "XYZ"})).status_code == 422
+    assert (await client.get("/api/collection", params={"kind": "singles", "grading_fee": -1})).status_code == 422
+
+
+def test_sort_upside_none_last_stable_ties():
+    def row(i):
+        return {"item": {"_id": i, "created_at": NOW, "quantity": 1}, "card": {}, "value": 1, "cost": None}
+    up = {str(i): {"grades": {"9": {"net": n}}} for i, n in ((1, 5), (2, 5), (3, None), (4, 9))}
+    out = [r["item"]["_id"] for r in cq.sort_rows([row(i) for i in (1, 2, 3, 4)], "upside", None, upside=up)]
+    assert out == [4, 1, 2, 3]

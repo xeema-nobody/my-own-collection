@@ -40,3 +40,18 @@ it("slab stacks default the kind to slab front", async () => {
   expect(await screen.findByText(/No photos yet/)).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Photo kind" })).toHaveTextContent("Slab front");
 });
+
+it("groups photos by copy when the stack has several, and uploads to the chosen copy", async () => {
+  const api = mockApi({
+    "GET /api/collection/s1/photos": [P("a", { cover: true, copy: 1 }), P("b", { order: 1, copy: 2 })],
+    "POST /api/collection/s1/photos": () => P("c", { copy: 2 }) });
+  const user = userEvent.setup();
+  renderPage(<PhotosPanel id="s1" quantity={3} />);
+  expect(await screen.findByText("Copy 1 (1)")).toBeInTheDocument();
+  expect(screen.getByText("Copy 2 (1)")).toBeInTheDocument();
+  expect(screen.getByText("Copy 3 (0)")).toBeInTheDocument();
+  await user.click(screen.getByRole("combobox", { name: "Photos for copy" }));
+  await user.click(await screen.findByRole("option", { name: "Copy 3" }));
+  await user.upload(screen.getByLabelText("Choose photos"), new File(["x"], "n.jpg", { type: "image/jpeg" }));
+  await waitFor(() => expect(api.mock.calls.some(([u, i]) => String(u).includes("copy=3") && (i as RequestInit).method === "POST")).toBe(true));
+});

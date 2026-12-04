@@ -10,7 +10,7 @@ export { Kpi } from "./Kpi";
 export { Skeleton, EmptyState } from "./feedback";
 export { Table, THead, Th, Tr, Td, SortTh } from "./Table";
 export { Pagination, PAGE_SIZES } from "./Pagination";
-export { Drawer } from "./Drawer";
+export { Drawer, Modal } from "./Drawer";
 export { BarList, topN, type BarRow } from "./BarList";
 export { Chip } from "./Chip";
 export { FileDrop } from "./FileDrop";

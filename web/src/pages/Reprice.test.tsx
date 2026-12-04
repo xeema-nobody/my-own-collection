@@ -30,6 +30,21 @@ describe("Reprice page", () => {
     expect(JSON.parse(String(call[1]!.body))).toEqual({ item_id: "s1", platform: "vinted", asking_price: 475 });
   });
 
+  it("one row per copy; Confirm prices that copy only", async () => {
+    const f = mockApi({ "/api/reprice": table([row({ quantity: 2, copy: 1 }), row({ quantity: 2, copy: 2, asking_price: 300, suggested: 350 })]),
+      "POST /api/reprice/confirm": { id: "s1" } });
+    renderPage(<Reprice />);
+    const two = await screen.findByLabelText("Suggested Spiritomb vinted copy 2") as HTMLInputElement;
+    expect(two.value).toBe("3.50");
+    expect(screen.getByText(/copy 1 of 2/)).toBeInTheDocument();
+    await userEvent.clear(two);
+    await userEvent.type(two, "3,25");
+    await userEvent.click(screen.getAllByRole("button", { name: /Confirm/ })[1]);
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes("/api/reprice/confirm"))).toBe(true));
+    const call = f.mock.calls.find(([u]) => String(u).includes("/api/reprice/confirm"))!;
+    expect(JSON.parse(String(call[1]!.body))).toEqual({ item_id: "s1", copy: 2, platform: "vinted", asking_price: 325 });
+  });
+
   it("no market price: empty suggestion, Confirm disabled; flagged Vinted row offers Update on Vinted", async () => {
     mockApi({ "/api/reprice": table([row({ market: null, suggested: null, change_pct: null, change_amount: null, warnings: ["no market price"] }),
       row({ item_id: "s2", name: "Kleavor V", needs_platform_update: true, last_sold: { price: 300, currency: "EUR", price_base: 300, source: "altxyz", sold_at: "2026-11-10", condition_unknown: true } })]) });

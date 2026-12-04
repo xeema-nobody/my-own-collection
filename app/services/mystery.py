@@ -53,7 +53,7 @@ async def put_settings(db, s: MysterySettings) -> dict:
 # ---- pool + proposal ------------------------------------------------------------------------------------------------
 
 async def _pool(db, kind: str, include_slabs: bool, extra: bool = False) -> list[dict]:
-    blocked = {d["item_id"] async for d in db.publish_queue.find({"state": {"$in": list(ACTIVE)}}, {"item_id": 1})}
+    blocked = {d["item_id"].split("#")[0] async for d in db.publish_queue.find({"state": {"$in": list(ACTIVE)}}, {"item_id": 1})}
     return mp.eligible(await coll.valuate(db, kind="all", ownership="selling"), await deck_cards.valuate(db, "selling"),
                        kind=kind, include_slabs=include_slabs, blocked=blocked, reserved=await deck_cards.reserved_map(db), extra=extra)
 

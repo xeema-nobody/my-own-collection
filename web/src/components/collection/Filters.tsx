@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ACQ_TYPES } from "../AcquiredForm";
 import { type CollectionFacets, type FacetValue, type Platform } from "../../lib/api";
 import { PLATFORM_LABEL } from "./SalePanel";
-import { FILTER_KEYS, SORT_OPTIONS, type CollectionParams } from "../../lib/collectionList";
+import { FILTER_KEYS, SORT_OPTIONS, UPSIDE_SORT, type CollectionParams } from "../../lib/collectionList";
 import { placeOptions, usePlaces } from "../../lib/place";
 import { Button, Checkbox, Input, Select, SegmentedControl } from "../ui";
 
@@ -67,7 +67,7 @@ export default function Filters({ f, set, facets, dir, onDir, kind = "singles" }
         <Checkbox label="Group by place" checked={f.group === "place"} onChange={(e) => set({ group: e.target.checked ? "place" : "" })} />
         <Checkbox label="No cost" checked={f.cost_missing === "true"} onChange={(e) => set({ cost_missing: e.target.checked ? "true" : "" })} />
         <div className="ml-auto flex items-center gap-2">
-          <div className="w-44"><Select aria-label="Sort by" value={f.sort} onChange={(v) => set({ sort: v, order: "" })} options={SORT_OPTIONS} /></div>
+          <div className="w-44"><Select aria-label="Sort by" value={f.sort} onChange={(v) => set({ sort: v, order: "" })} options={kind === "singles" ? [...SORT_OPTIONS, UPSIDE_SORT] : SORT_OPTIONS} /></div>
           <SegmentedControl label="Sort direction" value={dir} onChange={onDir} options={[{ value: "desc", label: "↓" }, { value: "asc", label: "↑" }]} />
           {dirty && <Button variant="ghost" size="sm" onClick={clear}>Clear filters</Button>}
         </div>

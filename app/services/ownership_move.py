@@ -14,7 +14,7 @@ from app.game import gf
 from app.services import acquisition, deck_cards, valuation_cache
 from app.services import collection as coll
 from app.services import ownership as own
-from app.services import placement, reservation
+from app.services import copies as copies_svc, placement, reservation
 from app.services import sale
 from app.services.deck_sale import OPEN as LISTING_OPEN
 from app.services.publish_queue import ACTIVE
@@ -63,7 +63,7 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
         await mystery.guard_not_product(db, it, "moved to Own")
         if sale.status_of(it) != "none":
             raise HTTPException(409, "this stack is on a sale list: clear it first")
-        if await db.publish_queue.find_one({"item_id": m.id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
+        if await db.publish_queue.find_one({**copies_svc.stack_filter(m.id), "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
             raise HTTPException(409, "this stack is in the publish queue: cancel it first")
     qty = min(m.quantity or it["quantity"], it["quantity"])
     now = datetime.now(timezone.utc)
@@ -89,11 +89,15 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
             await acquisition.log_edit(db, twin, "merge", before, merged)
         target = twin["_id"]
     if whole:                                   # source is gone: its photos follow the stack
+        if twin is not None:                    # they become the copies after the twin's own
+            await db.photos.update_many({"stack_id": m.id, "copy": None}, {"$set": {"copy": 1}})
+            await db.photos.update_many({"stack_id": m.id}, {"$inc": {"copy": twin["quantity"]}})
         await db.photos.update_many({"stack_id": m.id}, {"$set": {"stack_id": str(target)}})
         await db.collection_items.delete_one({"_id": it["_id"]})
     else:
         await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
             "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl}})
+        await copies_svc.drop(db, m.id, it["quantity"], set(range(it["quantity"] - qty + 1, it["quantity"] + 1)))   # top copies' photos
     return {"moved": qty, "stack_id": str(target)}
 
 

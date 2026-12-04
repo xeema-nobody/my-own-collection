@@ -7,13 +7,16 @@ const STATE_LABEL: Record<string, string> = { confirmed: "Waiting", publishing: 
 
 /** Publish queue (6e): what the Claude session will work, is working, or has finished. Confirming a row is the approval; Cancel withdraws it. */
 export function QueueList({ entries, busy, onAct, title = "Vinted publish queue" }: { entries: PublishEntry[]; busy: boolean; onAct: (id: string, a: QueueAct) => void; title?: string }) {
+  // "Copy N" shows for a stack that has (or had) more than one copy in this list, so single copies stay uncluttered
+  const copiesOf = (stack?: string | null) => new Set(entries.filter((e) => e.stack_id && e.stack_id === stack).map((e) => e.copy ?? 1));
+  const label = (q: PublishEntry) => q.stack_id && q.copy && (q.copy > 1 || copiesOf(q.stack_id).size > 1) ? `Copy ${q.copy} · ` : "";
   return (
     <section aria-label="Publish queue" className="space-y-1 rounded-lg border border-line p-3">
       <h3 className="font-medium">{title}</h3>
       {entries.slice(-30).reverse().map((q) => (
         <div key={q.id} className="flex flex-wrap items-center gap-2 text-xs">
           <span className="w-20 text-muted">{STATE_LABEL[q.state] ?? q.state}</span>
-          <span className="min-w-0 flex-1 truncate">{q.payload.title} · {money(q.payload.price, q.payload.currency)}{q.mode === "update" ? " · update" : ""}</span>
+          <span className="min-w-0 flex-1 truncate">{label(q)}{q.payload.title} · {money(q.payload.price, q.payload.currency)}{q.mode === "update" ? " · update" : ""}</span>
           {q.error && <span className="text-danger">{q.error}</span>}
           {q.url && q.state === "published" && <a className="text-accent underline" href={q.url} target="_blank" rel="noreferrer">item</a>}
           {q.state === "confirmed" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "cancel")}>Cancel</Button>}

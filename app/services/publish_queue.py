@@ -12,7 +12,7 @@ from app.game import current, gf
 from app.config import BRANDS, settings
 from app.db.models import PublishConfirmIn, PublishResultIn, StackSaleIn
 from app.services import ownership as own
-from app.services import photos as photos_svc, sale, valuation_cache
+from app.services import copies, photos as photos_svc, sale, valuation_cache
 
 ACTIVE = ("confirmed", "publishing")
 STATES = ("confirmed", "publishing", "published", "failed", "cancelled", "removed")
@@ -36,6 +36,9 @@ def _oid(v: str) -> ObjectId:
 def _view(d: dict) -> dict:
     out = {**d, "id": str(d.pop("_id"))} if "_id" in d else dict(d)
     out.pop("_id", None)
+    stack, copy = copies.parse(out.get("item_id") or "")
+    out["stack_id"] = stack if copy else None      # collection copies only; listing / mystery entries have no copy
+    out["copy"] = copy or None
     return out
 
 
@@ -47,8 +50,9 @@ def _clean(qid: str) -> None:
     shutil.rmtree(_dir(qid), ignore_errors=True)
 
 
-def vinted_link(item: dict) -> str | None:
-    for l in (item.get("sale") or {}).get("listings") or []:
+def vinted_link(item: dict, copy: int = 1) -> str | None:
+    """Vinted item url of one copy of the stack (copy 1 by default; listings without `copy` are copy 1's)."""
+    for l in copies.listings_of(item, copy):
         if l.get("platform") == "vinted" and l.get("url"):
             return l["url"]
     return None
@@ -71,8 +75,9 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
             except QueueError as e:
                 results.append({"item_id": it.item_id, "ok": False, "error": str(e)})
             continue
+        stack_id, copy = copies.parse(it.item_id)
         try:
-            oid = ObjectId(it.item_id)
+            oid = ObjectId(stack_id)
         except Exception:
             results.append({"item_id": it.item_id, "ok": False, "error": "stack not found"})
             continue
@@ -80,27 +85,31 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
         if not stack:
             results.append({"item_id": it.item_id, "ok": False, "error": "stack not found"})
             continue
+        if not copy or copy > stack["quantity"]:
+            results.append({"item_id": it.item_id, "ok": False, "error": f"copy not found: this stack has {stack['quantity']}"})
+            continue
+        item_id = f"{stack_id}#{copy}"             # canonical id: one queue entry per copy
         if own.is_own(stack):
             results.append({"item_id": it.item_id, "ok": False, "error": "an own card cannot be published: move it to Selling first"})
             continue
         if ((await db.cards.find_one({"_id": stack["card_id"]}, {"kind": 1})) or {}).get("kind") == "other":
             results.append({"item_id": it.item_id, "ok": False, "error": "other items cannot be published yet"})
             continue
-        if await db.publish_queue.find_one({"item_id": it.item_id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
-            results.append({"item_id": it.item_id, "ok": False, "error": "already in the queue"})
+        if await db.publish_queue.find_one({"item_id": {"$in": copies.item_ids(stack_id, copy)}, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
+            results.append({"item_id": item_id, "ok": False, "error": "already in the queue"})
             continue
-        n_photos = await db.photos.count_documents({"stack_id": it.item_id})
+        n_photos = await db.photos.count_documents(photos_svc._copy_filter(stack_id, copy))
         if n_photos == 0:
-            results.append({"item_id": it.item_id, "ok": False, "error": "no photos: add at least one"})
+            results.append({"item_id": item_id, "ok": False, "error": "no photos: add at least one"})
             continue
-        link = vinted_link(stack)
+        link = vinted_link(stack, copy)
         sealed = ((await db.cards.find_one({"_id": stack["card_id"]}, {"kind": 1})) or {}).get("kind") == "sealed"
-        doc = {"game": current(), "item_id": it.item_id, "card_id": stack["card_id"], "state": "confirmed", "mode": "update" if link else "create",
-               "url": link, "payload": {**it.model_dump(), "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": BRANDS.get(current(), BRANDS["pokemon"])},
+        doc = {"game": current(), "item_id": item_id, "stack_id": stack_id, "copy": copy, "card_id": stack["card_id"], "state": "confirmed", "mode": "update" if link else "create",
+               "url": link, "payload": {**it.model_dump(), "item_id": item_id, "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": BRANDS.get(current(), BRANDS["pokemon"])},
                "photos": min(n_photos, VINTED_MAX_PHOTOS), "error": None,
                "created_at": datetime.now(timezone.utc), "updated_at": datetime.now(timezone.utc)}
         r = await db.publish_queue.insert_one(doc)
-        results.append({"item_id": it.item_id, "ok": True, "id": str(r.inserted_id), "mode": doc["mode"]})
+        results.append({"item_id": item_id, "ok": True, "id": str(r.inserted_id), "mode": doc["mode"]})
     return {"queued": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results), "results": results}
 
 
@@ -164,14 +173,22 @@ async def confirm_mystery(db, product_id: str, row=None) -> dict:
 
 async def list_queue(db, states: list[str] | None = None, limit: int = 200, item_id: str | None = None) -> list[dict]:
     q: dict = gf(**({"state": {"$in": states}} if states else {}))
-    if item_id:
-        q["item_id"] = item_id
+    if item_id:     # `<stack>#<copy>` = that copy; a bare stack id = every copy of it (old single-copy callers)
+        if ":" in item_id:
+            q["item_id"] = item_id
+        elif "#" in item_id:
+            stack, copy = copies.parse(item_id)
+            q["item_id"] = {"$in": copies.item_ids(stack, copy or 0)}
+        else:
+            q.update(copies.stack_filter(item_id))
     return [_view(d) async for d in db.publish_queue.find(q).sort("created_at", 1).limit(limit)]
 
 
-async def _write_photos(db, qid: str, stack_id: str, limit: int) -> list[str]:
-    """Photos of the stack, cover first, as 01.jpg ... in the temp folder; returns paths relative to the repo root."""
-    ps = await photos_svc.list_for_stack(db, stack_id)
+async def _write_photos(db, qid: str, item_id: str, limit: int) -> list[str]:
+    """Photos of the item (one copy of a stack, or a listing / mystery product), cover first, as 01.jpg ... in the temp
+    folder; returns paths relative to the repo root."""
+    stack, copy = copies.parse(item_id)
+    ps = await photos_svc.list_for_copy(db, stack, copy) if copy else await photos_svc.list_for_stack(db, item_id)
     ps.sort(key=lambda p: (not p["cover"], p["order"]))
     folder = _dir(qid)
     await asyncio.to_thread(shutil.rmtree, folder, True)
@@ -211,8 +228,9 @@ async def claim_next(db) -> dict | None:
         m = await db.mystery_products.find_one({"_id": ObjectId(d["item_id"][8:])}, {"url": 1})
         link = (m or {}).get("url") or d.get("url")
     else:
-        stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])}, {"sale": 1})
-        link = vinted_link(stack or {}) or d.get("url")
+        stack_id, copy = copies.parse(d["item_id"])
+        stack = await db.collection_items.find_one({"_id": ObjectId(stack_id)}, {"sale": 1, "quantity": 1})
+        link = vinted_link(stack or {}, copy or 1) or d.get("url")
     out = _view(d)
     out.update(files=files, photo_urls=[f"/api/publish/queue/{qid}/photo/{n}" for n in range(1, len(files) + 1)], url=link, mode="update" if link else "create",
                open_url=_edit_url(link) if link else f"{VINTED_BASE}/items/new")
@@ -273,17 +291,18 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
                 "state": "listed", "url": url, "price": d["payload"]["price"], "updated_at": datetime.now(timezone.utc)}})
             stack = None
         else:
-            stack = await db.collection_items.find_one({"_id": ObjectId(d["item_id"])})
+            stack_id, copy = copies.parse(d["item_id"])
+            stack = await db.collection_items.find_one({"_id": ObjectId(stack_id)})
         if stack:
             p = d["payload"]
-            existing = (stack.get("sale") or {}).get("listings") or []
+            existing = copies.listings_of(stack, copy)      # this copy's listings only: other copies are never touched
             old = next((l for l in existing if l.get("platform") == "vinted"), {})
             keep = [l for l in existing if l.get("platform") != "vinted"]
             keep = [{k: v for k, v in l.items() if k != "asking_base"} for l in keep]
             mine = {"platform": "vinted", "asking_price": p["price"], "currency": p["currency"], "url": url,
                     "listed_at": old.get("listed_at") or datetime.now(timezone.utc).date().isoformat(),
                     "notes": old.get("notes"), "shipping": old.get("shipping")}
-            await sale.set_sale(db, d["item_id"], StackSaleIn(status="listed", listings=[*keep, mine]))
+            await sale.set_sale(db, stack_id, StackSaleIn(status="listed", listings=[*keep, mine], copy=copy))
             valuation_cache.bump()
         upd = {"state": "published", "url": url, "error": None}
     else:
@@ -316,26 +335,31 @@ async def retry(db, qid: str) -> dict:
 
 
 async def remove_vinted(db, item_id: str) -> dict:
-    """Forget a stack's Vinted publication (e.g. withdrawn on Vinted): its published / failed queue entries become
-    `removed` (history kept) and its Vinted listings leave the sale, so the next publish is a fresh create. Other
-    platforms' listings stay; a `listed` stack left without listings becomes `ready`. Nothing is sent to Vinted."""
-    oid = _oid(item_id)
-    stack = await db.collection_items.find_one({"_id": oid})
+    """Forget one copy's Vinted publication (e.g. withdrawn on Vinted); `item_id` is `<stack>#<copy>` (a bare stack id =
+    copy 1). Its published / failed queue entries become `removed` (history kept) and its Vinted listings leave the sale,
+    so the next publish is a fresh create. The copy's other-platform listings stay; a `listed` copy left without
+    listings becomes `ready`. Other copies are never touched. Nothing is sent to Vinted."""
+    stack_id, copy = copies.parse(item_id)
+    if not copy:
+        raise QueueError(404, "copy not found")
+    stack = await db.collection_items.find_one({"_id": _oid(stack_id)})
     if not stack:
         raise QueueError(404, "stack not found")
-    if await db.publish_queue.find_one({"item_id": item_id, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
+    if copy > stack["quantity"]:
+        raise QueueError(404, "copy not found")
+    ids = {"$in": copies.item_ids(stack_id, copy)}
+    if await db.publish_queue.find_one({"item_id": ids, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
         raise QueueError(409, "an item is waiting or publishing: cancel it first")
-    r = await db.publish_queue.update_many({"item_id": item_id, "state": {"$in": ["published", "failed"]}},
+    r = await db.publish_queue.update_many({"item_id": ids, "state": {"$in": ["published", "failed"]}},
                                            {"$set": {"state": "removed", "updated_at": datetime.now(timezone.utc)}})
-    cur = stack.get("sale") or {}
-    listings = cur.get("listings") or []
+    listings = copies.listings_of(stack, copy)
     keep = [l for l in listings if l.get("platform") != "vinted"]
     dropped = len(listings) - len(keep)
     if dropped:
-        status = cur.get("status", "none")
+        status = copies.copy_statuses(stack)[copy]
         if status == "listed" and not keep:
             status = "ready"
         keep = [{k: v for k, v in l.items() if k != "asking_base"} for l in keep]
-        await sale.set_sale(db, item_id, StackSaleIn(status=status, listings=keep))
+        await sale.set_sale(db, stack_id, StackSaleIn(status=status, listings=keep, copy=copy))
         valuation_cache.bump()
-    return {"item_id": item_id, "removed_entries": r.modified_count, "dropped_listings": dropped}
+    return {"item_id": f"{stack_id}#{copy}", "removed_entries": r.modified_count, "dropped_listings": dropped}

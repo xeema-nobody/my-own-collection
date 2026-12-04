@@ -21,14 +21,22 @@ case "${1:-start}" in
     CHROME="${FETCHER_CHROME_PATH:-/Applications/Google Chrome.app}"
     [ -e "$CHROME" ] || [ -n "${FETCHER_CHROME_PATH:-}" ] || { echo "Google Chrome not found in /Applications" >&2; exit 1; }
     (cd "$ROOT/fetcher" && nohup "$PY" -m fetcher >>"$LOG" 2>&1 & echo $! >"$PIDFILE")
-    for _ in $(seq 1 20); do healthy && { echo "fetcher up at $URL (log: $LOG)"; exit 0; }; sleep 0.5; done
+    for _ in $(seq 1 20); do healthy && {
+      lsof -nP -iTCP:"${FETCHER_PORT:-8110}" -sTCP:LISTEN -t 2>/dev/null | head -1 >"$PIDFILE" || true
+      echo "fetcher up at $URL (log: $LOG)"; exit 0; }; sleep 0.5; done
     echo "fetcher did not become healthy; see $LOG" >&2; exit 1 ;;
   stop)
-    PID=""
-    [ -f "$PIDFILE" ] && PID="$(cat "$PIDFILE")"
-    # pidfile lost (old start, reboot): fall back to whatever listens on the fetcher port
-    { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; } || PID="$(lsof -nP -iTCP:"${FETCHER_PORT:-8110}" -sTCP:LISTEN -t 2>/dev/null | head -1 || true)"
-    if [ -n "$PID" ] && kill "$PID" 2>/dev/null; then echo stopped; else echo "not running"; fi
+    # the process listening on the port is the real fetcher; the pidfile can hold a stale / wrapper PID
+    PORT="${FETCHER_PORT:-8110}"
+    PID="$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1 || true)"
+    if [ -z "$PID" ] && [ -f "$PIDFILE" ]; then
+      PID="$(cat "$PIDFILE")"; kill -0 "$PID" 2>/dev/null || PID=""
+    fi
+    if [ -n "$PID" ] && kill "$PID" 2>/dev/null; then
+      for _ in $(seq 1 40); do healthy || break; sleep 0.25; done
+      if healthy; then echo "fetcher still answering after kill $PID" >&2; exit 1; fi
+      echo stopped
+    else echo "not running"; fi
     rm -f "$PIDFILE" ;;
   restart) "$0" stop; for _ in $(seq 1 40); do healthy || break; sleep 0.25; done; exec "$0" start ;;
   status)

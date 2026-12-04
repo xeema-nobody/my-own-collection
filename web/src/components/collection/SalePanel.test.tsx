@@ -77,3 +77,72 @@ it("remove Vinted record asks first, then posts", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
   await waitFor(() => expect(f.mock.calls.some(([u, i]) => String(u).includes("/api/publish/stack/s1/remove") && i?.method === "POST")).toBe(true));
 });
+
+// ---- per-copy blocks (stack with several copies) ------------------------------------------------------------------
+const TWO: Parameters<typeof SalePanel>[0]["sale"] = { status: "listed", copies: { "1": "listed", "2": "ready" },
+  listings: [{ platform: "vinted", asking_price: 1500, currency: "EUR", copy: 1, url: "https://www.vinted.nl/items/9-x" }] };
+
+function routes(extra: (url: string, init?: RequestInit) => unknown = () => undefined) {
+  const f = vi.fn(async (url: string, init?: RequestInit) => {
+    const hit = extra(String(url), init);
+    const body = hit !== undefined ? hit : String(url).includes("/photos") ? [{ id: "pa", copy: 1 }, { id: "pb", copy: 2 }, { id: "pc", copy: 2 }]
+      : String(url).includes("/api/publish/queue") ? [] : {};
+    return { ok: true, status: 200, json: async () => body, text: async () => "{}" };
+  });
+  vi.stubGlobal("fetch", f);
+  return f;
+}
+
+it("several copies: one block each with its own status, listings and photos; single copy stays one block", async () => {
+  routes();
+  wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" onPublish={() => {}} />);
+  const c1 = screen.getByRole("region", { name: "Copy 1 sale" }), c2 = screen.getByRole("region", { name: "Copy 2 sale" });
+  expect(c1.textContent).toContain("Listed");
+  expect(c1.textContent).toContain("Vinted · €15.00/ea");
+  expect(c2.textContent).toContain("Ready to list");
+  expect(c2.textContent).not.toContain("/ea");
+  await waitFor(() => expect(c2.querySelectorAll("img")).toHaveLength(2));
+  expect(c1.querySelectorAll("img")).toHaveLength(1);
+});
+
+it("copy 2 is saved on its own: the request carries copy 2 and only that block's listing", async () => {
+  const f = routes();
+  wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" />);
+  await userEvent.click(screen.getByRole("button", { name: "Edit sale copy 2" }));
+  await userEvent.click(screen.getByRole("combobox", { name: "Sale status copy 2" }));
+  await userEvent.click(screen.getByRole("option", { name: "Listed" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add listing copy 2" }));
+  await userEvent.type(screen.getByLabelText("Asking price 1 copy 2"), "9");
+  await userEvent.click(screen.getByRole("button", { name: "Save sale copy 2" }));
+  await waitFor(() => expect(f.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(true));
+  const [url, init] = f.mock.calls.find(([, i]) => i?.method === "PUT")!;
+  expect(String(url)).toContain("/api/collection/s1/sale");
+  expect(JSON.parse(String(init!.body))).toMatchObject({ copy: 2, status: "listed", listings: [{ platform: "vinted", asking_price: 900 }] });
+});
+
+it("each copy publishes on its own: the queue id is <stack>#<copy>", async () => {
+  routes();
+  const onPublish = vi.fn();
+  wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" onPublish={onPublish} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Publish on Vinted copy 2" }));
+  expect(onPublish).toHaveBeenCalledWith("s1#2");
+  await userEvent.click(screen.getByRole("button", { name: "Update on Vinted copy 1" }));
+  expect(onPublish).toHaveBeenLastCalledWith("s1#1");
+});
+
+it("Sold on copy 1 sells exactly that copy and shows the delist notice for the stack", async () => {
+  const f = routes((u, i) => i?.method === "POST" && u.endsWith("/remove") ? { deleted: false, quantity: 1, removed: 1, realised: 400, delist: ["ebay"] } : undefined);
+  wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" />);
+  await userEvent.click(screen.getByRole("button", { name: "Sell / remove copy 1" }));
+  expect(screen.queryByLabelText("Copies")).toBeNull();             // no copies field: it is one copy
+  await userEvent.type(screen.getByLabelText("Sale price"), "10");
+  await userEvent.click(screen.getByRole("button", { name: "Mark sold" }));
+  await waitFor(() => expect(screen.getByText(/Delist from: ebay/)).toBeTruthy());
+  const call = f.mock.calls.find(([u, i]) => String(u).endsWith("/api/collection/s1/remove") && i?.method === "POST")!;
+  expect(JSON.parse(String(call[1]!.body))).toMatchObject({ quantity: 1, copy: 1, reason: "sold", price: 1000 });
+});
+
+it("badge shows the mix of copies", () => {
+  const { container } = render(<SaleBadge sale={TWO} />);
+  expect(container.textContent).toBe("1 listed, 1 ready · Vinted");
+});

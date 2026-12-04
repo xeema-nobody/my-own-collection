@@ -1,7 +1,7 @@
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.providers.price import SCRAPED
 
@@ -134,6 +134,7 @@ SaleStatus = Literal["none", "ready", "listed", "reserved", "withdrawn"]
 class RemoveIn(BaseModel):
     """Take copies out of a stack. Sold may carry the sale price per copy (cents), the platform and the
     fees / shipping paid for the whole sale (cents); gifted / removed need none."""
+    model_config = ConfigDict(populate_by_name=True)
     quantity: int = Field(default=1, ge=1)
     reason: Literal["sold", "gifted", "removed", "opened"] = "removed"
     price: int | None = Field(default=None, ge=0, description="cents per copy, sold only")
@@ -143,6 +144,7 @@ class RemoveIn(BaseModel):
     platform: Platform | None = None
     fees: int | None = Field(default=None, ge=0, description="cents, whole sale, sold only")
     shipping_paid: int | None = Field(default=None, ge=0, description="cents, whole sale, sold only")
+    copy_no: int | None = Field(default=None, ge=1, alias="copy", description="remove exactly this copy (then quantity must be 1); none = the top copies")
 
 
 class PullIn(BaseModel):
@@ -168,6 +170,7 @@ class OpenIn(BaseModel):
 
 
 class Listing(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     platform: Platform
     asking_price: int = Field(ge=0, description="cents per copy")
     currency: str = "EUR"
@@ -176,19 +179,24 @@ class Listing(BaseModel):
     notes: str | None = Field(default=None, max_length=300)
     shipping: int | None = Field(default=None, ge=0, description="cents assumed")
     needs_platform_update: bool = Field(default=False, description="price changed in the app (reprice), not yet on the platform")
+    copy_no: int | None = Field(default=None, ge=1, alias="copy", description="which copy of the stack this listing is for; none = copy 1")
 
 
 class RepriceConfirmIn(BaseModel):
     """The user's confirmation of a new asking price for one listing (app only, nothing is pushed to the platform)."""
+    model_config = ConfigDict(populate_by_name=True)
     item_id: str = Field(max_length=40)
     platform: Platform
     asking_price: int = Field(ge=1, description="cents per copy")
+    copy_no: int | None = Field(default=None, ge=1, alias="copy", description="which copy's listing; none = copy 1")
 
 
 class StackSaleIn(BaseModel):
-    """Sale state of a whole stack. `listed` needs at least one listing; `none` clears the listings."""
+    """Sale state of one copy (`copy`) or of the whole stack. `listed` needs at least one listing; `none` clears the listings."""
+    model_config = ConfigDict(populate_by_name=True)
     status: SaleStatus
     listings: list[Listing] = Field(default_factory=list, max_length=10)
+    copy_no: int | None = Field(default=None, ge=1, alias="copy", description="set this copy only; none = the whole stack (listed: the copies named in the listings)")
 
     @model_validator(mode="after")
     def _check(self):

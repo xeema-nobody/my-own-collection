@@ -9,7 +9,7 @@ import { Badge, Button, EmptyState, Input, Section, Skeleton, Table, THead, Th, 
 
 const cents = (s: string) => { const n = Math.round(parseFloat(s.replace(",", ".")) * 100); return Number.isFinite(n) && n > 0 ? n : null; };
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
-const key = (r: RepriceRow) => `${r.item_id}:${r.platform}`;
+const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
 
 /** Roadmap 6d: listed stacks, market vs asking, suggested = market + markup. Confirm saves the price in the app only. */
 export default function Reprice() {
@@ -19,7 +19,7 @@ export default function Reprice() {
   const [packIds, setPackIds] = useState<string[]>([]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["reprice"] }); qc.invalidateQueries({ queryKey: ["alerts"] }); };
   const confirm = useMutation({
-    mutationFn: ({ r, price }: { r: RepriceRow; price: number }) => api.repriceConfirm({ item_id: r.item_id, platform: r.platform, asking_price: price }),
+    mutationFn: ({ r, price }: { r: RepriceRow; price: number }) => api.repriceConfirm({ item_id: r.item_id, copy: r.copy, platform: r.platform, asking_price: price }),
     onSuccess: refresh });
   const run = useMutation({ mutationFn: api.repriceEvaluate, onSuccess: refresh });
   const value = (r: RepriceRow) => edits[key(r)] ?? euros(r.suggested);
@@ -47,12 +47,12 @@ export default function Reprice() {
                 return (
                   <Tr key={key(r)}>
                     <Td><Link className="text-accent hover:underline" to={`/cards/${encodeURIComponent(r.card_id)}`}>{r.name}</Link>
-                      <div className="text-xs text-muted">{r.set} {r.number}{r.grade_key !== "raw" ? ` · ${r.grade_key}` : ""}{r.quantity > 1 ? ` · x${r.quantity}` : ""}</div></Td>
+                      <div className="text-xs text-muted">{r.set} {r.number}{r.grade_key !== "raw" ? ` · ${r.grade_key}` : ""}{r.quantity > 1 ? ` · copy ${r.copy ?? 1} of ${r.quantity}` : ""}</div></Td>
                     <Td>{r.url ? <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">{r.platform}</a> : r.platform}</Td>
                     <Td className="num">{money(r.asking_price, r.currency)}</Td>
                     <Td className="num">{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
                     <Td className="num">{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
-                    <Td><Input aria-label={`Suggested ${r.name} ${r.platform}`} className="w-24" inputMode="decimal" value={value(r)} placeholder="price"
+                    <Td><Input aria-label={`Suggested ${r.name} ${r.platform}${r.quantity > 1 ? ` copy ${r.copy ?? 1}` : ""}`} className="w-24" inputMode="decimal" value={value(r)} placeholder="price"
                       onChange={(e) => setEdits((x) => ({ ...x, [key(r)]: e.target.value }))} /></Td>
                     <Td className="text-xs">{r.last_sold ? <>{money(r.last_sold.price, r.last_sold.currency ?? "EUR")} <span className="text-muted">{r.last_sold.source} {r.last_sold.sold_at}</span>
                       {r.last_sold.condition_unknown && <Badge tone="warn" className="ml-1">condition unknown</Badge>}</> : <span className="text-muted">—</span>}</Td>
@@ -61,7 +61,7 @@ export default function Reprice() {
                       <Button size="sm" disabled={price === null || price === r.asking_price || confirm.isPending}
                         onClick={() => confirm.mutate({ r, price: price! })}><Check size={12} />Confirm</Button>
                       {r.platform === "vinted" && r.needs_platform_update &&
-                        <Button size="sm" variant="secondary" className="ml-2" onClick={() => setPackIds([r.item_id])}>Update on Vinted</Button>}
+                        <Button size="sm" variant="secondary" className="ml-2" onClick={() => setPackIds([r.quantity > 1 ? `${r.item_id}#${r.copy ?? 1}` : r.item_id])}>Update on Vinted</Button>}
                     </Td>
                   </Tr>);
               })}

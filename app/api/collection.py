@@ -8,9 +8,9 @@ from app.api.deps import get_game, get_db, spawn
 from app.config import settings
 from app.db.models import (BulkAcquiredIn, BulkRemoveIn, BulkSaleIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
                            PresetIn, RemoveIn, StackSaleIn)
-from app.services import acquisition
+from app.services import acquisition, grade_upside
 from app.services import collection_query as cq
-from app.services import listing_pack as listing_svc, photos as photos_svc, presets, sale
+from app.services import copies, listing_pack as listing_svc, photos as photos_svc, presets, sale
 from app.services import collection as svc
 from app.services import openings as openings_svc
 from app.services import others as others_svc, ownership_move, portability
@@ -79,6 +79,9 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      has_photos: bool | None = None,
                      place: str | None = Query(None, max_length=40, description="`none` or a place id (with everything below)"),
                      in_own: str | None = Query(None, pattern="^(yes|no)$", description="card is / is not in the own collection"),
+                     grade_company: str | None = Query(None, pattern="^(PSA|BGS|CGC)$", description="Singles: project grading upside at this grader"),
+                     grading_fee: int | None = Query(None, ge=0, description="cents per card, default GRADING_FEE_CENTS"),
+                     worth_grading: bool | None = Query(None, description="Singles: net at grade 9 >= GRADING_MIN_NET_CENTS"),
                      kind: str = Query("cards", pattern=KIND_RE),
                      ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      sort: str = Query("added", pattern=f"^({'|'.join(cq.SORTS)})$"),
@@ -89,14 +92,27 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
                      language=language, condition=condition, card_id=card_id, needs_price=needs_price, stale=stale,
                      cost_missing=cost_missing, acquisition=acquisition_type, price_min=price_min,
                      price_max=price_max, pl=pl, sale=sale_status, platform=platform, has_photos=has_photos, ownership=ownership, place=place,
-                     in_own=None if in_own is None or kind not in ("cards", "slabs", "singles") else in_own == "yes", sort=sort, order=order, page=page, page_size=page_size)
+                     in_own=None if in_own is None or kind not in ("cards", "slabs", "singles") else in_own == "yes",
+                     grade_company=grade_company, grading_fee=grading_fee, worth_grading=worth_grading, sort=sort, order=order, page=page, page_size=page_size)
     db = get_db()
     await places_svc.prepare(db, query)
     if kind in ("cards", "slabs", "singles"):
         await places_svc.prepare_owned(db, query)
     if has_photos is not None:
         query.extra["photo_ids"] = {x for x in await db.photos.distinct("stack_id")}  # `set` is a query param here
-    out = cq.query(await svc.valuate(db, kind=kind), query)
+    rows = await svc.valuate(db, kind=kind)
+    grading = None
+    if kind == "singles" and cq.wants_upside(query):   # Step 11: other kinds ignore the params
+        grading = {"company": grade_company or settings.grading_default_company,
+                   "fee": settings.grading_fee_cents if grading_fee is None else grading_fee,
+                   "min_net": settings.grading_min_net_cents}
+        query.extra["upside"] = await grade_upside.annotate(db, cq.upside_rows(rows, query), grading["company"],
+                                                            grading["fee"], grading["min_net"])
+    elif query.sort == "upside" or worth_grading is not None:   # not singles: neutral, no projection
+        query.sort, query.worth_grading = ("added" if query.sort == "upside" else query.sort), None
+    out = cq.query(rows, query)
+    if grading:
+        out["grading"] = grading
     pc = await photos_svc.counts(db, [i["id"] for i in out["items"]])  # one aggregate for this page only
     for i in out["items"]:
         i["photo_count"] = (pc.get(i["id"]) or {}).get("count", 0)
@@ -133,9 +149,9 @@ async def listing_pack_csv(ids: str = Query(min_length=1), strategy: str = Query
 
 
 @router.get("/{item_id}/photos.zip")
-async def photos_zip(item_id: str):
+async def photos_zip(item_id: str, copy: int | None = Query(None, ge=1)):
     svc.oid(item_id)
-    data = await listing_svc.photos_zip(get_db(), item_id)
+    data = await listing_svc.photos_zip(get_db(), item_id, copy)
     if data is None:
         raise HTTPException(404, "no photos")
     return Response(data, media_type="application/zip",
@@ -249,12 +265,26 @@ async def patch_item(item_id: str, body: CollectionPatch):
         if not manual_priced(card):
             raise HTTPException(422, "unit_price is only for Others and non-Pokémon sealed products (Pokémon sealed is priced by the scraped sources)")
         await others_svc.set_price(db, it["card_id"], unit_price)
+    before = None
     if fields.get("quantity") is not None:
         await reservation.guard_reserved(db, item_id, fields["quantity"])
+        before = await db.collection_items.find_one({"_id": oid})
     if fields:
         fields["updated_at"] = datetime.now(timezone.utc)
-        if not (await db.collection_items.update_one({"_id": oid}, {"$set": fields})).matched_count:
+        upd: dict = {"$set": fields}
+        gone: set[int] = set()
+        if before and fields["quantity"] < before["quantity"]:      # fewer copies: the top ones leave with their state
+            gone = set(range(fields["quantity"] + 1, before["quantity"] + 1))
+            if before.get("sale"):
+                sale_doc = copies.sale_after(before, gone)
+                if sale_doc:
+                    fields["sale"] = sale_doc
+                else:
+                    upd["$unset"] = {"sale": ""}
+        if not (await db.collection_items.update_one({"_id": oid}, upd)).matched_count:
             raise HTTPException(404, "item not found")
+        if gone:
+            await copies.drop(db, item_id, before["quantity"], gone)
         valuation_cache.bump()
     if acq:
         if await acquisition.apply_patch(db, oid, acq) is None:
@@ -291,7 +321,9 @@ async def bulk_remove(body: BulkRemoveIn):
 
 @router.post("/{item_id}/remove")
 async def remove(item_id: str, body: RemoveIn):
-    return await svc.remove(get_db(), item_id, **body.model_dump())
+    args = body.model_dump()
+    args["copy"] = args.pop("copy_no")
+    return await svc.remove(get_db(), item_id, **args)
 
 
 @router.post("/{item_id}/move-to-deck")

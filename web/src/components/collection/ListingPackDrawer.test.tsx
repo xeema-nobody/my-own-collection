@@ -79,3 +79,23 @@ it("an already queued card shows the queued note and price, not the stored-prefi
   expect(screen.getByText(/Already queued/)).toBeTruthy();
   expect(screen.queryByText(/Prefilled from what you last published/)).toBeNull();
 });
+
+it("a per-copy row saves only that copy's listing (the request carries copy)", async () => {
+  const pack = { ...PACK, items: [
+    { ...PACK.items[0], item_id: "s1#1", stack_id: "s1", copy: 1, quantity: 2, sale: { status: "listed", copies: { "1": "listed", "2": "listed" }, listings: [
+      { platform: "ebay", asking_price: 2000, currency: "EUR", copy: 1 }, { platform: "ebay", asking_price: 1800, currency: "EUR", copy: 2 }] } },
+    { ...PACK.items[0], item_id: "s1#2", stack_id: "s1", copy: 2, quantity: 2, price: 900, photos: ["p2"] }] };
+  const f = vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, status: 200, text: async () => "{}",
+    json: async () => (String(url).includes("listing-pack") ? pack : String(url).includes("/api/publish/queue") ? [] : { id: "s1", sale: {} }) }));
+  vi.stubGlobal("fetch", f);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  expect(await screen.findByText(/Copy 1 of 2/)).toBeTruthy();
+  expect(screen.getByText(/Copy 2 of 2/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: /Mark as Listed on Vinted/ }));
+  await waitFor(() => expect(f.mock.calls.filter(([, i]) => i?.method === "PUT")).toHaveLength(2));
+  const bodies = f.mock.calls.filter(([, i]) => i?.method === "PUT").map(([u, i]) => [String(u), JSON.parse(String(i!.body))]);
+  expect(bodies[0][0]).toContain("/api/collection/s1/sale");
+  expect(bodies[0][1]).toMatchObject({ copy: 1, status: "listed" });
+  expect(bodies[0][1].listings.map((l: { platform: string; asking_price: number }) => [l.platform, l.asking_price])).toEqual([["ebay", 2000], ["vinted", 1250]]);   // copy 2's ebay listing is not sent
+  expect(bodies[1][1]).toMatchObject({ copy: 2, listings: [{ platform: "vinted", asking_price: 900 }] });
+});

@@ -14,7 +14,7 @@ from app.db.models import CollectionIn, DeckCardIn
 from app.services import collection as collection_svc
 from app.services import collection_query as cq
 from app.services import ownership as own
-from app.services import placement, reservation
+from app.services import copies as copies_svc, placement, reservation
 from app.services import sale, valuation_cache
 
 
@@ -208,6 +208,7 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
             await db.collection_items.update_one(
                 {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": datetime.now(timezone.utc),
                                               "placements": placement.trim(it["quantity"], it.get("placements"), left)}})
+            await copies_svc.drop(db, str(it["_id"]), it["quantity"], set(range(left + 1, it["quantity"] + 1)))   # top copies' photos
     finally:
         valuation_cache.bump()
     return {"moved": qty, "collection_left": max(left, 0), "deck_card": stack}

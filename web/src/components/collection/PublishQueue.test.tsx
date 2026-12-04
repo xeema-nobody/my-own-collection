@@ -38,3 +38,11 @@ it("Publish waiting is disabled when nothing is waiting", async () => {
   renderQueue([e("1", "publishing"), e("2", "published")]);
   expect(((await screen.findByRole("button", { name: "Publish waiting" })) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("a stack with several copies in the queue labels each entry with its copy", async () => {
+  renderQueue([e("1", "confirmed", { item_id: "s#1", stack_id: "s", copy: 1 }), e("2", "confirmed", { item_id: "s#2", stack_id: "s", copy: 2 }),
+    e("3", "confirmed", { item_id: "t#1", stack_id: "t", copy: 1 })]);
+  expect(await screen.findByText(/Copy 1 · Card 1/)).toBeTruthy();
+  expect(screen.getByText(/Copy 2 · Card 2/)).toBeTruthy();
+  expect(screen.getByText("Card 3 · €3.00")).toBeTruthy();       // single-copy stack: no label
+});

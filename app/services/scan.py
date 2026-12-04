@@ -20,7 +20,7 @@ from app.providers.ocr.slabfields import cert_sure
 from app.services import artmatch
 from app.services import collection as collection_svc
 from app.services import deck_cards as deck_svc
-from app.services import placement, reservation
+from app.services import copies, placement, reservation
 from app.services import slab as slab_svc
 from app.services import valuation_cache
 from app.services.search import build_query, exclude_sealed, find_page
@@ -612,6 +612,8 @@ async def undo(db, event_id: str) -> dict:
         if left <= 0:
             await coll.delete_one({"_id": stack["_id"]})
             await db.photos.delete_many({"stack_id": str(stack["_id"])})
+            if not deck:
+                await copies.drop(db, str(stack["_id"]), stack["quantity"], set(range(1, stack["quantity"] + 1)))
         else:
             pls = stack.get("placements")
             if ev.get("place_id"):      # the added copies sit in that place: they leave it first
@@ -620,7 +622,17 @@ async def undo(db, event_id: str) -> dict:
                       "placements": placement.trim(stack["quantity"], pls, left)}
             if ev.get("existed") and not deck:
                 fields["acquired"] = ev.get("prev_acquired")  # undo the weighted-average cost merge too
-            await coll.update_one({"_id": stack["_id"]}, {"$set": fields})
+            upd: dict = {"$set": fields}
+            gone = set(range(left + 1, stack["quantity"] + 1))   # the copies just added are the top ones
+            if not deck and stack.get("sale"):
+                sale_doc = copies.sale_after(stack, gone)
+                if sale_doc:
+                    fields["sale"] = sale_doc
+                else:
+                    upd["$unset"] = {"sale": ""}
+            await coll.update_one({"_id": stack["_id"]}, upd)
+            if not deck:
+                await copies.drop(db, str(stack["_id"]), stack["quantity"], gone)   # their photos, listings, queue entries
     finally:
         valuation_cache.bump()
     await db.scan_events.update_one({"_id": oid}, {"$set": {"undone": True}})

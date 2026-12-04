@@ -6,7 +6,7 @@ import io
 import zipfile
 from bson import ObjectId
 
-from app.services import collection as svc, photos as photos_svc
+from app.services import collection as svc, copies, photos as photos_svc
 from app.services import ownership as own
 
 VINTED_TITLE_MAX = 100  # Vinted's own limits; truncation is reported as a warning
@@ -109,17 +109,18 @@ def _text(row: dict) -> tuple[str, str]:
     return " - ".join(b for b in title_bits if b), "\n".join(lines)
 
 
-async def _photo_ids(db, stack_id: str) -> list[str]:
-    ps = await photos_svc.list_for_stack(db, stack_id)
+async def _photo_ids(db, stack_id: str, copy: int | None = None) -> list[str]:
+    """Photo ids in listing order (cover first): one copy's, or the whole stack's when `copy` is None."""
+    ps = await photos_svc.list_for_copy(db, stack_id, copy) if copy else await photos_svc.list_for_stack(db, stack_id)
     ps.sort(key=lambda p: (not p["cover"], p["order"]))  # cover first
     return [p["id"] for p in ps]
 
 
-async def _stored_vinted(db, stack_id: str, item: dict) -> dict | None:
-    """What the stack was last published with on Vinted: text + mapping from the newest published queue entry, price from
+async def _stored_vinted(db, stack_id: str, copy: int, item: dict) -> dict | None:
+    """What the copy was last published with on Vinted: text + mapping from the newest published queue entry, price from
     the stored Vinted listing (the user may have changed it since). None when never published or no Vinted listing."""
-    listing = next((l for l in (item.get("sale") or {}).get("listings") or [] if l.get("platform") == "vinted"), None)
-    last = await db.publish_queue.find_one({"item_id": stack_id, "state": "published"}, sort=[("updated_at", -1)])
+    listing = next((l for l in copies.listings_of(item, copy) if l.get("platform") == "vinted"), None)
+    last = await db.publish_queue.find_one({"item_id": {"$in": copies.item_ids(stack_id, copy)}, "state": "published"}, sort=[("updated_at", -1)])
     if not listing or not last:
         return None
     p = last["payload"]
@@ -127,9 +128,9 @@ async def _stored_vinted(db, stack_id: str, item: dict) -> dict | None:
             "price": listing["asking_price"]}
 
 
-async def _queued_vinted(db, stack_id: str) -> dict | None:
-    """Payload of the stack's active (confirmed / publishing) queue entry, shown instead of today's market price."""
-    cur = await db.publish_queue.find_one({"item_id": stack_id, "state": {"$in": ["confirmed", "publishing"]}},
+async def _queued_vinted(db, stack_id: str, copy: int) -> dict | None:
+    """Payload of the copy's active (confirmed / publishing) queue entry, shown instead of today's market price."""
+    cur = await db.publish_queue.find_one({"item_id": {"$in": copies.item_ids(stack_id, copy)}, "state": {"$in": ["confirmed", "publishing"]}},
                                           sort=[("updated_at", -1)])
     if not cur:
         return None
@@ -140,23 +141,38 @@ async def _queued_vinted(db, stack_id: str) -> dict | None:
 async def build_pack(db, ids: list[str], platform: str, strategy: str = "market", pct: int = 5) -> dict:
     if strategy not in STRATEGIES:
         raise ValueError(f"strategy must be one of {', '.join(STRATEGIES)}")
-    oids = [svc.oid(i) for i in dict.fromkeys(ids)]
-    items = await db.collection_items.find({"_id": {"$in": oids}}).to_list(None)
+    stack_ids = list(dict.fromkeys(copies.stack_of(i) for i in ids))
+    items = await db.collection_items.find({"_id": {"$in": [svc.oid(i) for i in stack_ids]}}).to_list(None)
     for it in items:
         own.guard_selling(it, "a listing pack")
     found = {str(i["_id"]) for i in items}
     rows = {str(r["item"]["_id"]): r for r in await svc.valuate_items(db, items)}
-    out, missing = [], [i for i in ids if i not in found]
-    for sid in dict.fromkeys(ids):
+    out, missing = [], [i for i in ids if copies.stack_of(i) not in found]
+    per_copy = platform == "vinted"       # a Vinted publication is one copy; the Cardmarket stock sheet is one row per stack
+    wanted: list[tuple[str, int | None]] = []
+    for i in dict.fromkeys(ids):
+        sid, c = copies.stack_of(i), copies.parse(i)[1]
         r = rows.get(sid)
         if not r:
             continue
+        if not per_copy:
+            wanted.append((sid, None))
+        elif "#" in i:
+            wanted.append((sid, c))      # `<stack>#<copy>`: that copy (0 = malformed, reported below)
+        else:
+            wanted += [(sid, n) for n in range(1, r["item"]["quantity"] + 1)]   # a bare stack id: every copy
+    for sid, copy in dict.fromkeys(wanted):
+        r = rows[sid]
+        if copy is not None and not 1 <= copy <= r["item"]["quantity"]:
+            missing.append(f"{sid}#{copy}")
+            continue
         warnings: list[str] = []
-        title, desc = _text(r)
+        one = {**r, "item": {**r["item"], "quantity": 1}} if copy else r      # text of a single copy: no quantity line
+        title, desc = _text(one)
         price = price_for(r, strategy, pct)
         if price is None:
             warnings.append("needs price: no market price for this stack")
-        photos = await _photo_ids(db, sid)
+        photos = await _photo_ids(db, sid, copy)
         if not photos:
             warnings.append("no photos")
         if platform == "vinted":
@@ -166,9 +182,9 @@ async def build_pack(db, ids: list[str], platform: str, strategy: str = "market"
             warnings.append("slab: not a Cardmarket single, left out of the sheet")
         elif is_sealed(r):
             warnings.append("slab: sealed product, not a Cardmarket single, left out of the sheet")   # `slab` prefix = UI skips it
-        stored = await _stored_vinted(db, sid, r["item"]) if platform == "vinted" else None
+        stored = await _stored_vinted(db, sid, copy, r["item"]) if copy else None
         market = price
-        queued = await _queued_vinted(db, sid) if platform == "vinted" else None
+        queued = await _queued_vinted(db, sid, copy) if copy else None
         if queued:  # confirmed / publishing: what is about to go out wins over everything, incl. the stored listing
             stored = {k: queued[k] for k in ("title", "description", "condition", "parcel", "price")}
             title, desc, price = queued["title"], queued["description"], queued["price"]
@@ -176,11 +192,12 @@ async def build_pack(db, ids: list[str], platform: str, strategy: str = "market"
         elif stored:  # an earlier publish: its edited price / text win, the market price stays a suggestion only
             title, desc, price = stored["title"], stored["description"], stored["price"]
             warnings = [w for w in warnings if not w.startswith("needs price")]
-        out.append({"item_id": sid, "card_id": r["item"]["card_id"], "title": title, "description": desc,
-                    "price": price, "market_price": market, "stored": stored, "queued": bool(queued), "currency": "EUR", "sale": r["item"].get("sale"), "quantity": r["item"]["quantity"], "photos": photos,
+        out.append({"item_id": f"{sid}#{copy}" if copy else sid, "stack_id": sid, "copy": copy, "card_id": r["item"]["card_id"], "title": title, "description": desc,
+                    "price": price, "market_price": market, "stored": stored, "queued": bool(queued), "currency": "EUR",
+                    "sale": copies.normalize(r["item"]) if r["item"].get("sale") else None, "quantity": r["item"]["quantity"], "photos": photos,
                     "slab": bool(r["item"].get("grading")), "sealed": is_sealed(r), "vinted_condition": (stored or {}).get("condition") or VINTED_COND[_kind(r)],
                     "vinted_parcel": (stored or {}).get("parcel") or VINTED_PARCEL[_kind(r)],
-                    "vinted_url": next((l.get("url") for l in (r["item"].get("sale") or {}).get("listings") or []
+                    "vinted_url": next((l.get("url") for l in copies.listings_of(r["item"], copy or 1)
                                         if l.get("platform") == "vinted" and l.get("url")), None),
                     "warnings": warnings})
     return {"platform": platform, "strategy": strategy, "pct": pct, "items": out, "missing": missing}
@@ -210,9 +227,9 @@ async def cardmarket_sheet(db, ids: list[str], strategy: str, pct: int) -> str:
     return cardmarket_csv(pack, rows)
 
 
-async def photos_zip(db, stack_id: str) -> bytes | None:
-    """Photos of one stack in listing order (cover first) as 01.jpg, 02.jpg ...; None when it has none."""
-    ids = await _photo_ids(db, stack_id)
+async def photos_zip(db, stack_id: str, copy: int | None = None) -> bytes | None:
+    """Photos of one stack (or one copy of it) in listing order (cover first) as 01.jpg, 02.jpg ...; None when it has none."""
+    ids = await _photo_ids(db, stack_id, copy)
     if not ids:
         return None
     buf = io.BytesIO()

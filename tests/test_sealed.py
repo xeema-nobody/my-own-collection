@@ -177,7 +177,9 @@ async def test_listing_pack_for_sealed(db):
     await db.photos.insert_one({"stack_id": s["id"], "order": 0, "cover": True, "kind": "front", "data": b"x", "thumb": b"x",
                                   "w": 1, "h": 1, "bytes": 1, "created_at": datetime.now(timezone.utc)})
     pack = await listing_pack.build_pack(db, [s["id"]], "vinted")
-    [p] = pack["items"]
+    assert [i["copy"] for i in pack["items"]] == [1, 2]      # a Vinted publication is one copy: one row each
+    p = pack["items"][0]
+    assert p["photos"] and not pack["items"][1]["photos"]    # the photo above belongs to copy 1
     assert p["title"] == "Obsidian Flames Booster Box - sealed" and "factory sealed" in p["description"]
     assert (p["vinted_condition"], p["vinted_parcel"], p["sealed"]) == ("New with tags", "medium", True)
     cm = await listing_pack.build_pack(db, [s["id"]], "cardmarket")

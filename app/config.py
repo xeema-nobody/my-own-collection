@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     sold_min_sales: int = 3
     sold_window_days: int = 90
     sold_sample: int = 10
+    # Step 11 grading upside (Singles): fee per card incl. shipping (cents), minimum net at grade 9 to be
+    # "worth grading" (cents), default grader. The UI can override fee / company per session.
+    grading_fee_cents: int = 2500
+    grading_min_net_cents: int = 500
+    grading_default_company: str = "PSA"
     # opening report: a pulled copy worth at least this (base-currency cents) counts as a hit
     opening_hit_threshold_cents: int = 500
     # order of trust for aggregate (market) prices; Cardmarket catalog figure can be months stale

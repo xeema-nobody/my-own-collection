@@ -33,10 +33,11 @@ async def list_photos(stack_id: str):
 
 
 @router.post("/api/collection/{stack_id}/photos", status_code=201)
-async def add_photo(stack_id: str, request: Request, kind: str = Query("other", max_length=20)):
+async def add_photo(stack_id: str, request: Request, kind: str = Query("other", max_length=20),
+                    copy: int | None = Query(None, ge=1, le=9999)):
     raw = await _body(request)
     try:
-        return await svc.add(get_db(), stack_id, raw, kind)
+        return await svc.add(get_db(), stack_id, raw, kind, copy)
     except svc.PhotoError as e:
         raise _wrap(e)
 
@@ -57,14 +58,15 @@ async def add_listing_photo(listing_id: str, request: Request, kind: str = Query
 
 @router.post("/api/scan/photo", status_code=201)
 async def scan_photo(request: Request, stack_id: str = Query(..., max_length=40),
-                     kind: str = Query("other", max_length=20)):
+                     kind: str = Query("other", max_length=20),
+                     copy: int | None = Query(None, ge=1, le=9999)):
     """Phone: keep the scanned photo (or a back / corner shot) with the stack it just added."""
     db = get_db()
     if not await svc.scan_stack_ok(db, stack_id):
         raise HTTPException(403, "photos can only be added to a card you just scanned")
     raw = await _body(request)
     try:
-        return await svc.add(db, stack_id, raw, kind)
+        return await svc.add(db, stack_id, raw, kind, copy, latest=True)   # default: the copy it just added
     except svc.PhotoError as e:
         raise _wrap(e)
 

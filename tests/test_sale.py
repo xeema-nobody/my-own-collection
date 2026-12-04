@@ -76,7 +76,7 @@ async def test_sold_realised_profit_and_partial_keeps_status(db, client):
     await client.put(f"/api/collection/{sid}/sale", json={"status": "listed", "listings": [L, {**L, "platform": "ebay"}]})
     r = await client.post(f"/api/collection/{sid}/remove", json={
         "reason": "sold", "price": 1500, "platform": "vinted", "fees": 100, "shipping_paid": 50, "date": "2026-11-11"})
-    assert r.json()["realised"] == 1500 - 100 - 50 - 500 and r.json()["delist"] == []  # copy left: still listed
+    assert r.json()["realised"] == 1500 - 100 - 50 - 500 and r.json()["delist"] == ["ebay"]  # the sold copy's own ebay listing must be delisted; the other copy stays listed
     assert (await client.get("/api/collection", params={"sale": "listed"})).json()["total"] == 1
     ex = (await client.get("/api/collection/exits")).json()[0]
     assert (ex["platform"], ex["fees"], ex["realised"], ex["listed_days"]) == ("vinted", 100, 850, 10)

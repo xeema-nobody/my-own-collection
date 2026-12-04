@@ -11,48 +11,80 @@ from fastapi import HTTPException
 from app.game import gf
 from app.db.models import BulkSaleIn, StackSaleIn
 from app.services import ownership as own
-from app.services import reservation
+from app.services import copies, reservation
 from app.services import valuation_cache
 from app.services.collection import in_game, oid
 from app.services.pricing import get_rates
 
 
 def sale_of(item: dict) -> dict:
-    return item.get("sale") or {"status": "none", "listings": []}
+    """The stack's sale as the API shows it: stack status, a status per copy and listings carrying `copy`."""
+    return copies.normalize(item)
 
 
 def status_of(item: dict) -> str:
-    return sale_of(item).get("status") or "none"
+    """Stack status (stored, derived from the copies: listed > reserved > ready > withdrawn > none)."""
+    return (item.get("sale") or {}).get("status") or "none"
+
+
+def copy_status(item: dict, copy: int) -> str:
+    return copies.copy_statuses(item).get(copy, "none")
 
 
 def listed_base(item: dict) -> int:
-    """Asking value of a listed stack in base cents: best (lowest) asking price per copy x quantity."""
+    """Asking value of a stack in base cents: per listed copy its lowest asking price (copies are priced separately)."""
     if status_of(item) != "listed":
         return 0
-    asks = [l["asking_base"] for l in sale_of(item).get("listings") or [] if l.get("asking_base") is not None]
-    return min(asks) * item["quantity"] if asks else 0
+    total = 0
+    for c, st in copies.copy_statuses(item).items():
+        asks = [l["asking_base"] for l in copies.listings_of(item, c) if l.get("asking_base") is not None]
+        if st == "listed" and asks:
+            total += min(asks)
+    return total
 
 
 async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
+    """Set the sale of one copy (`body.copy_no`) or, without it, of the whole stack: a non-listed status applies to every
+    copy; `listed` marks the copies named in the listings (a listing without `copy` is for every copy: one listing per
+    copy is stored) and demotes a listed copy that lost its listings to `ready`. A per-copy call leaves other copies alone."""
+    it = await db.collection_items.find_one({"_id": oid(item_id)})
+    if it is None:
+        raise HTTPException(404, "item not found")
     if body.status != "none":      # clearing a sale is always fine; an own row cannot take one
-        it = await db.collection_items.find_one({"_id": oid(item_id)}, {"ownership": 1})
-        if it is not None:
-            own.guard_selling(it, "a sale list")
-            if await reservation.held(db, item_id):
-                raise HTTPException(409, "copies of this stack are reserved by a deck: take them out of the deck first")
+        own.guard_selling(it, "a sale list")
+        if await reservation.held(db, item_id):
+            raise HTTPException(409, "copies of this stack are reserved by a deck: take them out of the deck first")
+    qty = it["quantity"]
     rates = await get_rates(db)
-    listings = []
-    for l in body.listings:
-        d = l.model_dump(mode="json")
+
+    def mk(l, copy: int) -> dict:
+        if not 1 <= copy <= qty:
+            raise HTTPException(422, f"copy must be between 1 and {qty}")
+        d = l.model_dump(mode="json", exclude={"copy_no"})
         rate = rates.get(l.currency)
-        d["asking_base"] = round(l.asking_price * rate) if rate else None
-        listings.append(d)
-    doc = {"status": body.status, "listings": listings, "updated_at": datetime.now(timezone.utc)}
+        return {**d, "copy": copy, "asking_base": round(l.asking_price * rate) if rate else None}
+
+    statuses = copies.copy_statuses(it)
+    if body.copy_no is not None:
+        c = body.copy_no
+        if not 1 <= c <= qty:
+            raise HTTPException(422, f"copy must be between 1 and {qty}")
+        listings = [l for l in copies.listings_all(it) if l["copy"] != c] + [mk(l, c) for l in body.listings]
+        statuses[c] = body.status
+    else:
+        listings = [mk(l, c) for l in body.listings for c in ([l.copy_no] if l.copy_no else range(1, qty + 1))]   # no copy = every copy
+        if body.status == "listed":
+            for c in {l["copy"] for l in listings}:
+                statuses[c] = "listed"
+            for c, st in statuses.items():
+                if st == "listed" and not any(l["copy"] == c for l in listings):
+                    statuses[c] = "ready"
+        else:
+            statuses = {c: body.status for c in statuses}
+    doc = copies.build(statuses, listings)
     try:
         r = await db.collection_items.find_one_and_update(
-            {"_id": oid(item_id)},
-            {"$set": {"sale": doc}} if body.status != "none" else {"$unset": {"sale": ""}},
-            return_document=True)
+            {"_id": it["_id"]}, {"$set": {"sale": doc}} if doc else {"$unset": {"sale": ""}}, return_document=True)
     finally:
         valuation_cache.bump()
     if r is None:
@@ -68,7 +100,7 @@ async def bulk_set(db, body: BulkSaleIn) -> dict:
             it = await db.collection_items.find_one({"_id": oid(item_id)}, {"sale": 1})
             if not it:
                 raise HTTPException(404, "item not found")
-            had = len(sale_of(it).get("listings") or [])
+            had = len(copies.listings_all(it))
             await set_sale(db, item_id, StackSaleIn(status=body.status))
             results.append({"id": item_id, "ok": True, "dropped_listings": had})
         except HTTPException as e:
@@ -84,16 +116,18 @@ async def report(db) -> dict:
     by_status: dict[str, dict] = {}
     platforms: dict[str, dict] = {}
     for it in items:
-        s = status_of(it)
-        e = by_status.setdefault(s, {"stacks": 0, "cards": 0})
-        e["stacks"] += 1
-        e["cards"] += it["quantity"]
-        if s == "listed":
-            for l in sale_of(it)["listings"]:
-                p = platforms.setdefault(l["platform"], {"stacks": 0, "cards": 0, "value": 0})
-                p["stacks"] += 1
-                p["cards"] += it["quantity"]
-                p["value"] += (l.get("asking_base") or 0) * it["quantity"]
+        st = copies.copy_statuses(it)
+        for status in {v for v in st.values() if v != "none"}:      # a stack with mixed copies counts under each status
+            e = by_status.setdefault(status, {"stacks": 0, "cards": 0})
+            e["stacks"] += 1
+            e["cards"] += sum(1 for v in st.values() if v == status)
+        listed = [l for l in copies.listings_all(it) if st.get(l["copy"]) == "listed"]
+        for plat in {l["platform"] for l in listed}:
+            p = platforms.setdefault(plat, {"stacks": 0, "cards": 0, "value": 0})
+            mine = [l for l in listed if l["platform"] == plat]
+            p["stacks"] += 1
+            p["cards"] += len({l["copy"] for l in mine})
+            p["value"] += sum(l.get("asking_base") or 0 for l in mine)
     sold = [x async for x in db.collection_exits.find(gf(reason="sold"))]
     rev = sum((x.get("price") or 0) * x["quantity"] for x in sold if x.get("currency", "EUR") == "EUR")
     known = [x["realised"] for x in sold if x.get("realised") is not None]

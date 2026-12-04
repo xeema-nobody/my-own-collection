@@ -2,14 +2,14 @@
 
 Pure functions over the cached rows (services/valuation_cache.py), so a warm request costs a few ms
 even at 10k stacks. Money = integer cents. Rows are read-only."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.providers.catalog.common import norm
 from app.services import acquisition, ownership, placement, sale
 from app.services.collection import present
 
-SORTS = ("added", "value", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed", "place")
-DEFAULT_DESC = {"added", "value", "cost", "pl", "qty", "updated", "listed"}
+SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed", "place", "upside")
+DEFAULT_DESC = {"added", "value", "unit", "cost", "pl", "qty", "updated", "listed", "upside"}
 
 
 @dataclass
@@ -38,6 +38,9 @@ class Query:
     ownership: str | None = None            # own | selling (a row with none is selling); None / all = both
     place: str | None = None                # Step 10B: `none` (has unplaced copies) or a place id; extra["place_ids"] = it + below
     in_own: bool | None = None              # Step 10C: the card is (True) / is not (False) in the own collection; own rows count as in
+    grade_company: str | None = None        # Step 11: PSA|BGS|CGC, projects grading upside (singles); extra["upside"] = {stack_id: block}
+    grading_fee: int | None = None          # cents per card, default GRADING_FEE_CENTS
+    worth_grading: bool | None = None       # net at grade 9 >= min net (True) / not (False)
     sort: str = "added"
     order: str | None = None
     page: int = 1
@@ -126,6 +129,8 @@ def _matches(r: dict, q: Query, text: str) -> bool:
             return False
     if q.has_photos is not None and (str(it["_id"]) in q.extra.get("photo_ids", ())) != q.has_photos:
         return False
+    if q.worth_grading is not None and bool((q.extra.get("upside", {}).get(str(it["_id"])) or {}).get("worth")) != q.worth_grading:
+        return False
     if q.platform and not any(l["platform"] == q.platform for l in sale.sale_of(it).get("listings") or []):
         return False
     if q.tcg and c.get("tcg") != q.tcg:
@@ -144,6 +149,7 @@ def _matches(r: dict, q: Query, text: str) -> bool:
 SORT_KEYS = {
     "added": lambda r: r["item"]["created_at"],
     "value": lambda r: r["value"],
+    "unit": lambda r: None if r["value"] is None else r["value"] / max(r["item"]["quantity"], 1),  # per copy, as the Unit column
     "cost": lambda r: r["cost"],
     "pl": _pl,
     "qty": lambda r: r["item"]["quantity"],
@@ -157,10 +163,20 @@ SORT_KEYS = {
 }
 
 
-def sort_rows(rows: list[dict], sort: str, order: str | None, paths: dict | None = None) -> list[dict]:
+def _net9(r: dict, upside: dict) -> int | None:
+    return (((upside.get(str(r["item"]["_id"])) or {}).get("grades") or {}).get("9") or {}).get("net")
+
+
+def sort_rows(rows: list[dict], sort: str, order: str | None, paths: dict | None = None,
+              upside: dict | None = None) -> list[dict]:
     """Sort by `sort`; stacks with no value for that key (None) always go last. Ties keep the
     newest-first order of the stack id so paging is stable."""
-    key = (lambda r: _primary_place(r, paths or {})) if sort == "place" else SORT_KEYS.get(sort, SORT_KEYS["added"])
+    if sort == "place":
+        key = lambda r: _primary_place(r, paths or {})
+    elif sort == "upside":
+        key = lambda r: _net9(r, upside or {})
+    else:
+        key = SORT_KEYS.get(sort, SORT_KEYS["added"])
     desc = (order == "desc") if order else sort in DEFAULT_DESC
     ordered = sorted(rows, key=lambda r: str(r["item"]["_id"]))  # stable base order
     have = [r for r in ordered if key(r) is not None]
@@ -168,9 +184,9 @@ def sort_rows(rows: list[dict], sort: str, order: str | None, paths: dict | None
     return sorted(have, key=key, reverse=desc) + rest
 
 
-def totals(rows: list[dict]) -> dict:
+def totals(rows: list[dict], upside: dict | None = None) -> dict:
     cs = acquisition.cost_stats(rows)
-    return {"stacks": len(rows), "cards": sum(r["item"]["quantity"] for r in rows),
+    out = {"stacks": len(rows), "cards": sum(r["item"]["quantity"] for r in rows),
             "value": sum(r["value"] or 0 for r in rows), "cost": cs["cost"], "pl": cs["pl"],
             "pl_ex_pulled": cs["pl_ex_pulled"], "cost_basis_cost": cs["cost_basis_cost"],
             "cost_basis_cost_ex_pulled": cs["cost_basis_cost_ex_pulled"], "cost_missing": cs["cost_missing"],
@@ -179,21 +195,42 @@ def totals(rows: list[dict]) -> dict:
             "listed_stacks": sum(1 for r in rows if sale.status_of(r["item"]) == "listed"),
             "listed_value": sum(sale.listed_base(r["item"]) for r in rows),
             "ready_stacks": sum(1 for r in rows if sale.status_of(r["item"]) == "ready")}
+    if upside is not None:   # Step 11: sum of the positive net at 9 over the filtered stacks, x copies
+        out["worth_stacks"] = sum(1 for r in rows if (upside.get(str(r["item"]["_id"])) or {}).get("worth"))
+        out["grading_potential"] = sum(n * r["item"]["quantity"] for r in rows
+                                       if (n := _net9(r, upside)) is not None and n > 0)
+    return out
+
+
+def wants_upside(q: Query) -> bool:
+    return q.grade_company is not None or q.sort == "upside" or q.worth_grading is not None
+
+
+def upside_rows(rows: list[dict], q: Query) -> list[dict]:
+    """Rows the grading projection runs on: the filtered set minus the upside filter itself, and only stacks
+    with a raw price (no raw price = no net)."""
+    text = norm(q.q) if q.q else ""
+    free = replace(q, worth_grading=None)
+    return [r for r in rows if r["value"] is not None and _matches(r, free, text)]
 
 
 def query(rows: list[dict], q: Query) -> dict:
     text = norm(q.q) if q.q else ""
     hit = [r for r in rows if _matches(r, q, text)]
-    hit = sort_rows(hit, q.sort, q.order, q.extra.get("place_paths"))
+    up = q.extra.get("upside")
+    hit = sort_rows(hit, q.sort, q.order, q.extra.get("place_paths"), up)
     page = hit[(q.page - 1) * q.page_size: q.page * q.page_size]
     items = [present(r) for r in page]
+    if up is not None:
+        for it, r in zip(items, page):
+            it["grade_upside"] = up.get(str(r["item"]["_id"]))
     if "place_rows" in q.extra:
         from app.services import places
         places.annotate(items, q.extra["place_rows"])
     if "own_index" in q.extra:
         from app.services import owned
         owned.annotate(items, q.extra["own_index"], q.extra.get("place_paths") or {})
-    return {"total": len(hit), "items": items, "totals": totals(hit)}
+    return {"total": len(hit), "items": items, "totals": totals(hit, up)}
 
 
 def facets(rows: list[dict]) -> dict:

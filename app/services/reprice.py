@@ -14,7 +14,7 @@ from app.game import current
 from app.config import settings
 from app.db.models import RepriceConfirmIn, StackSaleIn
 from app.services import collection as svc
-from app.services import sale
+from app.services import copies, sale
 from app.services.listing_pack import price_for
 from app.services.pricing import get_rates
 from app.services.valuation import grade_key
@@ -53,7 +53,10 @@ def _rows_for(r: dict, comp: dict | None) -> list[dict]:
     item, card = r["item"], r["card"] or {}
     market = price_for(r, "market", 0)
     out = []
-    for l in (item.get("sale") or {}).get("listings") or []:
+    statuses = copies.copy_statuses(item)
+    for l in copies.listings_all(item):
+        if statuses.get(l["copy"]) != "listed":
+            continue                      # a listing on a copy that is not listed (ready / reserved) is not on a platform
         ask = l.get("asking_price")
         same_cur = l.get("currency") == settings.base_currency
         warnings = []
@@ -65,7 +68,7 @@ def _rows_for(r: dict, comp: dict | None) -> list[dict]:
         if market is not None and same_cur and ask:
             amount = market - ask
             pct = round(amount / ask * 100, 1)
-        out.append({"item_id": str(item["_id"]), "card_id": item["card_id"], "name": card.get("name"),
+        out.append({"item_id": str(item["_id"]), "copy": l["copy"], "card_id": item["card_id"], "name": card.get("name"),
                     "set": (card.get("set") or {}).get("name"), "number": card.get("number"),
                     "grade_key": grade_key(item), "quantity": item["quantity"], "platform": l["platform"],
                     "url": l.get("url"), "currency": l.get("currency"), "asking_price": ask, "market": market,
@@ -89,10 +92,11 @@ async def table(db) -> dict:
 async def confirm(db, body: RepriceConfirmIn) -> dict:
     """Saves the new asking price on that listing (other listings and `listed_at` kept) and flags it for the platform."""
     it = await db.collection_items.find_one({"_id": svc.oid(body.item_id)})
-    if not it or sale.status_of(it) != "listed":
+    copy = body.copy_no or 1
+    if not it or copies.copy_statuses(it).get(copy) != "listed":
         raise HTTPException(404, "listed stack not found")
     listings, hit = [], False
-    for l in sale.sale_of(it)["listings"]:
+    for l in copies.listings_of(it, copy):
         l = {k: v for k, v in l.items() if k != "asking_base"}
         if l["platform"] == body.platform:
             l.update(asking_price=body.asking_price, needs_platform_update=True)
@@ -100,7 +104,7 @@ async def confirm(db, body: RepriceConfirmIn) -> dict:
         listings.append(l)
     if not hit:
         raise HTTPException(404, f"no {body.platform} listing on this stack")
-    return await sale.set_sale(db, body.item_id, StackSaleIn(status="listed", listings=listings))
+    return await sale.set_sale(db, body.item_id, StackSaleIn(status="listed", listings=listings, copy=copy))
 
 
 async def _event(db, key: str, text: str, item: dict, etype: str, now: datetime, **extra) -> bool:
@@ -133,7 +137,7 @@ async def evaluate(db) -> dict:
                     word = "above" if row["change_amount"] > 0 else "below"
                     txt = (f"{name}: market {_eur(row['market'])} is {abs(row['change_pct']):g}% {word} your asking "
                            f"{_eur(row['asking_price'])} on {row['platform']}")
-                    moved += await _event(db, f"reprice:{item['_id']}:{row['platform']}:{day}", txt, item, "reprice", now,
+                    moved += await _event(db, f"reprice:{item['_id']}{'#%d' % row['copy'] if row['copy'] > 1 else ''}:{row['platform']}:{day}", txt, item, "reprice", now,
                                           name=name, value=row["market"], prev=row["asking_price"], pct=row["change_pct"])
             listed = [l.get("listed_at") for l in (item.get("sale") or {}).get("listings") or [] if l.get("listed_at")]
             since = (datetime.fromisoformat(min(listed)).replace(tzinfo=timezone.utc) if listed

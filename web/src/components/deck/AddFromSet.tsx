@@ -6,7 +6,7 @@ import OwnershipPick from "../OwnershipPick";
 import PlacePicker from "../PlacePicker";
 import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";
-import { Badge, Button, Drawer, Input, Select, Skeleton, Stepper } from "../ui";
+import { Badge, Button, Input, Modal, Select, Skeleton, Stepper } from "../ui";
 
 const CHUNK = 20;
 const PREFERRED = ["normal", "holofoil", "reverseHolofoil"];
@@ -18,7 +18,7 @@ function CardImg({ card }: { card: any }) {
   const urls: string[] = [card.images?.small, card.images?.large,
     card.set?.id && card.number ? `https://images.pokemontcg.io/${card.set.id}/${card.number}.png` : null].filter(Boolean);
   const [n, setN] = useState(0);
-  return n < urls.length ? <img src={urls[n]} alt="" className="h-12 rounded" onError={() => setN(n + 1)} /> : <div aria-hidden className="h-12 w-9 rounded border border-line bg-surface-2" />;
+  return n < urls.length ? <img src={urls[n]} alt="" className="w-full rounded" onError={() => setN(n + 1)} /> : <div aria-hidden className="aspect-[5/7] w-full rounded border border-line bg-surface-2" />;
 }
 type Pick = { copies: number; variant: string };
 
@@ -67,10 +67,15 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
     mutationFn: () => api.deckCardsBulkAdd(chosen.map(([id, p]): DeckBulkItem => ({ card_id: id, variant: p.variant || null, language: byId.current[id]?.language ?? "en", quantity: p.copies, ownership, place_id: place || null }))),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["deck-cards"] }); qc.invalidateQueries({ queryKey: ["deck-set-counts"] }); onAdded(r.added_copies, r.added_cards); reset(); onClose(); } });
   const setName = (sets.data ?? []).find((s: any) => s.external_id === setId)?.name;
+  const footer = setId ? (<div className="space-y-2">
+    {add.error && <p role="alert" className="text-danger">{(add.error as Error).message}</p>}
+    <div className="flex flex-wrap items-end gap-4"><OwnershipPick value={ownership} onChange={setOwnership} /><div className="min-w-56 flex-1"><PlacePicker value={place} onChange={setPlace} /></div>
+      <span role="status" className="num ml-auto">{nCards} card{nCards === 1 ? "" : "s"}, {nCopies} cop{nCopies === 1 ? "y" : "ies"}</span>
+      <Button disabled={nCards === 0 || add.isPending} onClick={() => add.mutate()}>Add to Deck cards</Button></div></div>) : undefined;
   return (
-    <Drawer open={open} onClose={onClose} title="Add deck cards from a set">
+    <Modal open={open} onClose={onClose} title="Add deck cards from a set" footer={footer}>
       <div className="space-y-4 text-sm">
-        {!setId ? <div className="space-y-2">
+        {!setId ? <div className="mx-auto max-w-2xl space-y-2">
           <Input aria-label="Find set" placeholder="Search set name or code" value={find} onChange={(e) => setFind(e.target.value)} autoFocus />
           <QueryError q={sets} label="Sets" />
           {sets.isLoading && <Skeleton className="h-32 w-full" />}
@@ -89,27 +94,22 @@ export default function AddFromSet({ open, onClose, onAdded }: { open: boolean; 
             <Button size="sm" variant="ghost" disabled={nCards === 0} onClick={() => setPicks({})}>Clear</Button></div>
           <QueryError q={cards} label="Cards" />
           {cards.isLoading && <Skeleton className="h-64 w-full" />}
-          <ul className="divide-y divide-line rounded border border-line">{rows.map((c) => {
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">{rows.map((c) => {
             const p = picks[c.id]; const inDeck = counts.data?.[c.id] ?? 0;
             return (<li key={c.id} data-testid={`row-${c.number}`} onClick={() => toggle(c)}
-              className={`flex cursor-pointer select-none items-center gap-3 px-3 py-3 hover:bg-surface-2 ${p ? "bg-accent/10" : ""}`}>
-              <input type="checkbox" className="h-5 w-5" aria-label={`Tick ${c.name} ${c.number}`} checked={!!p} onClick={(e) => e.stopPropagation()} onChange={() => toggle(c)} />
-              <CardImg card={c} />
-              <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div>
-                <div className="text-xs text-muted">#{c.number} · {c.rarity}</div></div>
-              {inDeck > 0 && <Badge>in deck cards: {inDeck}</Badge>}
-              {p && <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-              {(c.variants ?? []).length > 1 && <div className="w-32"><Select aria-label={`Variant ${c.name} ${c.number}`} value={p.variant} onChange={(v) => patch(c.id, { variant: v })} options={c.variants.map((v: string) => ({ value: v, label: v }))} /></div>}
-              <Stepper label={`copies ${c.name} ${c.number}`} value={p.copies} min={1} max={99} onChange={(v) => patch(c.id, { copies: v })} /></div>}
+              className={`relative flex cursor-pointer select-none flex-col gap-2 rounded-lg border p-3 hover:bg-surface-2 ${p ? "border-accent bg-accent/10" : "border-line"}`}>
+              <input type="checkbox" className="absolute left-2 top-2 z-10 h-5 w-5" aria-label={`Tick ${c.name} ${c.number}`} checked={!!p} onClick={(e) => e.stopPropagation()} onChange={() => toggle(c)} />
+              {inDeck > 0 && <Badge className="absolute right-2 top-2 z-10">in deck cards: {inDeck}</Badge>}
+              <div className="px-2 pt-4"><CardImg card={c} /></div>
+              <div className="min-w-0"><div className="truncate font-medium">{c.name}</div>
+                <div className="truncate text-xs text-muted">#{c.number} · {c.rarity}</div></div>
+              {p && <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                {(c.variants ?? []).length > 1 && <div className="w-full"><Select aria-label={`Variant ${c.name} ${c.number}`} value={p.variant} onChange={(v) => patch(c.id, { variant: v })} options={c.variants.map((v: string) => ({ value: v, label: v }))} /></div>}
+                <Stepper label={`copies ${c.name} ${c.number}`} value={p.copies} min={1} max={99} onChange={(v) => patch(c.id, { copies: v })} /></div>}
             </li>);
           })}</ul>
           <div ref={sentinel} className="h-6 text-center text-xs text-muted">{isFetchingNextPage ? "Loading…" : hasNextPage ? <button type="button" className="underline" onClick={() => fetchNextPage()}>Load more</button> : rows.length > 0 ? "End of set" : ""}</div>
-          {add.error && <p role="alert" className="text-danger">{(add.error as Error).message}</p>}
-          <div className="sticky bottom-0 space-y-2 border-t border-line bg-bg py-3"><OwnershipPick value={ownership} onChange={setOwnership} /><PlacePicker value={place} onChange={setPlace} />
-          <div className="flex items-center justify-between gap-3">
-            <span role="status" className="num">{nCards} card{nCards === 1 ? "" : "s"}, {nCopies} cop{nCopies === 1 ? "y" : "ies"}</span>
-            <Button disabled={nCards === 0 || add.isPending} onClick={() => add.mutate()}>Add to Deck cards</Button></div></div>
         </>}
       </div>
-    </Drawer>);
+    </Modal>);
 }

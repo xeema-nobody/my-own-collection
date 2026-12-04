@@ -48,7 +48,7 @@ describe("Deck cards page", () => {
     const user = userEvent.setup();
     renderPage(<DeckCards />, "/deck-cards");
     await user.click(await screen.findByText("Card 1"));
-    const form = await screen.findByRole("form", { name: "Move to collection" });
+    const form = await screen.findByRole("form", { name: "Move to Singles" });
     await user.click(within(form).getByRole("button", { name: "Decrease copies to move" }).closest("div")!.querySelector("button[aria-label='Increase copies to move']")!);
     await user.click(within(form).getByRole("button", { name: "Move" }));
     await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("/move-to-collection"))).toBe(true));

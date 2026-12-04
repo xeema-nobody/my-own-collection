@@ -68,11 +68,11 @@ async def test_one_at_a_time_and_empty_queue(db, client):
     assert (await client.post("/api/publish/queue/next")).json() is None
     await confirm(client, row(a), row(b))
     first = (await client.post("/api/publish/queue/next")).json()
-    assert first["item_id"] == a
+    assert first["item_id"] == f"{a}#1"   # canonical: one queue entry per copy
     assert (await client.post("/api/publish/queue/next")).status_code == 409  # first not reported yet
     await client.post(f"/api/publish/queue/{first['id']}/result", json={"state": "failed", "error": "captcha"})
     second = (await client.post("/api/publish/queue/next")).json()
-    assert second["item_id"] == b
+    assert second["item_id"] == f"{b}#1"
 
 
 async def test_existing_link_means_update_and_keeps_other_platforms(db, client):
@@ -123,7 +123,7 @@ async def test_queue_filter_by_item(db, client):
     a, b = await stack(db, client, 1), await stack(db, client, 2)
     await confirm(client, row(a), row(b))
     rows = (await client.get("/api/publish/queue", params={"item_id": a})).json()
-    assert [r["item_id"] for r in rows] == [a]
+    assert [r["item_id"] for r in rows] == [f"{a}#1"]
 
 
 async def test_pack_prefills_from_published_listing_market_is_suggestion(db, client):
@@ -181,7 +181,7 @@ async def test_remove_vinted_resets_to_create_and_keeps_other_platforms(db, clie
     item = (await client.post("/api/publish/queue/next")).json()
     await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "published"})
     r = await client.post(f"/api/publish/stack/{sid}/remove")
-    assert r.status_code == 200 and r.json() == {"item_id": sid, "removed_entries": 1, "dropped_listings": 1}
+    assert r.status_code == 200 and r.json() == {"item_id": f"{sid}#1", "removed_entries": 1, "dropped_listings": 1}
     st = (await db.collection_items.find_one({"stack_key": "k1"}))["sale"]
     assert st["status"] == "listed" and [l["platform"] for l in st["listings"]] == ["cardmarket"]
     assert [e["state"] for e in (await client.get(f"/api/publish/queue?item_id={sid}")).json()] == ["removed"]

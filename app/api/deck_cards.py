@@ -21,7 +21,7 @@ async def list_items(q: str | None = None, set: str | None = None, rarity: str |
                      ownership: str = Query("all", pattern="^(all|own|selling)$"),
                      place: str | None = Query(None, max_length=40),
                      in_own: str | None = Query(None, pattern="^(yes|no)$", description="card is / is not in the own collection"),
-                     sort: str = Query("added", pattern="^(added|value|qty|name|set|updated|place)$"),
+                     sort: str = Query("added", pattern="^(added|value|unit|qty|name|set|updated|place)$"),
                      order: str | None = Query(None, pattern="^(asc|desc)$"),
                      page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
     query = cq.Query(q=q, set=set, rarity=rarity, type=type, language=language, price_min=price_min,

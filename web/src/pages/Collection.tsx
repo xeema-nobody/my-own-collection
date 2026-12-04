@@ -24,6 +24,7 @@ import OwnedBadge from "../components/OwnedBadge";
 import { groupOf } from "../lib/place";
 import type { OwnershipScope } from "../lib/ownership";
 import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, activeFilterCount, toApiQuery } from "../lib/collectionList";
+import { BestNet, GRADE_KEYS, GradeCellView, GradingBar, GradingLines } from "../components/collection/GradingColumns";
 import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
 import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
@@ -102,13 +103,14 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
           {fetchStack.isSuccess && <div className="text-muted">Fetch started: progress shows at the top of the page.</div>}
         </div>
       </div>
+      {i.grade_upside && <GradingLines u={i.grade_upside} />}
       {(i.card?.kind === "other" || manualSealed) && <UnitPrice i={i} />}
       <CostSection i={i} />
       <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
       {i.ownership === "own"
         ? <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
-        : <SalePanel key={`${i.id}-${JSON.stringify(i.sale)}`} id={i.id} sale={i.sale} onPublish={onPublish} />}
-      <PhotosPanel key={`photos-${i.id}`} id={i.id} graded={!!i.grading} />
+        : <SalePanel key={i.id} id={i.id} sale={i.sale} quantity={i.quantity} name={i.card?.name ?? "card"} onPublish={onPublish} />}
+      <PhotosPanel key={`photos-${i.id}`} id={i.id} graded={!!i.grading} quantity={i.quantity} />
       {i.card?.kind === "sealed" && <OpenProduct id={i.id} quantity={i.quantity} name={i.card?.name ?? "product"}
         setId={i.card?.set?.ref_id} setName={i.card?.set?.name} language={i.language ?? "en"} onDone={onGone} />}
       {!i.grading && i.card?.kind !== "sealed" && (i.sale?.status ?? "none") === "none" && <MoveToDeck id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} onDone={onGone} />}
@@ -155,7 +157,9 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const otherView = kind === "other";
   const cardView = kind === "slabs" || kind === "singles";
   const facets = useQuery({ queryKey: ["collection", "facets", kind, f.ownership], queryFn: () => api.collectionFacets(kind, f.ownership), ...cached });
-  const query = toApiQuery(f, kind);
+  const [gradingOn, setGradingOn] = useStoredState("collection.grading", "off", ["on", "off"] as const);
+  const showGrading = kind === "singles" && gradingOn === "on" && view !== "grid";
+  const query = toApiQuery(f, kind, showGrading);
   const list = useQuery({ queryKey: ["collection", "list", query], queryFn: () => api.collection(query), placeholderData: keepPreviousData, ...cached });
   const s = sum.data;
   const kindS = (f.ownership === "own" ? s?.own : s)?.[SUMMARY_KEY[kind]];
@@ -184,6 +188,9 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const dir: "asc" | "desc" = f.order ? (f.order as "asc" | "desc") : DEFAULT_DESC.includes(f.sort) ? "desc" : "asc";
   const sort = (key: string) => key && set(f.sort === key ? { order: dir === "desc" ? "asc" : "desc" } : { sort: key, order: "" });
   const t = list.data?.totals;
+  const gd = list.data?.grading;
+  const gradeCompany = gd?.company ?? (f.grade_company || "PSA");
+  const extraCols = showGrading ? GRADE_KEYS.length + 1 : 0;
   const items: any[] = list.data?.items ?? [];
   const cur = sel ? items.find((x) => x.id === sel.id) ?? sel : null;  // refreshed row after an edit
   const allOnPage = items.length > 0 && items.every((x) => picked.has(x.id));
@@ -241,13 +248,17 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
 
       <PresetBar scope="collection" state={f} defaults={COLLECTION_DEFAULTS} keys={PRESET_KEYS} builtins={BUILTIN_PRESETS} onApply={set} />
       <Filters kind={kind} f={f} set={set} facets={facets.data} dir={dir} onDir={(d) => set({ order: d })} />
-      {dirty && t && <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status" aria-label="Filtered totals">
+      {kind === "singles" && <GradingBar on={gradingOn === "on"} onToggle={(v) => setGradingOn(v ? "on" : "off")}
+        company={f.grade_company || "PSA"} onCompany={(v) => set({ grade_company: v })} fee={f.grading_fee} onFee={(v) => set({ grading_fee: v })}
+        defaults={gd} worth={f.worth_grading === "true"} onWorth={(v) => set({ worth_grading: v ? "true" : "" })} />}
+      {(dirty || showGrading) && t && <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status" aria-label="Filtered totals">
         <span className="font-medium">{t.stacks} stack{t.stacks === 1 ? "" : "s"} match</span>
         <span className="num text-muted">{t.cards} cards</span>
         <span className="num">Value <span className="font-semibold">{money(t.value)}</span></span>
         <span className="num">Cost <span className="font-semibold">{money(t.cost)}</span>{t.cost_missing > 0 && <span className="text-muted"> ({t.cost_missing} without)</span>}</span>
         {(t.listed_stacks ?? 0) > 0 && <span className="num">Listed <span className="font-semibold">{money(t.listed_value)}</span> ({t.listed_stacks})</span>}
         <span className={`num ${t.pl == null ? "text-muted" : t.pl >= 0 ? "text-ok" : "text-danger"}`}>P/L <span className="font-semibold">{t.pl == null ? "—" : money(t.pl)}</span></span>
+        {showGrading && t.grading_potential != null && <span className="num" title="Sum of the positive net at grade 9 over these stacks, times copies">Grading potential <span className="font-semibold text-accent">{money(t.grading_potential)}</span>{(t.worth_stacks ?? 0) > 0 && <span className="text-muted"> ({t.worth_stacks} worth grading)</span>}</span>}
       </div>}
       <div className="flex justify-end"><ViewToggle value={view} onChange={setView} /></div>
 
@@ -276,13 +287,15 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
             {COLS.map((c) => c.key
               ? <SortTh key={c.key} label={c.label} num={c.num} active={f.sort === c.key} dir={dir} onSort={() => sort(c.key)} />
               : <Th key={c.label}>{c.label}</Th>)}
+            {showGrading && GRADE_KEYS.map((g) => <Th key={g} num>{gradeCompany} {g}</Th>)}
+            {showGrading && <SortTh label="Best net" num active={f.sort === "upside"} dir={dir} onSort={() => sort("upside")} />}
             <Th><span className="sr-only">Actions</span></Th>
           </THead>
           <tbody>
             {items.map((i, n) => (
               <Fragment key={i.id}>
               {f.group === "place" && (n === 0 || groupOf(items[n - 1]) !== groupOf(i)) &&
-                <Tr className="bg-surface-2"><Td colSpan={COLS.length + 3} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
+                <Tr className="bg-surface-2"><Td colSpan={COLS.length + 3 + extraCols} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
               <Tr className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
                 <Td><span onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`Select ${i.card?.name} ${detail(i)}`} label="" checked={picked.has(i.id)} onChange={() => toggle(i.id)} /></span></Td>
                 <Td>{i.card?.images?.small && <img src={i.card.images.small} alt="" loading="lazy" className="h-12 rounded-sm" />}</Td>
@@ -294,6 +307,8 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
                 <Td num><Value i={i} /></Td>
                 <Td num><div>{money(i.cost)}</div><AcqBadge type={i.acquired?.type} /></Td>
                 <Td num className={i.pl == null ? "text-muted" : i.pl >= 0 ? "text-ok" : "text-danger"}>{i.pl == null ? "—" : money(i.pl)}</Td>
+                {showGrading && GRADE_KEYS.map((g) => <Td key={g} num><GradeCellView cell={i.grade_upside?.grades?.[g]} /></Td>)}
+                {showGrading && <Td num><BestNet u={i.grade_upside} />{i.grade_upside?.worth && <div><Badge tone="ok">Worth grading</Badge></div>}</Td>}
                 <Td className="w-16">
                   <span className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                     <Link to={`/alerts?stack=${i.id}`} aria-label={`Create alert for ${i.card?.name}`} title="Create alert" className="rounded p-1 text-muted hover:bg-surface hover:text-fg"><Bell size={14} /></Link>

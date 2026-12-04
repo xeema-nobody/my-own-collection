@@ -6,9 +6,9 @@ from fastapi import HTTPException
 from app.game import current, gf
 from app.config import DEFAULT_GAME
 from app.db.models import CollectionIn
-from app.services import acquisition
+from app.services import acquisition, copies
 from app.services import ownership as own
-from app.services import placement, reservation
+from app.services import photos as photos_svc, placement, reservation
 from app.services import slab
 from app.config import settings
 from app.providers.price import registry
@@ -236,7 +236,10 @@ async def valuate_wishlist(db, as_of: datetime | None = None) -> list[dict]:
 def present(v: dict) -> dict:
     c = v["card"] or {}
     pl = None if v["value"] is None or v["cost"] is None else v["value"] - v["cost"]
-    return {**_out(v["item"]), "ownership": own.of(v["item"]), "cost": v["cost"], "pl": pl, "card": {k: c.get(k) for k in (
+    out = _out(v["item"])
+    if out.get("sale"):
+        out["sale"] = copies.normalize(v["item"])   # status per copy, listings with `copy` (also for old data)
+    return {**out, "ownership": own.of(v["item"]), "cost": v["cost"], "pl": pl, "card": {k: c.get(k) for k in (
         "_id", "name", "number", "rarity", "set", "images", "kind", "sealed_type", "edition")} if c else None,
         **{k: v[k] for k in ("value", "values", "sources", "estimated", "price_kind", "source", "match",
                              "grade_key_used", "thin", "sample_size", "as_of", "observed_on", "stale",
@@ -260,9 +263,12 @@ def realised(acquired: dict | None, qty: int, price: int | None, currency: str,
 
 async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", price: int | None = None,
                   currency: str = "EUR", date=None, note: str | None = None, platform: str | None = None,
-                  fees: int | None = None, shipping_paid: int | None = None, opening_id: str | None = None) -> dict:
+                  fees: int | None = None, shipping_paid: int | None = None, opening_id: str | None = None,
+                  copy: int | None = None) -> dict:
     """Take copies out of a stack (sold / gifted / removed). Always logs a `collection_exits` row with the
-    stack snapshot (cost basis included) so nothing leaves silently; asking for more than owned removes all."""
+    stack snapshot (cost basis included) so nothing leaves silently; asking for more than owned removes all.
+    `copy` removes exactly that copy (quantity must be 1): its listing, photos and queue entries go with it and the
+    copies above renumber. Without it the top copies leave first."""
     it = await db.collection_items.find_one({"_id": oid(item_id)})
     if not it:
         raise HTTPException(404, "item not found")
@@ -270,12 +276,20 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         own.guard_selling(it, "a sale")
     from app.services import mystery   # local: mystery imports this module
     await mystery.guard_remove(db, it, reason)
-    qty = min(quantity, it["quantity"])
+    if copy is not None:
+        if not 1 <= copy <= it["quantity"]:
+            raise HTTPException(422, f"copy must be between 1 and {it['quantity']}")
+        if quantity != 1:
+            raise HTTPException(422, "a single copy is removed one at a time: quantity must be 1")
+        qty, removed = 1, {copy}
+    else:
+        qty = min(quantity, it["quantity"])
+        removed = set(range(it["quantity"] - qty + 1, it["quantity"] + 1))
     await reservation.guard_reserved(db, item_id, it["quantity"] - qty)
     now = datetime.now(timezone.utc)
     sold = reason == "sold"
     day = date.isoformat() if date else now.date().isoformat()
-    listings = (it.get("sale") or {}).get("listings") or []
+    listings = [l for l in copies.listings_all(it) if l["copy"] in removed]   # the leaving copies' listings
     left = it["quantity"] - qty
     listed_days = None
     if sold:
@@ -293,37 +307,46 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid) if sold else None,
         "listed_days": listed_days, "opening_id": opening_id,
         # other platforms still listing a stack that is now gone: the user must delist there
-        "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold and left <= 0 else []})
+        "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold else []})
     try:
         if left <= 0:
             await db.collection_items.delete_one({"_id": it["_id"]})
             await db.photos.delete_many({"stack_id": str(it["_id"])})  # photos go with the stack
+            await copies.drop(db, str(it["_id"]), it["quantity"], removed)  # queue entries of the stack end too
         else:
-            await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
-                "quantity": left, "updated_at": now, "placements": placement.trim(it["quantity"], it.get("placements"), left)}})
+            upd: dict = {"$set": {"quantity": left, "updated_at": now,
+                                  "placements": placement.trim(it["quantity"], it.get("placements"), left)}}
+            if it.get("sale"):    # the copies above a removed one renumber, listings with them
+                sale_doc = copies.sale_after(it, removed)
+                if sale_doc:
+                    upd["$set"]["sale"] = sale_doc
+                else:
+                    upd["$unset"] = {"sale": ""}
+            await db.collection_items.update_one({"_id": it["_id"]}, upd)
+            await copies.drop(db, str(it["_id"]), it["quantity"], removed)   # photos + queue: leave / renumber with them
         if left <= 0:
             await mystery.on_removed(db, it, reason)
     finally:
         valuation_cache.bump()
     return {"deleted": left <= 0, "quantity": max(left, 0), "removed": qty,
             "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid) if sold else None,
-            "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold and left <= 0 else []}
+            "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold else []}
 
 
 async def remove_many(db, ids: list[str], reason: str = "removed", note: str | None = None) -> dict:
     """Remove whole stacks, one exit row each. A bad or missing id is reported, the rest still go through."""
-    results, copies = [], 0
+    results, n_copies = [], 0
     for item_id in dict.fromkeys(ids):
         try:
             it = await db.collection_items.find_one({"_id": oid(item_id)}, {"quantity": 1})
             if not it:
                 raise HTTPException(404, "item not found")
             r = await remove(db, item_id, quantity=it["quantity"], reason=reason, note=note)
-            copies += r["removed"]
+            n_copies += r["removed"]
             results.append({"id": item_id, "ok": True, "removed": r["removed"]})
         except HTTPException as e:
             results.append({"id": item_id, "ok": False, "error": e.detail})
-    return {"removed": sum(r["ok"] for r in results), "copies": copies,
+    return {"removed": sum(r["ok"] for r in results), "copies": n_copies,
             "failed": sum(not r["ok"] for r in results), "results": results}
 
 
