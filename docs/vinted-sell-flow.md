@@ -114,7 +114,7 @@ Real run, 5 Singles queued, first one (Imposter Professor Oak, Celebrations: Cla
 ## Upload blocked by a form validation error (2026-12-04)
 Vinted rejects some titles on submit (e.g. too many capital letters, Zacian LV.X / SWSH135); the page then stays on the form and the run ended with "no redirect after Upload: <page header>". The extension now reports Vinted's own message (`recipe.formErrors`: aria-invalid fields + error texts) instead. The entry is marked failed (check Vinted: nothing was uploaded in this case); edit the title in the pack drawer, then Retry. Queue rows show the error text only while failed. The exact capitals rule is not known: no automatic title rewrite yet.
 
-## Bug 2026-12-04b: id pick still reports "uploaded item not found on the profile page" (Cleffa copy 2) - analysis, plan, not built
+## Bug 2026-12-04b: id pick still reports "uploaded item not found on the profile page" (Cleffa copy 2) - analysis, plan, **fixed 2026-12-04 (extension 0.2.0)**
 Real run after the first fix: Cleffa (copy 2) was uploaded and live (`/items/11087738719-cleffa-celebrations-classic-collection-20-near-mint`), the "Item listed" dialog was open on the profile, banner "uploaded item not found on the profile page (marked failed: check Vinted)". Repaired by hand with Mark as published (copy 2 listed).
 
 **Verified live afterwards (read-only, Chrome):**
@@ -133,3 +133,5 @@ Real run after the first fix: Cleffa (copy 2) was uploaded and live (`/items/110
 4. Failures after Upload are tagged "after Upload:" and the failed row (Settings > Data, pack drawer, stack Publication block) shows "Upload was clicked: probably live on Vinted, check your profile, then Mark as published (Retry creates a second listing)". The stack Publication block (Failed state) gets the same Mark as published action as the queue row (today only Remove Vinted record / Publish).
 5. Tests: recipe.test.js (describeProfile with real overlay markup, relative hrefs, empty grid), FE tests for the hint and the Publication block action.
 6. Docs: this section -> fixed, extension/README.md, roadmap 6e + changelog, decisions.md, docs/README.md.
+
+**Built (2026-12-04):** `recipe.describeProfile`; `uploading` step polls 30 s (scroll nudge every ~3 s, the "Item listed" dialog is never dismissed), one reload of the profile (run flag `reloaded`, reset when `readurl` starts), 20 s more, then Guard "uploaded item not found on the profile page (overlay= items= ids=[..] known= waited=<s>s ext=<version>)"; every failure after Upload is prefixed "after Upload: " and still stops the run; manifest 0.2.0, `v<version>` in banner and popup; failed rows with "after Upload:" show the "probably live" hint (queue list in Settings > Data and pack drawer); the stack Publication block gets Mark as published for a failed entry. Tests: `extension/test/recipe.test.js`, `PublishQueue.test.tsx`, `SalePanel.test.tsx`. Reload = chrome://extensions reload AND refresh Vinted tabs.
