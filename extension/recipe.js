@@ -221,7 +221,14 @@
     return !!tab && /^https:\/\/([^/]+\.)?vinted\.nl(\/|$)/.test(String(tab.url || ""));
   }
 
-  const api = { isLiveRun, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
+  /** Daily upload cap: `max` null / 0 / not a positive integer = no limit (there is no upper bound). */
+  function parseCap(v) {
+    const n = Number(String(v == null ? "" : v).trim());
+    return Number.isInteger(n) && n > 0 ? n : null;
+  }
+  const capReached = (n, max) => max != null && n >= max;
+
+  const api = { isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
     setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;

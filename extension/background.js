@@ -2,13 +2,15 @@
 importScripts("recipe.js");                                   // MocRecipe.isLiveRun (pure, tested in test/recipe.test.js)
 const isLiveRun = (...a) => MocRecipe.isLiveRun(...a);
 const API = "http://localhost:8100";
-const DEFAULTS = { dry: true, maxPerDay: 10, minGapS: 90 };
+const DEFAULT_CAP = 10;            // daily uploads; editable in the popup, empty = no limit
+const DEFAULTS = { dry: true, minGapS: 90 };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function settings() {
-  const s = await chrome.storage.local.get(["dry", "day"]);
-  return { ...DEFAULTS, dry: s.dry !== false, day: s.day && s.day.day === today() ? s.day : { day: today(), n: 0 } };
+  const s = await chrome.storage.local.get(["dry", "day", "maxPerDay"]);
+  const maxPerDay = "maxPerDay" in s ? MocRecipe.parseCap(s.maxPerDay) : DEFAULT_CAP;   // null = no limit
+  return { ...DEFAULTS, maxPerDay, dry: s.dry !== false, day: s.day && s.day.day === today() ? s.day : { day: today(), n: 0 } };
 }
 
 async function api(method, path, json) {
@@ -32,6 +34,7 @@ async function handle(msg, sender) {
   switch (msg.t) {
     case "settings": return settings();
     case "setDry": await chrome.storage.local.set({ dry: !!msg.dry }); return true;
+    case "setCap": await chrome.storage.local.set({ maxPerDay: MocRecipe.parseCap(msg.value) }); return true;
     case "bump": { const s = await settings(); await chrome.storage.local.set({ day: { day: today(), n: s.day.n + 1 } }); return true; }
     case "api": return api(msg.method, msg.path, msg.json);
     case "photo": return photo(msg.path);

@@ -227,6 +227,18 @@ describe("form errors", () => {
   });
 });
 
+describe("daily cap", () => {
+  it("parseCap: positive integer, anything else means no limit", () => {
+    expect([R.parseCap("10"), R.parseCap(25), R.parseCap(500)]).toEqual([10, 25, 500]);
+    expect([R.parseCap(""), R.parseCap(null), R.parseCap("0"), R.parseCap("-3"), R.parseCap("2.5"), R.parseCap("x")]).toEqual([null, null, null, null, null, null]);
+  });
+  it("capReached: null never stops", () => {
+    expect(R.capReached(10, 10)).toBe(true);
+    expect(R.capReached(9, 10)).toBe(false);
+    expect(R.capReached(100000, null)).toBe(false);
+  });
+});
+
 describe("isLiveRun", () => {
   const run = { tab: 5 };
   const tab = (url) => ({ id: 5, url });

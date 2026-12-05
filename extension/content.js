@@ -68,7 +68,7 @@
     if (run.step === "claim") {
       if (run.resumeAt && Date.now() < run.resumeAt) { await sleep(run.resumeAt - Date.now()); }
       const s = await bg({ t: "settings" });
-      if (!run.dry && s.day.n >= s.maxPerDay) return finish(`daily cap ${s.maxPerDay} reached`, "done");
+      if (!run.dry && R.capReached(s.day.n, s.maxPerDay)) return finish(`daily limit ${s.maxPerDay} reached (raise it in the extension popup)`, "done");
       const r = await bg({ t: "api", method: "POST", path: "/api/publish/queue/next" });
       if (r.status === 409) throw new R.Guard("queue already has an item publishing: release it in Settings > Data");
       if (r.status !== 200) throw new R.Guard(`app answered ${r.status} on claim (is it running on :8100?)`);

@@ -3,6 +3,7 @@
 <style>body{font:13px system-ui;width:260px;padding:10px}label{display:block;margin:8px 0}button{margin-top:6px}</style>
 <strong>Vinted publisher</strong> <span id="ver"></span>
 <label><input type="checkbox" id="dry"> Dry run (never click Upload)</label>
+<label>Daily upload limit <input type="number" id="cap" min="1" step="1" style="width:5em" placeholder="none"> <small>(empty = no limit)</small></label>
 <div id="info"></div>
 <button id="stop">Stop run</button>
 <script src="popup.js"></script>
