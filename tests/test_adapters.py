@@ -359,8 +359,10 @@ ZACIAN = {"_id": "pokemon:swshp-SWSH135", "name": "Zacian LV.X", "number": "SWSH
           "rarity": "Promo", "set": {"id": "swshp", "name": "SWSH Black Star Promos"}}
 
 
-def test_alt_search_url_promo_number_uses_bare_digits_and_no_abbreviation():
-    assert altxyz.search_url(ZACIAN).endswith("query=Zacian%20LV.X%20135%20Black%20Star%20Promos")
+def test_alt_search_url_promo_is_name_and_full_code_without_set():
+    assert altxyz.search_url(ZACIAN).endswith("query=Zacian%20LV.X%20SWSH135")
+    hisuian = {**ZACIAN, "name": "Hisuian Electrode V", "number": "SWSH294"}
+    assert altxyz.search_url(hisuian).endswith("query=Hisuian%20Electrode%20V%20SWSH294")
 
 
 def test_alt_tile_matches_promo_number_and_set_words():
