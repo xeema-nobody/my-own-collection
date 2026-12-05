@@ -55,4 +55,18 @@ describe("Reprice page", () => {
     expect(screen.getByText("condition unknown")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update on Vinted" })).toBeInTheDocument();
   });
+
+  it("paginates and filters client-side", async () => {
+    const rows = Array.from({ length: 60 }, (_, n) => row({ item_id: `s${n}`, name: `Card${n}`, set: n < 5 ? "Lost Origin" : "Other", asking_price: 100 + n * 100 }));
+    mockApi({ "/api/reprice": table(rows) });
+    renderPage(<Reprice />);
+    expect(await screen.findByText("1-50 of 60")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("51-60 of 60")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Search"), "Card7");
+    expect(await screen.findByText("1-1 of 1")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Search"));
+    await userEvent.type(screen.getByLabelText("Asking min"), "55");
+    expect(await screen.findByText("1-6 of 6")).toBeInTheDocument();
+  });
 });
