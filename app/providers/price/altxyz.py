@@ -22,17 +22,15 @@ NEXT_PAGE = "Go to next page"   # the list pages client-side (no URL param): the
 
 
 def search_url(card: dict) -> str:
-    # set + rarity in the query keeps other prints (e.g. Ultra Premium Collection) off the first page
+    # name + number + set only: rarity labels ('Double Rare', 'Rare Holo') are ours, not in alt titles, and
+    # a wrong word empties the search. Rarity is still checked on tiles in parse_sold when they name it.
     set_name = ((card.get("set") or {}).get("name") or "").replace(":", " ")
-    rarity = card.get("rarity")
-    if norm(rarity) in norm(set_name):     # 'Classic Collection' in 'Celebrations: Classic Collection'
-        rarity = None
     number = card["number"]
     promo = promo_number(number)
     if promo:       # alt titles say '#135' and 'Sword and Shield', never 'SWSH135' / 'SWSH'
         number = promo[1]
         set_name = " ".join(w for w in set_name.split() if norm(w) not in PROMO_PREFIXES)
-    parts = [search_name(card["name"]), number, " ".join(set_name.split()), rarity]
+    parts = [search_name(card["name"]), number, " ".join(set_name.split())]
     return f"{BASE}/browse?query={quote(' '.join(p for p in parts if p))}"
 
 

@@ -79,8 +79,11 @@ def test_cm_product():
 
 
 # --- alt.xyz
-def test_alt_search_url_has_set_and_rarity():
-    assert altxyz.search_url(CARD).endswith("query=Mew%20ex%20205%20151%20Hyper%20Rare")
+def test_alt_search_url_is_name_number_set_without_rarity():
+    assert altxyz.search_url(CARD).endswith("query=Mew%20ex%20205%20151")
+    double_rare = {**CARD, "name": "Noivern ex", "number": "91", "rarity": "Double Rare",
+                   "set": {"name": "Prismatic Evolutions"}}
+    assert altxyz.search_url(double_rare).endswith("query=Noivern%20ex%2091%20Prismatic%20Evolutions")
 
 
 def test_alt_sold_filtered_to_print():
