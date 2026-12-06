@@ -90,7 +90,8 @@ services:
     container_name: moc-web
     mem_limit: 1024m   # idle 100-140 MB; vitest runs here (2 jsdom workers): measured peak 763 MB in `fe all`
     working_dir: /web
-    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5180"
+    # Step 17I: npm install only when package-lock.json is newer than the stamp kept in the node_modules volume
+    command: sh -c "[ node_modules/.moc-stamp -nt package-lock.json ] || (npm install --no-audit --no-fund && touch node_modules/.moc-stamp); npm run dev -- --host 0.0.0.0 --port 5180"
     environment:
       VITE_API_URL: http://localhost:8100
     volumes:
