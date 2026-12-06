@@ -199,6 +199,21 @@ async def test_price_write_invalidates(world, monkeypatch):
     assert after["value"] is not None
 
 
+async def test_price_write_is_throttled_but_a_stack_edit_is_not(world, client, monkeypatch):
+    """17G: a background price write (soft bump) shows after valuation_min_rebuild_s; a user edit shows at once."""
+    monkeypatch.setattr(settings, "valuation_cache_ttl", 60)
+    monkeypatch.setattr(settings, "valuation_min_rebuild_s", 3600)
+    valuation_cache.bump()
+    pick = lambda rows: next(r for r in rows if r["item"]["card_id"] == "pokemon:c-3")
+    assert pick(await coll.valuate(world))["value"] is None
+    await store_card_prices(world, make_card("c", "3"), await get_rates(world))
+    assert pick(await coll.valuate(world))["value"] is None          # soft: still the cached rows
+    item = next(i for i in (await get(client))["items"] if i["cost"] is None)
+    r = await client.patch(f"/api/collection/{item['id']}", json={"acquired": {"type": "purchased", "price": 50}})
+    assert r.status_code == 200
+    assert pick(await coll.valuate(world))["value"] is not None      # hard bump rebuilt everything, price included
+
+
 # ---- presets ----
 
 async def test_presets_crud_and_validation(client):

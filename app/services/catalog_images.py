@@ -54,7 +54,7 @@ async def repoint_images(provider=None, sets: list[str] | None = None, trigger: 
                 stats["failed_sets"].append(sid)
             stats["sets"] += 1
             await jobs.progress(db, job, stats)
-        valuation_cache.bump()
+        valuation_cache.bump(soft=True)
         await jobs.finish(db, job, "partial" if stats["failed_sets"] else "ok", stats)
     except Exception as e:  # noqa: BLE001
         await jobs.finish(db, job, "error", stats, str(e))

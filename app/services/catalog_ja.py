@@ -49,7 +49,7 @@ async def import_ja_sets(set_ids: list[str], provider=None, trigger: str = "manu
             try:
                 async for card in provider.iter_cards(sid):
                     await db.cards.update_one({"_id": card["_id"]}, {"$set": _without_raw(card)}, upsert=True)
-                    valuation_cache.bump()
+                    valuation_cache.bump(soft=True)
                     stats["cards"] += 1
             except Exception as e:  # noqa: BLE001 - one set failing must not abort the rest
                 log.warning("ja set %s failed: %s", sid, e)

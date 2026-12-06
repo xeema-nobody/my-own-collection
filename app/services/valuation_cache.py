@@ -4,7 +4,12 @@
 5,000 stacks. The list/summary/dashboard endpoints all need it, so it is computed once and reused until
 something that feeds it changes. Every write path calls `bump()`; `valuation_cache_ttl` bounds staleness
 if one is ever missed (also covers time-dependent fields such as `stale`). Rows are shared: callers
-must treat them as read-only. Single uvicorn process only (see docs/architecture.md)."""
+must treat them as read-only. Single uvicorn process only (see docs/architecture.md).
+
+Two kinds of bump (Step 17G): a hard `bump()` (every user edit) drops the rows, so the edit shows at once; a soft
+`bump(soft=True)` (background price / FX / catalog writes, one per card) keeps the rows and only marks them dirty:
+a dirty cache is rebuilt once its rows are `valuation_min_rebuild_s` old (default 20 s), so a job writing hundreds of
+cards costs about one rebuild per interval instead of one per read."""
 import asyncio
 import time
 
@@ -13,15 +18,23 @@ from app.config import settings
 _rows: list[dict] | None = None
 _db_name = ""
 _built_at = 0.0
-_version = 0          # bumped by writers; a build started before a bump is not stored
+_version = 0          # bumped by every writer (soft or hard)
+_hard_version = 0     # bumped by hard writers only: a build started before one of these is not stored
+_dirty = False        # a soft bump landed since the rows were built
 _lock: asyncio.Lock | None = None
 
 
-def bump() -> None:
-    """Drop the cached valuation (call after any change to stacks, prices, sales, FX or cards)."""
-    global _rows, _version
-    _rows = None
+def bump(soft: bool = False) -> None:
+    """Hard (default): drop the cached valuation now (any change to stacks, sales, places, cards a user made).
+    `soft=True`: background price / FX / catalog write, keep the rows and rebuild them at most every `valuation_min_rebuild_s`."""
+    global _rows, _version, _hard_version, _dirty
     _version += 1
+    if soft:
+        _dirty = _rows is not None
+        return
+    _rows = None
+    _dirty = False
+    _hard_version += 1
 
 
 _cur = ""
@@ -29,12 +42,15 @@ _cur = ""
 
 def _fresh() -> bool:
     ttl = settings.valuation_cache_ttl
-    return _rows is not None and ttl > 0 and _db_name == _cur and time.monotonic() - _built_at < ttl
+    if _rows is None or ttl <= 0 or _db_name != _cur:
+        return False
+    age = time.monotonic() - _built_at
+    return age < ttl and (not _dirty or age < settings.valuation_min_rebuild_s)
 
 
 async def get_rows(db, build) -> list[dict]:
     """Cached rows, or `await build(db)` once (concurrent cold callers share one build)."""
-    global _rows, _built_at, _lock, _db_name, _cur
+    global _rows, _built_at, _lock, _db_name, _cur, _dirty
     _cur = db.name
     if _fresh():
         return _rows  # type: ignore[return-value]
@@ -43,8 +59,9 @@ async def get_rows(db, build) -> list[dict]:
     async with _lock:
         if _fresh():
             return _rows  # type: ignore[return-value]
-        started = _version
+        started, started_hard = _version, _hard_version
         rows = await build(db)
-        if started == _version and settings.valuation_cache_ttl > 0:  # no write landed meanwhile
-            _rows, _built_at, _db_name = rows, time.monotonic(), db.name
+        if started_hard == _hard_version and settings.valuation_cache_ttl > 0:  # no user edit landed meanwhile
+            # soft writes during the build: keep the rows (else a running price job would keep the cache empty) but dirty
+            _rows, _built_at, _db_name, _dirty = rows, time.monotonic(), db.name, started != _version
         return rows

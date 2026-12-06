@@ -100,7 +100,7 @@ async def store_card_prices(db, card_doc: dict, rates: dict, observed_on: str | 
         else:
             upd.setdefault("$unset", {})[f"latest_price.{src}"] = ""
     await db.cards.update_one({"_id": card_doc["_id"]}, upd)
-    valuation_cache.bump()
+    valuation_cache.bump(soft=True)
     return len(points)
 
 
@@ -119,7 +119,7 @@ async def store_scraped_points(db, card_id: str, points: list[dict], observed_on
             for src, kinds in build_latest(pts, observed_on, datetime.now(timezone.utc)).items() for kind, grades in kinds.items()
             for g, variants in grades.items() for v, val in variants.items()}
     await db.cards.update_one({"_id": card_id}, {"$set": sets})
-    valuation_cache.bump()
+    valuation_cache.bump(soft=True)
     return len(pts)
 
 

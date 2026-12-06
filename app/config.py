@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     outlier_pct: int = 40
     # seconds the whole-collection valuation is cached in memory (writers also drop it); 0 = off
     valuation_cache_ttl: int = 60
+    # Step 17G: a background price / catalog write (soft bump) is served from rows at most this many seconds old, so a job
+    # writing 500 cards costs about one rebuild per interval, not one per page load. A user edit (hard bump) is always immediate. 0 = always rebuild.
+    valuation_min_rebuild_s: int = 20
     # Phone scanning over the tailnet (docs/architecture.md "Phone scanning"). Empty secret = phone mode off:
     # a request carrying X-Moc-Gate is then refused. Set by scripts/lan.sh in lan/lan.env, never in .env.
     lan_gate_secret: str = ""

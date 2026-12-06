@@ -41,7 +41,7 @@ async def import_catalog(set_ids: list[str] | None = None, provider=None, retry:
                     if card.get("_prices_only"):  # price-only stubs (TCGdex, known cards): nothing to store here
                         continue
                     await db.cards.update_one({"_id": card["_id"]}, {"$set": _without_raw(card)}, upsert=True)
-                    valuation_cache.bump()
+                    valuation_cache.bump(soft=True)
                     stats["cards"] += 1
             except Exception as e:  # noqa: BLE001
                 log.warning("set %s failed: %s", sid, e)

@@ -70,7 +70,7 @@ async def enrich(scope: str = "deck", provider=None, sets: list[str] | None = No
             stats["not_upstream"] += max(len(numbers) - seen, 0) if sid not in stats["failed_sets"] else 0
             stats["sets"] += 1
             await jobs.progress(db, job, stats)
-        valuation_cache.bump()
+        valuation_cache.bump(soft=True)
         await jobs.finish(db, job, "partial" if stats["failed_sets"] else "ok", stats)
     except Exception as e:  # noqa: BLE001
         await jobs.finish(db, job, "error", stats, str(e))
