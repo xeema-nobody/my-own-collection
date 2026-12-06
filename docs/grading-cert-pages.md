@@ -1,5 +1,7 @@
 # Grading companies: cert pages
 
+Per-card population reports (not per cert): `grading-pop-sources.md`.
+
 One row per grader. Used by the slab scan (roadmap 5f, decisions.md "Slab identity from the cert") to turn a cert number into the exact card, and to give every slab a link to its report. Code lives in `providers/grading/`, one small module per grader, selected from a registry; only providers call httpx.
 
 **Status legend:** `verified` = checked with a real request in this repo and a fixture saved under `tests/fixtures/cert/`; `user-seen` = the user showed the page in a browser, not yet fetched by code; `to verify` = from memory, check before coding. Update this table as each grader is verified; do not trust a `to verify` row.

@@ -435,7 +435,7 @@ Why: 67 unread alerts after one run (per-item reprice / sold-comp events, evalua
 
 Why: PriceCharting's pop is a third-party copy; the user wants PSA / BGS / CGC / ACE numbers. Official = override, PriceCharting stays the fallback.
 
-- [ ] **15A** Research the pop report of each grader (`docs/grading-pop-sources.md`, fixtures, verdicts) and report to the user before building. Also the Step 13 spot check (PSA 10 Mew ex 205).
+- [x] **15A** (researched 2026-12-06, verdicts in `docs/grading-pop-sources.md`, waiting for the user's go) Research the pop report of each grader (`docs/grading-pop-sources.md`, fixtures, verdicts) and report to the user before building. Also the Step 13 spot check (PSA 10 Mew ex 205).
 - [ ] **15B** Pop providers (per feasible grader), `grade_pop_meta` per grader (migration), precedence official > PriceCharting, `grader_sets` mapping.
 - [ ] **15C** `pop_fetch` job + Settings > Prices "Fetch population" (manual only), card-page refresh.
 - [ ] **15D** Source + date in tooltips, `~` on PriceCharting numbers, docs.
