@@ -18,13 +18,27 @@ const renderIt = (sets: string[] = []) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PopFetch pickedSets={sets} /></QueryClientProvider>);
 
 describe("PopFetch (Step 15C)", () => {
-  it("lists only fetcher graders and starts the fetch for the owned sets", async () => {
+  it("starts the fetch for the owned sets (fetcher grader)", async () => {
     const calls = mock(null);
     renderIt();
     const btn = await screen.findByRole("button", { name: "Fetch CGC population" });
-    expect(screen.queryByText("PSA")).toBeNull();
     await userEvent.click(btn);
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/pop-fetch") && c.body)?.body).toEqual({ grader: "CGC", scope: "owned", set_ids: [] }));
+  });
+  it("extension grader: the answer's open_url is opened in a new tab of the user's Chrome", async () => {
+    const calls = mock(null);
+    const open = vi.fn(() => ({}));
+    vi.stubGlobal("open", open);
+    const orig = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: any) => {
+      if (url.endsWith("/pop-fetch") && init?.body) return new Response(JSON.stringify({ started: true, open_url: "https://www.psacard.com/pop/tcg-cards/156940#moc-pop", items: 2 }), { status: 200, headers: { "Content-Type": "application/json" } });
+      return (orig as any)(url, init);
+    }));
+    renderIt();
+    await userEvent.click(await screen.findByRole("radio", { name: "PSA" }));
+    await userEvent.click(screen.getByRole("button", { name: "Fetch PSA population" }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith("https://www.psacard.com/pop/tcg-cards/156940#moc-pop", "_blank"));
+    expect(calls.length).toBeGreaterThan(0);
   });
   it("shows the result line and lets the user confirm an ambiguous set page", async () => {
     const calls = mock({ status: "partial", stats: { grader: "CGC", sets_total: 2, sets_done: 1, current: null, cards_updated: 12, unmatched_n: 1,

@@ -181,7 +181,8 @@ export type PopFetchState = {
   error?: string | null; control?: string | null;
   stats?: { grader: string; sets_total: number; sets_done: number; current: string | null; cards_updated: number; unmatched_n: number;
     unmatched: { set: string; id: string; name: string | null; number: string | null; reason: string }[];
-    needs_confirm: { set_id: string; name: string; candidates: { name: string; url: string }[] }[]; errors: string[]; summary: string | null };
+    needs_confirm: { set_id: string; name: string; candidates: { name: string; url: string }[] }[]; errors: string[]; summary: string | null;
+    /** extension route: pages waiting / done in the queue */ via?: "extension"; queue?: Record<string, number> };
 } | null;
 export type PopGrader = { grader: string; via: "fetcher" | "extension"; label: string };
 export type AlertIn = {
@@ -441,7 +442,7 @@ export const api = {
   dailyUpdate: () => req<{ started: boolean }>("/api/admin/daily-update", { method: "POST" }),
   popGraders: () => req<PopGrader[]>("/api/admin/pop-graders"),
   popFetch: (b: { grader: string; scope: "owned" | "sets"; set_ids?: string[] }) =>
-    req<{ started: boolean }>("/api/admin/pop-fetch", { method: "POST", body: JSON.stringify(b) }),
+    req<{ started: boolean; open_url?: string | null; items?: number }>("/api/admin/pop-fetch", { method: "POST", body: JSON.stringify(b) }),
   popFetchCurrent: () => req<PopFetchState>("/api/admin/pop-fetch/current"),
   popFetchControl: (action: "pause" | "resume" | "cancel") =>
     req<{ ok: boolean }>("/api/admin/pop-fetch/control", { method: "POST", body: JSON.stringify({ action }) }),

@@ -6,14 +6,14 @@ import { Badge, Button, SegmentedControl } from "./ui";
 
 const TONE = { ok: "ok", partial: "warn", error: "danger", running: "accent", interrupted: "warn", cancelled: "neutral" } as const;
 
-/** Step 15C: manual "Fetch population" (official pop reports, never scheduled). Fetcher graders run here; extension graders
- *  are started from the extension queue (see ExtensionPop). */
+/** Step 15C / 15E: manual "Fetch population" (official pop reports, never scheduled). Fetcher graders (CGC) run in the host
+ *  fetcher; extension graders (PSA) open the report in a new tab of your own Chrome, where the extension reads it. */
 export default function PopFetch({ pickedSets }: { pickedSets: string[] }) {
   const qc = useQueryClient();
   const graders = useQuery({ queryKey: ["pop-graders"], queryFn: api.popGraders });
   const st = useQuery({ queryKey: ["pop-fetch"], queryFn: api.popFetchCurrent,
     refetchInterval: (q) => (q.state.data?.status === "running" ? 2000 : false) });
-  const list = (graders.data ?? []).filter((g) => g.via === "fetcher");
+  const list = graders.data ?? [];
   const [grader, setGrader] = useState("");
   const [scope, setScope] = useState<"owned" | "sets">("owned");
   const g = grader || list[0]?.grader || "";
@@ -24,8 +24,12 @@ export default function PopFetch({ pickedSets }: { pickedSets: string[] }) {
     if (prev.current && !running) qc.invalidateQueries();
     prev.current = running;
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+  const via = list.find((x) => x.grader === g)?.via;
   const run = useMutation({ mutationFn: () => api.popFetch({ grader: g, scope, set_ids: scope === "sets" ? pickedSets : [] }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["pop-fetch"] }) });
+    onSuccess: (r) => {
+      if (r.open_url) window.open(r.open_url, "_blank");   // the extension takes the queue from this tab
+      qc.invalidateQueries({ queryKey: ["pop-fetch"] });
+    } });
   const control = useMutation({ mutationFn: api.popFetchControl, onSuccess: () => qc.invalidateQueries({ queryKey: ["pop-fetch"] }) });
   const confirm = useMutation({ mutationFn: api.popSetConfirm });
   const s = d?.stats;
@@ -39,11 +43,12 @@ export default function PopFetch({ pickedSets }: { pickedSets: string[] }) {
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" disabled={!g || running || run.isPending || (scope === "sets" && !pickedSets.length)} onClick={() => run.mutate()}>
           {running ? `Fetching ${s?.grader ?? g} population…` : `Fetch ${g || ""} population`}</Button>
+        {!running && via === "extension" && <span className="text-xs text-muted">opens {g} in a new tab of your Chrome (extension v0.3+, signed in to {g})</span>}
         {running && <>
-          <Button variant="ghost" onClick={() => control.mutate(d?.control === "pause" ? "resume" : "pause")}>{d?.control === "pause" ? "Resume" : "Pause"}</Button>
+          {s?.via !== "extension" && <Button variant="ghost" onClick={() => control.mutate(d?.control === "pause" ? "resume" : "pause")}>{d?.control === "pause" ? "Resume" : "Pause"}</Button>}
           <Button variant="ghost" onClick={() => control.mutate("cancel")}>Stop</Button></>}
         {d?.status && <Badge tone={TONE[d.status] ?? "neutral"}>{d.status}</Badge>}
-        {running && s && <span className="text-xs text-muted">{s.sets_done} / {s.sets_total} sets{s.current ? `: ${s.current}` : ""}</span>}
+        {running && s && <span className="text-xs text-muted">{s.sets_done} / {s.sets_total} sets{s.current ? `: ${s.current}` : ""}{s.queue ? `, ${s.queue.waiting ?? 0} pages waiting` : ""}</span>}
       </div>
       {run.isError && <p role="alert" className="text-sm text-danger">{errorText(run.error)}</p>}
       {d?.error && <p role="alert" className="text-sm text-danger">{d.error}</p>}

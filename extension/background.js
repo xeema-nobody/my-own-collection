@@ -51,6 +51,23 @@ async function handle(msg, sender) {
       await chrome.storage.session.set({ run: { ...msg.run, tab } });
       return { ok: true };
     }
+    case "popStart": {                                   // one population run at a time, in one tab
+      const { pop } = await chrome.storage.session.get("pop");
+      if (pop && pop.tab != null && pop.tab !== tab) {
+        const other = await chrome.tabs.get(pop.tab).catch(() => null);
+        if (other && /^https:\/\/(www\.)?psacard\.com\//.test(String(other.url || ""))) return { ok: false, busy: true };
+      }
+      await chrome.storage.session.set({ pop: { tab, item: pop && pop.tab === tab ? pop.item : null } });
+      return { ok: true };
+    }
+    case "popState": { const { pop } = await chrome.storage.session.get("pop"); return pop && pop.tab === tab ? pop : null; }
+    case "popSave": {
+      const { pop } = await chrome.storage.session.get("pop");
+      if (!pop || pop.tab !== tab) return false;
+      await chrome.storage.session.set({ pop: { ...pop, item: msg.item } });
+      return true;
+    }
+    case "popStop": await chrome.storage.session.remove("pop"); await chrome.action.setBadgeText({ text: "" }); return true;
     case "closeTab": if (tab != null) await chrome.tabs.remove(tab); return true;
     case "save": {
       const { run } = await chrome.storage.session.get("run");
