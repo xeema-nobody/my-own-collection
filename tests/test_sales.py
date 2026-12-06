@@ -122,7 +122,7 @@ async def test_store_grade_pop_merge_idempotent_empty(db):
     assert await store_grade_pop(db, CID, {**psa, **cgc})
     c1 = await db.cards.find_one({"_id": CID})
     assert c1["grade_pop"]["PSA"]["10"] == 10 and c1["grade_pop"]["CGC"]["10"] == 0
-    assert c1["grade_pop_at"] and c1["grade_pop_source"] == "pricecharting"
+    assert c1["grade_pop_meta"]["PSA"]["at"] and c1["grade_pop_meta"]["PSA"]["source"] == "pricecharting"
     await store_grade_pop(db, CID, {"PSA": {str(g): 2 * g for g in range(1, 11)}})   # only PSA: CGC stays
     c2 = await db.cards.find_one({"_id": CID})
     assert c2["grade_pop"]["PSA"]["10"] == 20 and c2["grade_pop"]["CGC"] == c1["grade_pop"]["CGC"]
@@ -144,4 +144,4 @@ async def test_fetch_prices_stores_grade_pop_on_the_card(db):
     p = FakeProvider("pricecharting", default=AdapterResult("ok", points=[pt("pricecharting")], url=PC_URL, pop=pop))
     await pf.fetch_prices([c], ["pricecharting"], provider_for=providers(pricecharting=p), client=FakeClient())
     card = await db.cards.find_one({"_id": c})
-    assert card["grade_pop"] == pop and card["grade_pop_at"]
+    assert card["grade_pop"] == pop and card["grade_pop_meta"]["PSA"]["at"]

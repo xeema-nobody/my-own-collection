@@ -44,6 +44,7 @@ SITES: dict[str, SiteConfig] = {s.id: s for s in (
     SiteConfig("altxyz", ("alt.xyz",), 3.0),
     SiteConfig("psa", ("psacard.com",), 3.0),         # slab cert pages (5f)
     SiteConfig("beckett", ("beckett.com",), 3.0),
+    SiteConfig("cgc", ("cgccards.com",), 4.0),          # population report (Step 15B)
 )}
 
 _ID = re.compile(r"^[a-z0-9_-]{1,32}$")

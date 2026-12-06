@@ -28,16 +28,25 @@ def _cell(card: dict, item: dict, company: str, grade: int, rates: dict, sales: 
             "grade_key_used": r["grade_key_used"], "match": r["match"]}
 
 
+def _iso(at):
+    return at.isoformat() if hasattr(at, "isoformat") else at
+
+
 def _pop(card: dict | None, company: str) -> dict:
-    """Information only (Step 13): count per grade at this grader, `total` = grades 1..10, None when the card has
-    no population for the grader (0 is a real zero). Never read by net / best_net / worth."""
+    """Information only (Step 13): count per grade at this grader (plain 10), `total` = grades 1..10, None when the card has
+    no population for the grader (0 is a real zero). Never read by net / best_net / worth.
+    Step 15: `source` (grader id or `pricecharting`), `official` (the grader's own report), `top` (Pristine / Black Label
+    counts, tooltip only), `url`, `as_of`."""
     counts = ((card or {}).get("grade_pop") or {}).get(company)
-    at = (card or {}).get("grade_pop_at")
     if not counts:
-        return {"8": None, "9": None, "10": None, "total": None, "as_of": None}
+        return {"8": None, "9": None, "10": None, "total": None, "as_of": None, "source": None, "official": False,
+                "top": None, "url": None}
+    meta = (((card or {}).get("grade_pop_meta") or {}).get(company)) or {}
+    source = meta.get("source") or (card or {}).get("grade_pop_source") or "pricecharting"
     return {**{str(g): counts.get(str(g)) for g in GRADES},
             "total": sum(counts.get(str(g)) or 0 for g in range(1, 11)),
-            "as_of": at.isoformat() if hasattr(at, "isoformat") else at}
+            "as_of": _iso(meta.get("at") or (card or {}).get("grade_pop_at")), "source": source,
+            "official": source != "pricecharting", "top": meta.get("top"), "url": meta.get("url")}
 
 
 def project(card: dict | None, item: dict, raw_unit: int | None, rates: dict, sales: list[dict], company: str,

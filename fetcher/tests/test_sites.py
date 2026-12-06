@@ -63,3 +63,8 @@ def test_site_file_merge_and_bad_entries(tmp_path):
     assert s["cgc"].allows("https://www.cgccards.com/certlookup/123/") and s["cgc"].min_interval_s == 4
     assert "Bad Id" not in s and "nohosts" not in s and "evil" not in s
     assert s["psa"].min_interval_s == 1.0
+
+
+def test_cgc_site_is_builtin_for_the_population_report():
+    assert SITES["cgc"].allows("https://www.cgccards.com/population-report/tcg/pok%C3%A9mon/2/")
+    assert not SITES["cgc"].allows("https://evil.example/cgccards.com")

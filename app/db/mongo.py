@@ -5,7 +5,7 @@ from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import OperationFailure
 
 from app.config import settings
-from app.db import migrate_game_v1, migrate_prices_v2, migrate_sealed_v1
+from app.db import migrate_game_v1, migrate_pop_meta, migrate_prices_v2, migrate_sealed_v1
 from app.services import jobs
 
 _client: AsyncIOMotorClient | None = None
@@ -88,6 +88,7 @@ async def init_indexes() -> None:
     # Rows must carry observed_on (and old index gone) before the v2 unique key can build.
     await migrate_prices_v2.migrate(db)
     await migrate_sealed_v1.migrate(db)
+    await migrate_pop_meta.migrate(db)
     await db.prices.create_index(
         [("card_id", 1), ("variant", 1), ("source", 1), ("kind", 1), ("grade_key", 1), ("observed_on", 1)],
         unique=True, name="prices_observation_key",

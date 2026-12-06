@@ -183,10 +183,13 @@ def with_pop(c, pop=POP):
 def test_pop_follows_company_and_total_is_sum_of_all_grades():
     c = with_pop(card({"G8": 2000}))
     p = proj(c)["pop"]
-    assert p == {"8": 3020, "9": 8985, "10": 5563, "total": 17568, "as_of": "2026-12-01T00:00:00+00:00"}
+    assert {k: p[k] for k in ("8", "9", "10", "total", "as_of")} == {
+        "8": 3020, "9": 8985, "10": 5563, "total": 17568, "as_of": "2026-12-01T00:00:00+00:00"}
+    assert p["source"] == "pricecharting" and p["official"] is False
     q = proj(c, company="CGC")["pop"]
     assert q["10"] == 0 and q["8"] == 1 and q["total"] == 9   # zero stays 0, not None
-    assert proj(c, company="BGS")["pop"] == {"8": None, "9": None, "10": None, "total": None, "as_of": None}
+    b = proj(c, company="BGS")["pop"]
+    assert (b["8"], b["9"], b["10"], b["total"], b["as_of"], b["source"]) == (None,) * 6
     assert proj(card({}))["pop"]["total"] is None and gu.project(None, ITEM, None, RATES, [], "PSA", 2500, 500, NOW)["pop"]["8"] is None
 
 

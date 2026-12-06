@@ -50,13 +50,34 @@ async def store_chart_seed(db, card_id: str, source: str, chart: list[tuple[date
     return res.upserted_count  # history only: latest_price is untouched, no cache bump needed
 
 
-async def store_grade_pop(db, card_id: str, pop: dict[str, dict[str, int]], source: str = "pricecharting") -> bool:
-    """Step 13: population per grader onto the card (`grade_pop.<COMPANY>`), merged per grader so a page
-    without CGC keeps the stored CGC. Idempotent; empty `pop` = no write. Not a price: no history."""
+OFFICIAL_SOURCES_NOT = ("pricecharting",)   # every other source id is a grader's own report
+
+
+async def store_grade_pop(db, card_id: str, pop: dict[str, dict[str, int]], source: str = "pricecharting",
+                          at: datetime | None = None, url: str | None = None,
+                          top: dict[str, dict] | None = None) -> bool:
+    """Population per grader onto the card: counts in `grade_pop.<COMPANY>` (plain 10 only), provenance in
+    `grade_pop_meta.<COMPANY> = {source, at, url?, top?}` (Step 15B). Merged per grader. A grader whose stored source is
+    official (anything but pricecharting) is never overwritten by pricecharting data; an official report replaces anything.
+    Idempotent; empty `pop` or nothing writable = no write. `top` = `{company: {pristine, perfect, black}}` for tooltips."""
     if not pop:
         return False
-    sets = {f"grade_pop.{company}": counts for company, counts in pop.items()}
-    sets.update({"grade_pop_at": datetime.now(timezone.utc), "grade_pop_source": source})
+    at = at or datetime.now(timezone.utc)
+    if source in OFFICIAL_SOURCES_NOT:
+        card = await db.cards.find_one({"_id": card_id}, {"grade_pop_meta": 1}) or {}
+        locked = {c for c, m in (card.get("grade_pop_meta") or {}).items() if m.get("source") not in OFFICIAL_SOURCES_NOT}
+        pop = {c: n for c, n in pop.items() if c not in locked}
+        if not pop:
+            return False
+    sets: dict = {}
+    for company, counts in pop.items():
+        sets[f"grade_pop.{company}"] = counts
+        meta = {"source": source, "at": at}
+        if url:
+            meta["url"] = url
+        if top and top.get(company):
+            meta["top"] = top[company]
+        sets[f"grade_pop_meta.{company}"] = meta
     res = await db.cards.update_one({"_id": card_id}, {"$set": sets})
     if res.matched_count:
         valuation_cache.bump()   # the cache holds card docs; the grading projection reads grade_pop from them
