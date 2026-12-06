@@ -43,7 +43,13 @@ PriceCharting's `pop_data` array order was checked only against its own chart. C
 - BGS: public page, Cloudflare check, a search field; the cert lookup already works through the fetcher (`beckett` site). A pop result probably shows per grade (BGS 10 Pristine / Black Label are separate in the report). Needs one more session (type a query in the real page, watch the result URL and the DOM) before a verdict.
 - ACE: public page after the Cloudflare check, filters by brand, set name, language; the cert pages already carry a per-card pop block (`grading-cert-pages.md`), which is per cert only.
 
-## Open questions for you
+## Answers (user, 2026-12-06) and next
+
+- PSA: the user signs in to PSA in their own Chrome; the pop is read in that session through the extension (`docs/variant-prices-and-pop-login.md` 2.1), fetcher-profile login as fallback.
+- CGC / BGS: "10" = plain 10 only; Pristine / Black Label in the tooltip.
+- BGS and ACE: research once more, in the user's Chrome (Step 15E).
+
+## Open questions for you (answered above)
 
 1. PSA: which option above (a / b / c)?
 2. CGC "10": show Gem Mint 10 only, or Perfect + Pristine + Gem Mint summed? (Recommendation: Gem Mint only, matching how PriceCharting/PSA 10 is compared, plus Pristine shown in the tooltip.)

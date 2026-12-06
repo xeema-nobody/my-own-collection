@@ -440,6 +440,19 @@ Why: PriceCharting's pop is a third-party copy; the user wants PSA / BGS / CGC /
 - [ ] **15C** `pop_fetch` job + Settings > Prices "Fetch population" (manual only), card-page refresh.
 - [ ] **15D** Source + date in tooltips, `~` on PriceCharting numbers, docs.
 
+## Step 16 — Variant prices (reverse, Poké Ball, Master Ball) `[ ]` planned 2026-12-06 (user feedback), spec in `docs/variant-prices-and-pop-login.md`
+
+Why: a reverse holo copy is valued at the normal print's PriceCharting / Cardmarket price (the `_` slot is reused for any variant, not flagged); only TCGplayer has per-variant prices. Newer sets also have Poké Ball and Master Ball prints that appear in no catalog.
+
+- [ ] **16A** `price_entry`: exact variant first, then another source's exact variant, then the base price flagged estimated. Tests first.
+- [ ] **16B** Variant vocabulary (`pokeBall`, `masterBall`) + discovery from PriceCharting / Cardmarket (`cards.variants_found`).
+- [ ] **16C** Per-variant fetch (PriceCharting variant URLs, Cardmarket Additionals), only for owned / wishlisted variants; alt.xyz drops ball / reverse tiles for the base print.
+- [ ] **16D** UI: variant switcher in Compare sources, variant lists in drawers, labels, Sources panel.
+- [ ] **16E** Docs and tests.
+
+## Step 15 amendments (2026-12-06, user answers)
+- [ ] **15E** PSA pop through the user's logged-in Chrome (extension tab, section 2.1 of the Step 16 spec), then BGS and ACE research + build. "10" = plain 10 only (Pristine / Black Label in the tooltip).
+
 # Progress log
 
 | Date       | Step | Update                                                 |
@@ -530,3 +543,4 @@ Why: PriceCharting's pop is a third-party copy; the user wants PSA / BGS / CGC /
 | 2026-12-04 | 13 | **Built**: `parse_pop` / `AdapterResult.pop` / `store_grade_pop` (card `grade_pop.<COMPANY>`, merged per grader), `pop` sibling block on `grade_upside` (cells, best net, worth, sort untouched), `pop 5.6k` third line in each grade cell + drawer lines with share. Array order verified on the fixture chart (ascending 1..10); `bgs` not seen in the one fixture (BGS shows `pop —` until it appears); psacard.com/pop spot check left to the user. **You**: re-run Fetch prices for the singles you care about. Details: `docs/grading-population.md` section 8. |
 | 2026-12-06 | 14-15 | Planned from user feedback (67 alerts, official population). Spec `docs/manual-update-and-official-pop.md`; nothing built. |
 | 2026-12-06 | 14   | Built: "Run daily update" (job `daily_update`: refresh, fetch, snapshot, rules + digest; Dashboard + Settings > Automation, last run / due hint, 409 while running), `reprice.evaluate` only from it / Check now / Reprice page (not from snapshot, fetch, refresh), one `digest` inbox event per game and day with counts, 3 biggest gaps and a link, per-listing last notified gap (`reprice_state`) so an unchanged gap never repeats, sold comps only since the last run. Scheduler stays optional, off. Tests: backend `test_reprice`, `test_daily_update`, snapshot / fetch guards, vitest for the button and the digest row. |
+| 2026-12-06 | 15-16 | Planned from user feedback: pop through the logged-in Chrome (extension), plain-10 rule, BGS / ACE research, and variant prices (reverse bug in `price_entry`, Poké Ball / Master Ball). Spec `docs/variant-prices-and-pop-login.md`; nothing built. |
