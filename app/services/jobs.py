@@ -2,6 +2,12 @@ from datetime import datetime, timezone
 
 from pymongo.errors import DuplicateKeyError
 
+from app.config import settings
+from app.services import valuation_cache
+
+# jobs that change what the valuation shows: when one ends, rebuild the cache in the background (Step 17H)
+PREWARM_AFTER = {"price_fetch", "price_refresh", "daily_update", "catalog_import", "catalog_enrich", "catalog_images"}
+
 
 class JobRunning(Exception):
     """A job of this type is already running (one at a time per type)."""
@@ -32,6 +38,10 @@ async def finish(db, job_id, status: str, stats: dict | None = None, error: str 
     await db.jobs.update_one({"_id": job_id}, {"$set": {
         "status": status, "finished_at": datetime.now(timezone.utc),
         "stats": stats or {}, "error": error}})
+    if status in ("ok", "partial") and settings.valuation_cache_ttl > 0:
+        doc = await db.jobs.find_one({"_id": job_id}, {"type": 1})
+        if doc and doc.get("type") in PREWARM_AFTER:
+            valuation_cache.prewarm_soon(db, fresh=True)
 
 
 async def progress(db, job_id, stats: dict):

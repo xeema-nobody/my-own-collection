@@ -11,6 +11,7 @@ from app.config import DEFAULT_GAME, PLANNED_GAMES, enabled_games, settings
 from app.db.mongo import get_db, init_indexes
 from app.jobs.scheduler import start_scheduler
 from app.security import gate
+from app.services import valuation_cache
 
 logging.basicConfig(level=logging.INFO)
 
@@ -18,6 +19,7 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await init_indexes()
+    valuation_cache.prewarm_soon(get_db())   # first list after a restart is warm; never blocks readiness (17H)
     sched = await start_scheduler()
     yield
     if sched:

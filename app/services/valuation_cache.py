@@ -11,9 +11,12 @@ Two kinds of bump (Step 17G): a hard `bump()` (every user edit) drops the rows, 
 a dirty cache is rebuilt once its rows are `valuation_min_rebuild_s` old (default 20 s), so a job writing hundreds of
 cards costs about one rebuild per interval instead of one per read."""
 import asyncio
+import logging
 import time
 
 from app.config import settings
+
+log = logging.getLogger(__name__)
 
 _rows: list[dict] | None = None
 _db_name = ""
@@ -65,3 +68,33 @@ async def get_rows(db, build) -> list[dict]:
             # soft writes during the build: keep the rows (else a running price job would keep the cache empty) but dirty
             _rows, _built_at, _db_name, _dirty = rows, time.monotonic(), db.name, started != _version
         return rows
+
+
+# ---- prewarm (Step 17H) ----
+_tasks: set[asyncio.Task] = set()
+
+
+async def prewarm(db, fresh: bool = False) -> bool:
+    """Build the valuation now so the first list request after a restart or a job is warm (about 80 ms, not 0.5-2 s).
+    `fresh` drops the rows first (a job just ended: show its last throttled writes). Never raises: returns False on failure."""
+    if settings.valuation_cache_ttl <= 0:
+        return False
+    try:
+        from app.services.collection import _valuate_all   # lazy: collection imports this module
+        if fresh:
+            bump()
+        await get_rows(db, _valuate_all)
+        return True
+    except Exception as e:  # noqa: BLE001 - a failing prewarm must never break start-up or a job
+        log.warning("valuation prewarm failed: %s", e)
+        return False
+
+
+def prewarm_soon(db, fresh: bool = False) -> asyncio.Task | None:
+    """Fire-and-forget `prewarm` (does not block readiness or the job that ended). None when the cache is off."""
+    if settings.valuation_cache_ttl <= 0:
+        return None
+    t = asyncio.get_running_loop().create_task(prewarm(db, fresh))
+    _tasks.add(t)
+    t.add_done_callback(_tasks.discard)
+    return t
