@@ -42,11 +42,17 @@ ensure_test_mongo() {
 
 run_backend() {   # run_backend <workers|""> <pytest args...>
   local n="$1"; shift
-  local murl=()
-  if [ "${MOC_TEST_MONGO:-}" != shared ]; then ensure_test_mongo; murl=(-e "MONGO_URL=$TEST_MONGO_URL"); fi
   local src="${SRC_ROOT:-$PWD}"   # the working tree, or an export of the git index (staged mode)
-  docker compose run --rm -T ${murl[@]+"${murl[@]}"} -e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app" app \
-    sh -c 'pip install -q pytest pytest-asyncio hypothesis pytest-timeout pytest-xdist 2>&1 | tail -0; n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"' sh "$n" "$@"
+  local mounts=(-e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app")
+  local run='n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"'
+  if [ "${MOC_TEST_MONGO:-}" = shared ]; then
+    # the app's own mongo (credentials only known to the `app` service): runtime image, tools installed per run
+    docker compose run --rm -T "${mounts[@]}" app sh -c "pip install -q pytest pytest-asyncio hypothesis pytest-timeout pytest-xdist >/dev/null 2>&1; $run" sh "$n" "$@"
+  else
+    # `app-test`: image with the tools baked in (Dockerfile stage `test`, built on first use; rebuild: docker compose --profile test build app-test)
+    ensure_test_mongo
+    docker compose --profile test run --rm -T "${mounts[@]}" app-test sh -c "$run" sh "$n" "$@"
+  fi
 }
 
 workers_for() {   # workers_for <number of test files>; "all"-type runs pass 99

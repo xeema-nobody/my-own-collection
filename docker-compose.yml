@@ -31,7 +31,9 @@ services:
       start_period: 5s
 
   app:
-    build: .
+    build:
+      context: .
+      target: runtime
     container_name: moc-app
     restart: unless-stopped
     env_file:
@@ -57,6 +59,25 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  # Backend test runner (profile "test", used by scripts/test.sh): the app image plus pytest tools, baked in at build time.
+  # scripts/test.sh passes MONGO_URL and mounts tests/ app/ lan/ pytest.ini (the working tree or a staged export).
+  app-test:
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    image: moc-app-test
+    env_file:
+      - .env
+      - path: lan/lan.env
+        required: false
+    environment:
+      MONGO_URL: mongodb://mongo-test:27017
+      MONGO_DB: owncollection
+      CORS_ORIGINS: http://localhost:5180
+    depends_on:
+      mongo-test: { condition: service_healthy }
 
   web:
     image: node:20-alpine
