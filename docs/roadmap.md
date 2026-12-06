@@ -422,14 +422,14 @@ Decisions: `docs/decisions.md` "Grading population (Step 13)". Population = copi
 - [x] **13C Front end**: third line in `GradeCellView`, `fmtPop`, drawer lines with share, tooltip.
 - [x] **13D Docs + tests**: spec section 5 and 7; **you**: re-fetch prices for the singles you care about (older cards have no pop until then), check a few against psacard.com/pop.
 
-## Step 14 — Manual daily update and alert digest `[ ]` planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
+## Step 14 — Manual daily update and alert digest `[x]` built 2026-12-06, planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
 
 Why: 67 unread alerts after one run (per-item reprice / sold-comp events, evaluated after every fetch, repeated daily). The user wants it manual, prices checked about once a day. Decisions: `docs/decisions.md` "Manual daily update, alert digest, official pop (Steps 14-15)".
 
-- [ ] **14A** `daily_update` job (refresh, fetch, snapshot, evaluation) + "Run daily update" button (Dashboard, Settings > Automation), scheduler stays optional and off.
-- [ ] **14B** `reprice.evaluate` only from the daily update, "Check now" and Reprice refresh, not after every fetch / snapshot.
-- [ ] **14C** One digest event per game and day with counts + link to Reprice; per-listing "last notified gap" so an unchanged gap never repeats; sold comps only since the last run.
-- [ ] **14D** Tests and docs (spec section 5).
+- [x] **14A** `daily_update` job (refresh, fetch, snapshot, evaluation) + "Run daily update" button (Dashboard, Settings > Automation), scheduler stays optional and off.
+- [x] **14B** `reprice.evaluate` only from the daily update, "Check now" and Reprice refresh, not after every fetch / snapshot.
+- [x] **14C** One digest event per game and day with counts + link to Reprice; per-listing "last notified gap" so an unchanged gap never repeats; sold comps only since the last run.
+- [x] **14D** Tests and docs (spec section 5).
 
 ## Step 15 — Official grading population `[ ]` planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
 
@@ -529,3 +529,4 @@ Why: PriceCharting's pop is a third-party copy; the user wants PSA / BGS / CGC /
 | 2026-12-04 | 13 | Planned: population next to the grade 8 / 9 / 10 columns. Feasible with no new source: PriceCharting product pages (already fetched) embed `VGPC.pop_data` (PSA + CGC, grades 1-10; checked on a saved fixture). Spec `docs/grading-population.md`; nothing built. |
 | 2026-12-04 | 13 | **Built**: `parse_pop` / `AdapterResult.pop` / `store_grade_pop` (card `grade_pop.<COMPANY>`, merged per grader), `pop` sibling block on `grade_upside` (cells, best net, worth, sort untouched), `pop 5.6k` third line in each grade cell + drawer lines with share. Array order verified on the fixture chart (ascending 1..10); `bgs` not seen in the one fixture (BGS shows `pop —` until it appears); psacard.com/pop spot check left to the user. **You**: re-run Fetch prices for the singles you care about. Details: `docs/grading-population.md` section 8. |
 | 2026-12-06 | 14-15 | Planned from user feedback (67 alerts, official population). Spec `docs/manual-update-and-official-pop.md`; nothing built. |
+| 2026-12-06 | 14   | Built: "Run daily update" (job `daily_update`: refresh, fetch, snapshot, rules + digest; Dashboard + Settings > Automation, last run / due hint, 409 while running), `reprice.evaluate` only from it / Check now / Reprice page (not from snapshot, fetch, refresh), one `digest` inbox event per game and day with counts, 3 biggest gaps and a link, per-listing last notified gap (`reprice_state`) so an unchanged gap never repeats, sold comps only since the last run. Scheduler stays optional, off. Tests: backend `test_reprice`, `test_daily_update`, snapshot / fetch guards, vitest for the button and the digest row. |

@@ -568,3 +568,18 @@ async def test_api_scope_passed_and_validated(client, db, fetcher_up, monkeypatc
     assert (await client.post("/api/admin/prices/fetch", json={"mode": "all", "scope": "nope"})).status_code == 422
     r = await client.get("/api/wishlist/prices")
     assert r.json() == {"cards": 1, "fresh": 0, "stale": 0, "never": 1, "fresh_days": 7}
+
+
+async def test_fetch_run_never_evaluates_reprice(db, monkeypatch):
+    """Step 14B: a fetch (owned -> snapshot, or wishlist-only -> alert rules) never writes the listings digest."""
+    from app.services import reprice
+
+    async def boom(*a, **k):
+        raise AssertionError("reprice.evaluate called from a fetch")
+    monkeypatch.setattr(reprice, "evaluate", boom)
+    [a, w] = await seed(db, "1", "2")
+    await own(db, a)
+    await wish(db, w)
+    p = FakeProvider("pricecharting")
+    stats = await pf.fetch_prices([a, w], ["pricecharting"], provider_for=providers(pricecharting=p), client=FakeClient())
+    assert stats["ok"] == 2 and await db.collection_snapshots.count_documents({}) == 1

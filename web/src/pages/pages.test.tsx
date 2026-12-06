@@ -99,6 +99,16 @@ describe("Alerts", () => {
     expect(await screen.findByText(/Inbox: db down/)).toBeInTheDocument();
     expect(screen.getByText(/Rules: db down/)).toBeInTheDocument();
   });
+  it("digest row: counts, biggest gaps, link to Reprice", async () => {
+    mockApi({
+      "/api/alerts/events": [{ id: "d1", type: "digest", rule: "Listings: 12 stacks moved 5%+ from your ask, 9 new sold comps", moved: 12, sold: 9,
+        top: [{ name: "Mew ex", platform: "vinted", pct: -22.5 }], link: "/reprice", card_id: null, name: null, fired_at: "2026-12-06T09:00:00Z", read: false }],
+      "/api/alerts": [], "/api/collection": { items: [] } });
+    renderPage(<Alerts />);
+    expect(await screen.findByText(/12 stacks moved 5%\+ from your ask, 9 new sold comps/)).toBeInTheDocument();
+    expect(screen.getByText(/Mew ex -22.5%/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "open reprice" })).toHaveAttribute("href", "/reprice");
+  });
   it("lists rules", async () => {
     mockApi({
       "/api/alerts/events": [], "/api/collection": { items: [] },

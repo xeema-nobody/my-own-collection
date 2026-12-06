@@ -179,7 +179,7 @@ async def test_api_crud_events_and_validation(db, client):
     r = await client.post("/api/alerts", json={"scope": "stack", "item_id": item, "op": "above", "threshold": 5000})
     assert r.status_code == 201
     rid = r.json()["id"]
-    assert (await client.post("/api/alerts/evaluate")).json() == {"fired": 1}
+    assert (await client.post("/api/alerts/evaluate")).json() == {"fired": 1, "listings": {"price_moves": 0, "sold_comps": 0}}
     assert (await client.get("/api/alerts/unread-count")).json() == {"count": 1}
     [ev] = (await client.get("/api/alerts/events", params={"unread": True})).json()
     assert ev["rule"].startswith("Stack Charizard #1")
@@ -217,3 +217,18 @@ async def test_prune_defaults_to_setting(db, monkeypatch):
     monkeypatch.setattr(settings, "alert_events_keep_days", 5)
     await _ev(db, 6, True)
     assert await alerts.prune_events(db) == 1
+
+
+async def test_check_now_also_writes_the_listings_digest(db, monkeypatch):
+    import httpx
+    from app.main import app
+    from app.services import reprice
+    seen = []
+
+    async def fake(db_):
+        seen.append(1)
+        return {"price_moves": 1, "sold_comps": 0}
+    monkeypatch.setattr(reprice, "evaluate", fake)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+        r = await c.post("/api/alerts/evaluate")
+    assert r.status_code == 200 and r.json()["listings"] == {"price_moves": 1, "sold_comps": 0} and seen == [1]

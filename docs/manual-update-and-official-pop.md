@@ -1,6 +1,6 @@
 # Step 14 manual daily update + alert digest, Step 15 official grading population
 
-**Status:** planned 2026-12-06 (user feedback after Step 13). Nothing built. Decisions: `decisions.md` "Manual daily update, alert digest, official pop (Steps 14-15)".
+**Status:** Step 14 built 2026-12-06 (14A-14D, verified by tests; see decisions.md for deviations). Step 15 not started (15A research next). Decisions: `decisions.md` "Manual daily update, alert digest, official pop (Steps 14-15)".
 **Order:** 14 first (small, it is today's pain), then 15A (research, report to the user), then 15B-15D (build). Each sub-step is its own commit on `main`.
 
 ## 1. Feedback (user, 2026-12-06)

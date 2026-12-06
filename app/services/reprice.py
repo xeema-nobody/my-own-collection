@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
 from fastapi import HTTPException
-from pymongo.errors import DuplicateKeyError
 
 from app.game import current
 from app.config import settings
@@ -35,10 +34,13 @@ async def _listed(db) -> list[dict]:
     return await svc.in_game(db, await db.collection_items.find({"sale.status": "listed"}).to_list(None))
 
 
-async def _last_comps(db, item: dict, rates: dict, since: datetime | None = None, limit: int = 1) -> list[dict]:
+async def _last_comps(db, item: dict, rates: dict, since: datetime | None = None, limit: int = 1,
+                      first_seen_after: datetime | None = None) -> list[dict]:
     q: dict = {"card_id": item["card_id"], "grade_key": grade_key(item)}
     if since:
         q["sold_at"] = {"$gte": since}
+    if first_seen_after:
+        q["first_seen"] = {"$gt": first_seen_after}   # new to us since the last digest run
     out = []
     async for s in db.sales.find(q).sort("sold_at", -1).limit(limit):
         rate = rates.get(s.get("currency"))
@@ -107,47 +109,78 @@ async def confirm(db, body: RepriceConfirmIn) -> dict:
     return await sale.set_sale(db, body.item_id, StackSaleIn(status="listed", listings=listings, copy=copy))
 
 
-async def _event(db, key: str, text: str, item: dict, etype: str, now: datetime, **extra) -> bool:
-    try:
-        await db.alert_events.insert_one({"game": current(), "type": etype, "key": key, "rule": text, "name": extra.pop("name", None),
-                                          "card_id": item["card_id"], "item_id": str(item["_id"]),
-                                          "fired_at": now, "read": False, **extra})
-    except DuplicateKeyError:
-        return False
-    return True
-
-
 def _eur(c: int | None, cur: str | None = None) -> str:
     return "n/a" if c is None else f"{c / 100:.2f} {cur or settings.base_currency}"
 
 
+def _crossed(pct: float | None, last: float | None) -> bool:
+    """A gap alerts when it reaches the threshold, flips side, or grows another threshold step past the last notified
+    gap. An unchanged gap (or one that shrank but stays above the threshold) never repeats."""
+    if pct is None or abs(pct) < settings.reprice_threshold_pct:
+        return False
+    if last is None or (pct > 0) != (last > 0):
+        return True
+    return abs(pct) - abs(last) >= settings.reprice_threshold_pct
+
+
+async def _digest(db, now: datetime, moved: int, sold: int, top: list[dict]) -> bool:
+    """One inbox event per game and day (`digest:<game>:<day>`), counts accumulate over the day's runs and it goes
+    unread again when it grows. Zero new things = nothing written."""
+    if not (moved or sold):
+        return False
+    key = f"digest:{current()}:{now:%Y-%m-%d}"
+    old = await db.alert_events.find_one({"key": key})
+    moved += (old or {}).get("moved", 0)
+    sold += (old or {}).get("sold", 0)
+    top = sorted(((old or {}).get("top") or []) + top, key=lambda t: -abs(t["pct"]))[:3]
+    bits = ([f"{moved} stack{'s' if moved != 1 else ''} moved {settings.reprice_threshold_pct:g}%+ from your ask"] if moved else []) \
+        + ([f"{sold} new sold comp{'s' if sold != 1 else ''}"] if sold else [])
+    doc = {"rule": "Listings: " + ", ".join(bits), "moved": moved, "sold": sold, "top": top, "link": "/reprice",
+           "fired_at": now, "read": False}
+    await db.alert_events.update_one({"key": key}, {"$set": doc, "$setOnInsert": {
+        "game": current(), "type": "digest", "key": key, "name": None, "card_id": None}}, upsert=True)
+    return True
+
+
 async def evaluate(db) -> dict:
-    """Inbox events for listed stacks: market moved >= threshold from the asking price (once per stack, platform and
-    day) and new sold comps of the same card and grade since listing (once per comp). Idempotent, never raises."""
+    """Listings digest (Step 14C): ONE inbox event per game and day, never one per item.
+
+    Counts stacks whose market gap to the asking price *crossed* the threshold since it was last notified (state per
+    listing in `reprice_state`, cleared when the gap closes) and sold comps first seen since the previous run (capped
+    per stack). The Reprice page is the detail. Idempotent, never raises."""
     now = datetime.now(timezone.utc)
-    day = now.strftime("%Y-%m-%d")
     moved = comps_new = 0
+    top: list[dict] = []
     try:
+        run_id = f"run|{current()}"
+        prev = await db.reprice_state.find_one({"_id": run_id})
+        last_run = prev["at"].replace(tzinfo=timezone.utc) if prev and prev["at"].tzinfo is None else (prev or {}).get("at")
         items = await _listed(db)
         rates = await get_rates(db)
+        seen: set[str] = set()
         for r in await svc.valuate_items(db, items):
             item, name = r["item"], (r["card"] or {}).get("name")
             for row in _rows_for(r, None):
-                if row["change_pct"] is not None and abs(row["change_pct"]) >= settings.reprice_threshold_pct:
-                    word = "above" if row["change_amount"] > 0 else "below"
-                    txt = (f"{name}: market {_eur(row['market'])} is {abs(row['change_pct']):g}% {word} your asking "
-                           f"{_eur(row['asking_price'])} on {row['platform']}")
-                    moved += await _event(db, f"reprice:{item['_id']}{'#%d' % row['copy'] if row['copy'] > 1 else ''}:{row['platform']}:{day}", txt, item, "reprice", now,
-                                          name=name, value=row["market"], prev=row["asking_price"], pct=row["change_pct"])
+                sid = f"{current()}|{item['_id']}|{row['copy']}|{row['platform']}"
+                seen.add(sid)
+                st = await db.reprice_state.find_one({"_id": sid})
+                pct = row["change_pct"]
+                if pct is None or abs(pct) < settings.reprice_threshold_pct:
+                    if st:
+                        await db.reprice_state.delete_one({"_id": sid})   # gap closed: re-armed
+                elif _crossed(pct, (st or {}).get("last_pct")):
+                    await db.reprice_state.update_one({"_id": sid}, {"$set": {"last_pct": pct, "at": now}}, upsert=True)
+                    moved += 1
+                    top.append({"name": name, "platform": row["platform"], "pct": pct})
             listed = [l.get("listed_at") for l in (item.get("sale") or {}).get("listings") or [] if l.get("listed_at")]
             since = (datetime.fromisoformat(min(listed)).replace(tzinfo=timezone.utc) if listed
                      else now - timedelta(days=DEFAULT_COMP_DAYS))
-            asks = [l["asking_price"] for l in (item.get("sale") or {}).get("listings") or []]
-            for c in await _last_comps(db, item, rates, since, COMPS_PER_STACK):
-                txt = (f"{name}: same card sold for {_eur(c['price'], c['currency'])} ({c['source']}, {c['sold_at']}"
-                       f"{', condition unknown' if c['condition_unknown'] else ''}); your ask {_eur(min(asks))}")
-                comps_new += await _event(db, f"sold:{item['_id']}:{c['id']}", txt, item, "sold_comp", now, name=name,
-                                          value=c["price_base"], prev=min(asks))
-    except Exception:  # noqa: BLE001 - never breaks a snapshot / fetch run
+            for c in await _last_comps(db, item, rates, since, COMPS_PER_STACK, first_seen_after=last_run):
+                comps_new += 1
+        # listings that are gone (sold, delisted) must not keep an old notified gap
+        await db.reprice_state.delete_many({"_id": {"$regex": f"^{current()}\\|", "$nin": sorted(seen)}})
+        await db.reprice_state.update_one({"_id": run_id}, {"$set": {"at": now}}, upsert=True)
+        await _digest(db, now, moved, comps_new, top)
+    except Exception:  # noqa: BLE001 - never breaks the caller
         log.exception("reprice evaluation failed")
     return {"price_moves": moved, "sold_comps": comps_new}

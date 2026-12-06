@@ -26,3 +26,13 @@ async def _history_checks(db, client):
     assert [s["date"] for s in r.json()] == ["2026-10-29"] and r.json()[0]["legacy_valuation"] is False
     r = await client.get("/api/dashboard/history?days=3650&include_legacy=true")
     assert [(s["date"], s["legacy_valuation"]) for s in r.json()] == [("2026-10-20", True), ("2026-10-29", False)]
+
+
+async def test_snapshot_never_evaluates_reprice(db, monkeypatch):
+    """Step 14B: the listings digest is written only at deliberate moments, never as a side effect of a snapshot."""
+    from app.services import reprice
+
+    async def boom(*a, **k):
+        raise AssertionError("reprice.evaluate called from a snapshot")
+    monkeypatch.setattr(reprice, "evaluate", boom)
+    await take_snapshot(db)

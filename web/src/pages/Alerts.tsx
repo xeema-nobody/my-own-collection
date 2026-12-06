@@ -44,6 +44,9 @@ function Inbox() {
   const unread = (ev.data ?? []).filter((e) => !e.read);
   const line = (e: AlertEvent) => e.type === "system"
     ? <span className="text-warn">{e.rule}</span>
+    : e.type === "digest"
+    ? <span><Badge tone="accent" className="mr-1.5">listings</Badge>{e.rule}
+        {!!e.top?.length && <span className="text-muted"> (biggest: {e.top.map((t) => `${t.name ?? "?"} ${t.pct > 0 ? "+" : ""}${t.pct}%`).join(", ")})</span>} <Link className="text-accent hover:underline" to={e.link ?? "/reprice"}>open reprice</Link></span>
     : e.type === "reprice" || e.type === "sold_comp"
     ? <span>{e.type === "sold_comp" && <Badge tone="warn" className="mr-1.5">sold elsewhere</Badge>}{e.rule} <Link className="text-accent hover:underline" to="/reprice">open reprice</Link></span>
     : <span><b>{e.name}</b>: {e.rule} <span className="text-muted">— now</span> <span className="num font-medium">{money(e.value)}</span>
@@ -166,7 +169,8 @@ function Explainer() {
     <Section title="How alerts work" collapsible id="alerts-explainer" defaultOpen>
       <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted">
         <li>A rule watches a <b className="text-fg">stack</b>, a <b className="text-fg">wishlist card</b>, a <b className="text-fg">card</b> (all its stacks) or your <b className="text-fg">collection total</b>.</li>
-        <li>Rules are checked after every price fetch, refresh and daily snapshot, or when you press <b className="text-fg">Check now</b>.</li>
+        <li>Rules are checked after every price fetch, refresh and snapshot, or when you press <b className="text-fg">Check now</b>.</li>
+        <li>Your listed cards give <b className="text-fg">one line per day</b> (a digest: how many stacks moved from your ask, new sold comps). It is written by <b className="text-fg">Run daily update</b>, Check now or Check now on the Reprice page, and again only for gaps that are new. The Reprice table has the detail.</li>
         <li>A rule fires <b className="text-fg">once</b> when its condition becomes true, then re-arms when it clears. One that is already true fires on the next check.</li>
         <li>Percent rules compare against the price N days ago. Amounts are in EUR.</li>
         <li>A stack with no price never fires and never re-arms: unknown is not a change.</li>

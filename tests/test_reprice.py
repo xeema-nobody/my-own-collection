@@ -90,37 +90,85 @@ async def _comp(db, card_id, grade_key, price, days_ago=1, source="altxyz", lid=
     return str(r.inserted_id)
 
 
-async def test_sold_comps_match_grade_ignore_older_than_listing_and_dedupe(db, client):
+async def _digests(db):
+    return [e async for e in db.alert_events.find({"type": "digest"})]
+
+
+async def _no_item_events(db):
+    return await db.alert_events.count_documents({"type": {"$in": ["reprice", "sold_comp"]}})
+
+
+async def test_sold_comps_match_grade_ignore_older_than_listing_and_digest_once(db, client):
     raw = await stack(db, "5")
     slab = await stack(db, "6", grading={"company": "PSA", "grade": 9}, key="slab6")
-    await listed(client, raw, listed_at=(datetime.now(timezone.utc) - timedelta(days=5)).date().isoformat())
-    await listed(client, slab, listed_at=(datetime.now(timezone.utc) - timedelta(days=5)).date().isoformat())
+    five = (datetime.now(timezone.utc) - timedelta(days=5)).date().isoformat()
+    await listed(client, raw, listed_at=five)
+    await listed(client, slab, listed_at=five)
     await _comp(db, "pokemon:a-5", "raw", 300, lid="r1")
     await _comp(db, "pokemon:a-5", "raw", 250, days_ago=30, lid="r-old")        # before listing
     await _comp(db, "pokemon:a-5", "PSA9", 9000, lid="wrong-grade")             # other grade
     await _comp(db, "pokemon:a-6", "PSA9", 8000, lid="s1")
     out = await reprice.evaluate(db)
     assert out["sold_comps"] == 2
-    ev = [e async for e in db.alert_events.find({"type": "sold_comp"})]
-    assert {e["card_id"] for e in ev} == {"pokemon:a-5", "pokemon:a-6"}
-    assert any("condition unknown" in e["rule"] for e in ev if e["card_id"] == "pokemon:a-5")
+    assert await _no_item_events(db) == 0                                        # never one event per item
+    (d,) = await _digests(db)
+    assert d["sold"] == 2 and d["link"] == "/reprice" and "2 new sold comps" in d["rule"]
     again = await reprice.evaluate(db)
-    assert again["sold_comps"] == 0                                              # idempotent
+    assert again["sold_comps"] == 0                                              # only comps newer than the last run
+    assert len(await _digests(db)) == 1 and (await _digests(db))[0]["sold"] == 2
     await _comp(db, "pokemon:a-6", "PSA9", 7900, lid="s2")
-    assert (await reprice.evaluate(db))["sold_comps"] == 1                      # only the new comp
+    assert (await reprice.evaluate(db))["sold_comps"] == 1
+    (d,) = await _digests(db)
+    assert d["sold"] == 3 and d["read"] is False                                  # same-day digest grew
 
 
-async def test_price_move_event_once_per_day_and_threshold(db, client, monkeypatch):
+async def test_digest_is_one_line_however_many_stacks(db, client):
+    for n in range(8, 14):
+        sid = await stack(db, str(n))
+        await listed(client, sid, price=100)                                     # all far below market
+    out = await reprice.evaluate(db)
+    assert out["price_moves"] == 6
+    (d,) = await _digests(db)
+    assert d["moved"] == 6 and len(d["top"]) == 3 and await _no_item_events(db) == 0
+    assert d["key"] == f"digest:pokemon:{datetime.now(timezone.utc):%Y-%m-%d}"
+
+
+async def test_gap_alerts_on_crossing_not_every_day_and_rearms(db, client):
     sid = await stack(db, "7")
     await listed(client, sid, price=1000)
     market = (await rows(client))["rows"][0]["market"]
-    await listed(client, sid, price=market)                                     # asking == market: no move
+    await listed(client, sid, price=market)                                     # asking == market: no gap
     assert (await reprice.evaluate(db))["price_moves"] == 0
-    await listed(client, sid, price=max(1, round(market * 0.5)))               # far below market
+    assert await _digests(db) == []                                              # zero = nothing created
+    await listed(client, sid, price=max(1, round(market * 0.5)))               # far below market: crossing
     assert (await reprice.evaluate(db))["price_moves"] == 1
-    assert (await reprice.evaluate(db))["price_moves"] == 0                     # same day: deduped
-    ev = await db.alert_events.find_one({"type": "reprice"})
-    assert "above your asking" in ev["rule"] and ev["pct"] > 5
+    assert (await reprice.evaluate(db))["price_moves"] == 0                     # unchanged gap
+    # "next day": drop today's digest, state survives -> still no repeat for the same gap
+    await db.alert_events.delete_many({})
+    assert (await reprice.evaluate(db))["price_moves"] == 0 and await _digests(db) == []
+    await listed(client, sid, price=market)                                     # gap closes -> re-armed
+    assert (await reprice.evaluate(db))["price_moves"] == 0
+    await listed(client, sid, price=max(1, round(market * 0.5)))
+    assert (await reprice.evaluate(db))["price_moves"] == 1                     # crosses again
+    (d,) = await _digests(db)
+    assert d["moved"] == 1 and d["top"][0]["pct"] > 5
+
+
+def test_crossed_needs_another_threshold_step_or_side_flip():
+    assert reprice._crossed(8.0, None) and not reprice._crossed(4.9, None) and not reprice._crossed(None, None)
+    assert not reprice._crossed(8.0, 8.0) and not reprice._crossed(6.0, 8.0)
+    assert not reprice._crossed(12.0, 8.0) and reprice._crossed(13.0, 8.0)       # another 5 points
+    assert reprice._crossed(-8.0, 8.0)                                           # flipped side
+
+
+async def test_sold_listing_state_dropped(db, client):
+    sid = await stack(db, "14")
+    await listed(client, sid, price=100)
+    await reprice.evaluate(db)
+    assert await db.reprice_state.count_documents({"_id": {"$regex": "^pokemon\\|"}}) == 1
+    await client.put(f"/api/collection/{sid}/sale", json={"status": "none"})
+    await reprice.evaluate(db)
+    assert await db.reprice_state.count_documents({"_id": {"$regex": "^pokemon\\|"}}) == 0
 
 
 async def test_evaluate_endpoint_and_no_listed_stacks(db, client):

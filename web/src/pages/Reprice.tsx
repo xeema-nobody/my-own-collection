@@ -63,7 +63,7 @@ export default function Reprice() {
         <QueryError q={t} label="Reprice table" />
         {t.isLoading && <Skeleton className="h-24" />}
         {t.data && t.data.rows.length === 0 && <EmptyState title="Nothing listed">Cards with status Listed show up here.</EmptyState>}
-        {run.data && <p className="mb-2 text-xs text-muted">{run.data.price_moves} price move(s), {run.data.sold_comps} new sold comp(s) added to the inbox.</p>}
+        {run.data && <p className="mb-2 text-xs text-muted">{run.data.price_moves} new price move(s), {run.data.sold_comps} new sold comp(s) in today's inbox digest.</p>}
         {confirm.isError && <p role="alert" className="mb-2 text-sm text-danger">{(confirm.error as Error).message}</p>}
         {all.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2">

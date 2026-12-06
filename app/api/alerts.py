@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from app.api.deps import get_game, get_db
 from app.db.models import AlertIn, AlertPatch
 from app.services import alerts as svc
+from app.services import reprice
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"], dependencies=[Depends(get_game)])
 
@@ -39,7 +40,9 @@ async def unread_count():
 
 @router.post("/evaluate")
 async def evaluate_now():
-    return {"fired": await svc.evaluate(get_db())}
+    """"Check now": the rules plus the listings digest (Step 14B, one of the deliberate moments)."""
+    fired = await svc.evaluate(get_db())
+    return {"fired": fired, "listings": await reprice.evaluate(get_db())}
 
 
 @router.patch("/{alert_id}")

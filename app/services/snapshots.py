@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from app.config import DEFAULT_GAME, enabled_games
 from app.game import current, gf, use_game
 from app.config import settings
-from app.services import acquisition, alerts, reprice, sealed
+from app.services import acquisition, alerts, sealed
 from app.services import ownership as own
 from app.services.collection import source_ids, valuate
 
@@ -62,7 +62,6 @@ async def take_snapshot(db) -> dict:
         await alerts.evaluate(db, every)
     except Exception:  # noqa: BLE001 - alerts must never break a snapshot
         log.exception("alert evaluation failed")
-    await reprice.evaluate(db)   # listed stacks: price moves + sold comps (never raises)
     return doc
 
 

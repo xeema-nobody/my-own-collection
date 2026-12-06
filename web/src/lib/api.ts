@@ -163,9 +163,17 @@ export type AlertRule = {
   enabled: boolean; triggered: boolean; last_value: number | null; last_pct: number | null; last_eval: string | null;
 };
 export type AlertEvent = {
-  id: string; type: "alert" | "system" | "reprice" | "sold_comp"; rule: string; card_id: string | null; name: string | null;
+  id: string; type: "alert" | "system" | "reprice" | "sold_comp" | "digest"; rule: string; card_id: string | null; name: string | null;
+  /** Step 14C: one `digest` per game and day. `top` = the biggest gaps, `link` = where the detail is. */
+  moved?: number; sold?: number; top?: { name: string | null; platform: string; pct: number }[]; link?: string;
   value?: number; prev?: number | null; pct?: number | null; price_kind?: string | null; thin?: boolean;
   estimated?: boolean; source?: string | null; fired_at: string; read: boolean;
+};
+/** Step 14A: latest `daily_update` job fields (absent before the first run) + age / due. */
+export type DailyUpdateState = {
+  id?: string; status?: "running" | "ok" | "partial" | "error" | "interrupted"; started_at?: string; finished_at?: string | null;
+  stats?: { phase: string | null; summary: string | null; phases: { name: string; status: string; detail: string }[] };
+  last_success: string | null; age_h: number | null; due: boolean;
 };
 export type AlertIn = {
   scope: string; item_id?: string; card_id?: string; wish_id?: string; op: string; threshold: number; days?: number;
@@ -417,7 +425,9 @@ export const api = {
   alertEvents: (unread = false) => req<AlertEvent[]>("/api/alerts/events" + qs({ unread: unread || undefined })),
   markAlertsRead: (ids?: string[]) => req<{ marked: number }>("/api/alerts/events/read", post({ ids })),
   alertUnread: () => req<{ count: number }>("/api/alerts/unread-count"),
-  evaluateAlerts: () => req<{ fired: number }>("/api/alerts/evaluate", { method: "POST" }),
+  evaluateAlerts: () => req<{ fired: number; listings?: { price_moves: number; sold_comps: number } }>("/api/alerts/evaluate", { method: "POST" }),
+  dailyUpdate: () => req<{ started: boolean }>("/api/admin/daily-update", { method: "POST" }),
+  dailyUpdateCurrent: () => req<DailyUpdateState>("/api/admin/daily-update/current"),
   snapshot: () => req<any>("/api/admin/snapshot", { method: "POST" }),
   scanMe: () => req<{ ok: boolean }>("/api/scan/me"),
   scanIdentify: (photo: Blob, slab = false) =>

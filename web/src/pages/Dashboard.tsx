@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { api, money } from "../lib/api";
 import { QueryError } from "../components/QueryState";
 import BulkFetch from "../components/BulkFetch";
+import DailyUpdate from "../components/DailyUpdate";
 import FetcherBadge from "../components/FetcherBadge";
 import OpeningRoi from "../components/OpeningRoi";
 import ValueChart from "../components/ValueChart";
@@ -73,6 +74,7 @@ export default function Dashboard() {
           <p className="text-sm text-muted">How the collection is doing and what changed. Inventory and editing live in Collection.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <DailyUpdate compact />
           <span className="text-xs text-muted">Last refresh: {lastRun ? `${lastRun.finished_at?.slice(0, 16).replace("T", " ") ?? "running"} (${lastRun.status})` : "never"}</span>
           <Button variant="secondary" disabled={refresh.isPending} onClick={() => refresh.mutate()}>Refresh prices</Button>
           <Button variant="ghost" disabled={snap.isPending} onClick={() => snap.mutate()}>Snapshot now</Button>

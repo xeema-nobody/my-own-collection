@@ -12,6 +12,7 @@ from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
 from app.db import migrate_game_v1, migrate_ownership_v1
 from app.services.snapshots import take_all
+from app.services import daily_update
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -187,6 +188,20 @@ async def fetcher_status():
         return {"up": True, **await FetcherClient().status()}
     except FetcherUnavailable as e:
         return {"up": False, "detail": str(e)}
+
+
+@router.post("/daily-update", status_code=202)
+async def daily_update_run():
+    """Manual "Run daily update": refresh, scraped fetch, snapshot, alerts + listings digest (Step 14A)."""
+    await ensure_idle(daily_update.TYPE)
+    spawn(daily_update.run())
+    return {"started": True}
+
+
+@router.get("/daily-update/current")
+async def daily_update_current():
+    """Running (else latest) daily update plus `due` / `age_h` for the button hint."""
+    return await daily_update.status(get_db())
 
 
 @router.post("/snapshot")

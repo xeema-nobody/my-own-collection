@@ -1,12 +1,17 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Badge, Section } from "../../components/ui";
 import FetcherBadge from "../../components/FetcherBadge";
+import DailyUpdate from "../../components/DailyUpdate";
 
 export default function AutomationTab({ status }: { status: UseQueryResult<any> }) {
   const s = status.data;
   if (!s) return null;
   return (
     <div className="space-y-4">
+      <Section title="Daily update">
+        <p className="mb-3 text-sm text-muted">{s.scheduler_enabled ? "The scheduler is on; you can also run the update by hand." : "Off: update is manual."} One press runs, in order: catalog price refresh, scraped price fetch of the stalest owned and wishlisted cards (needs the fetcher), snapshot, alert rules and the listings digest. Nothing runs in the background.</p>
+        <DailyUpdate />
+      </Section>
       <Section title="Status">
         <dl className="grid grid-cols-[10rem_1fr] gap-y-2 text-sm">
           <dt className="text-muted">Base currency</dt><dd>{s.base_currency}</dd>
