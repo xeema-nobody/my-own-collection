@@ -18,7 +18,7 @@ from app.services.valuation import grade_key, resolve_item, spread  # noqa: F401
 
 
 PRESENT_FIELDS = ("value", "estimated", "price_kind", "source", "match", "grade_key_used", "thin",
-                  "sample_size", "as_of", "observed_on", "stale", "headline_rule", "needs_price", "ref_raw_value",
+                  "sample_size", "as_of", "observed_on", "fetched_at", "stale", "headline_rule", "needs_price", "ref_raw_value",
                   "ref_raw_source")
 SOURCE_FIELDS = ("value", "price_kind", "match", "grade_key_used", "thin", "sample_size",
                 "as_of", "observed_on", "stale", "estimated")
@@ -242,7 +242,7 @@ def present(v: dict) -> dict:
     return {**out, "ownership": own.of(v["item"]), "cost": v["cost"], "pl": pl, "card": {k: c.get(k) for k in (
         "_id", "name", "number", "rarity", "set", "images", "kind", "sealed_type", "edition")} if c else None,
         **{k: v[k] for k in ("value", "values", "sources", "estimated", "price_kind", "source", "match",
-                             "grade_key_used", "thin", "sample_size", "as_of", "observed_on", "stale",
+                             "grade_key_used", "thin", "sample_size", "as_of", "observed_on", "fetched_at", "stale",
                              "headline_rule", "spread", "needs_price", "ref_raw_value", "ref_raw_source")}}
 
 

@@ -90,7 +90,7 @@ def _market_hit(card, item, grade, rates, cfg, only, now):
         if v is None:
             continue
         hit = {"value": v, "kind": "market", "thin": False, "source": src, "sample_size": None,
-               "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"),
+               "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"), "fetched_at": entry.get("fetched_at"),
                "stale": _stale(entry, cfg, now)}
         key = (hit["stale"], est, i)
         if best_key is None or key < best_key:
@@ -125,7 +125,7 @@ def _price_at(card, item, grade, rates, sales, cfg, only, now=None):
         src, est, v = best
         entry, _ = price_entry(card, src, variant, grade, "sold")
         return {"value": v, "kind": "sold", "thin": True, "source": src, "sample_size": None,
-                "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"),
+                "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"), "fetched_at": entry.get("fetched_at"),
                 "stale": False}
     return None
 
@@ -155,7 +155,7 @@ def resolve_item(card: dict | None, item: dict, rates: dict, sales: list[dict], 
     `now` is the valuation date (staleness cut-off), default today."""
     gk = grade_key(item)
     none = {"value": None, "price_kind": None, "source": None, "match": "none", "grade_key_used": None,
-            "estimated": False, "thin": False, "sample_size": None, "as_of": None, "observed_on": None,
+            "estimated": False, "thin": False, "sample_size": None, "as_of": None, "observed_on": None, "fetched_at": None,
             "stale": False, "headline_rule": None, "needs_price": gk != "raw",
             "ref_raw_value": None, "ref_raw_source": None}
     if not card:
@@ -177,7 +177,7 @@ def resolve_item(card: dict | None, item: dict, rates: dict, sales: list[dict], 
                     "source": hit["source"], "match": match, "grade_key_used": g,
                     "estimated": match != "exact" or hit["variant_est"],
                     "thin": hit["thin"], "sample_size": hit["sample_size"], "as_of": hit["as_of"],
-                    "observed_on": hit["observed_on"], "stale": hit["stale"],
+                    "observed_on": hit["observed_on"], "fetched_at": hit.get("fetched_at"), "stale": hit["stale"],
                     "headline_rule": headline_rule(hit, only, cfg), "needs_price": False,
                     "ref_raw_value": None, "ref_raw_source": None}
     return none
