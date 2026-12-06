@@ -1,6 +1,6 @@
 # Test speed (roadmap Step 12)
 
-**Follow-up:** flakiness, RAM pressure and the worker rule are re-planned in `docs/performance-and-test-stability.md` (Step 17, 2026-12-06); the fixed worker counts below are superseded when that is built.
+**Follow-up (built 2026-12-06, Step 17):** the fixed worker counts below are superseded: backend workers now follow the free RAM of the Docker VM (>= 1.5 GB -> 4, >= 0.8 GB -> 2, less -> serial; <= 4 files serial; `MOC_TEST_N` forces), vitest uses 2 workers (1 below 0.8 GB), 15 s timeouts, one run at a time (lock), the `app-test` image has the pytest tools baked in. Numbers and deviations: `docs/performance-and-test-stability.md` section 6.
 **Status:** 2026-12-04. Part 0 and 12A-12D are built and committed; measured numbers in "Results" below. Decisions: `decisions.md` "Test suite speed".
 **Why:** the full backend run took 7.5 min on a quiet machine and up to 19 min under load (shared Docker VM), and runs were repeated and polled, leaving stuck shells. Work is trunk-based on `main` (CLAUDE.md), so the suite has to be cheap enough to run before every commit.
 

@@ -1,6 +1,6 @@
 # Performance and test stability (roadmap Step 17)
 
-**Status:** planned 2026-12-06 (user feedback: "tests take a lot of time and fail often; CPU and memory are quite high"). Nothing built yet. Builds on `docs/test-speed.md` (Step 12), which fixed test *time*; this step fixes test *flakiness*, the RAM pressure behind it, and one real app hot spot.
+**Status:** built 2026-12-06 (17A-17I; 17J not built, needs a user decision). User feedback: "tests take a lot of time and fail often; CPU and memory are quite high". Builds on `docs/test-speed.md` (Step 12), which fixed test *time*; this step fixes test *flakiness*, the RAM pressure behind it, and one real app hot spot.
 **Rules that apply:** trunk-based on `main` (CLAUDE.md), tests first for behaviour changes, run only affected tests while working, `timeout` on long runs, never `docker compose down -v`, never read `.env`.
 
 ## 1. Analysis (measured 2026-12-06)
@@ -100,15 +100,24 @@ Baseline measured 2026-12-06 before any Step 17 change (shared VM, 8 CPUs, 3.8 G
 
 | Measure | Baseline | After |
 |---|---|---|
-| Idle RAM `docker stats` (moc-*) | mongo 267 MB, mongo-test 277 MB, app 147 MB, web 136 MB, lan 14 MB = 841 MB; `mmr-*` 1011 MB; VM total 3.83 GB | _(after)_ |
-| Backend `all`, 3 runs | 1438 passed each, pytest time 138 / 126 / 66 s, wall 202 / 144 / 83 s, 0 failures (docs say 40-50 s: the VM is slower now) | _(after)_ |
-| FE `all`, 3 runs | 417 passed each (69 files), wall 118 / 134 / 135 s, 0 failures / timeouts this time (F2 flakiness shows under extra load only) | _(after)_ |
-| Peak RAM during the runs (2 s sampling) | app test runs 906-995 MB each (3 runs, one container per run), mongo-test 549 MB, moc-mongo 430 MB, mmr-app 583 MB, mmr-mongo 315 MB | _(after)_ |
-| `/api/collection?size=50` after `restart app`: cold / 2nd / 3rd | 0.53 / 0.032 / 0.025 s (the 2.19 s in the analysis was a bigger first build) | _(after)_ |
+| Idle RAM `docker stats` (moc-*) | mongo 267 MB, mongo-test 277 MB, app 147 MB, web 136 MB, lan 14 MB = 841 MB; `mmr-*` 1011 MB; VM total 3.83 GB | mongo 535 MB (cache cap 0.5 GB, right after the test runs; was 267 MB idle before, so no saving there: the cap only bounds growth), mongo-test 313, app 79, web 207, lan 19 = 1153 MB; `mmr-*` 790 MB (measured just after the runs, caches warm; not comparable to the cold idle baseline) |
+| Backend `all`, 3 runs | 1438 passed each, pytest time 138 / 126 / 66 s, wall 202 / 144 / 83 s, 0 failures (docs say 40-50 s: the VM is slower now) | 1486 passed each, pytest time 72.5 / 70.2 / 70.9 s, wall 81 / 80 / 78 s, 0 failures. Target 45 s **not met** (VM CPU, see deviations); variance gone (baseline 66-138 s) |
+| FE `all`, 3 runs | 417 passed each (69 files), wall 118 / 134 / 135 s, 0 failures / timeouts this time (F2 flakiness shows under extra load only) | 418 passed each (69 files), wall 87 / 80 / 79 s, 0 failures, 0 timeouts. Target 60 s **not met** (baseline 118-135 s) |
+| Peak RAM during the runs (2 s sampling) | app test runs 906-995 MB each (3 runs, one container per run), mongo-test 549 MB, moc-mongo 430 MB, mmr-app 583 MB, mmr-mongo 315 MB | app test runs 863-976 MB (limit 1536m), mongo-test 469 MB (768m), moc-mongo 468 MB (768m), moc-web 756 MB (1024m), moc-app 92 MB (512m); no OOM kill, 0 restarts |
+| `/api/collection?size=50` after `restart app`: cold / 2nd / 3rd | 0.53 / 0.032 / 0.025 s (the 2.19 s in the analysis was a bigger first build) | 0.136 / 0.041 / 0.016 s (cold request is a prewarm hit; target <= 0.2 s met, baseline 0.53 s) |
 
 17F limits as built (measured peaks in a full `all` + `fe all` run, no OOM kill, 0 restarts): `mongo` 768m (peak 477 MB), `mongo-test` 768m (peak 604 MB; the plan's 512m would have been killed, tmpfs counts as memory), `app` 512m (96 MB), `app-test` 1536m (944 MB; plan said 1g, too tight), `web` 1024m (763 MB: vitest runs in it; plan said 512m).
 
-Deviations from the plan: _(filled in at the end)_
+Deviations from the plan:
+- **Time targets not met.** Backend `all` 70-72 s (target 45 s) and FE `all` 79-87 s (target 60 s). The VM is slower than when `test-speed.md` was measured (backend then 37-51 s, FE 49-57 s; the same commit at baseline now takes 66-138 s / 118-135 s). What improved is stability and spread: 3 runs of each, identical times, 0 failures, 0 timeouts, no OOM. Vitest cost is spread over jsdom start-up (about 60 s summed), imports (about 45 s) and the tests themselves (about 90 s summed, longest 5 s = two Scan tests that wait for real 2.5 s polls). `pool: threads` was measured and is no faster (119 s vs 107 s forks at 2 workers then). Not rewritten: the 60 Collection-style tests (the shared helper `web/src/test/utils.tsx` already exists, no duplicated setup to remove).
+- 17A: `MOC_TEST_MONGO=shared` keeps the old path (runtime image + per-run pip), because only the `app` service knows the real mongo credentials (`.env` is not read).
+- 17B: lock helper is `scripts/moc-lock.sh`; `scripts/test.sh` mounts `scripts/` into the test container so the shell scripts have pytest tests (`tests/test_scripts_*.py`).
+- 17C: vitest default pool stays forks.
+- 17D: the web marker is only written when the staged web files have no unstaged edits (otherwise the run may have tested other bytes).
+- 17F: limits differ from the plan, from measurement: mongo-test 768m (tmpfs counts as memory, peak 604 MB), app-test 1536m (peak 976 MB), web 1024m (vitest runs there, peak 763 MB). Mongo restart: backup first, collection counts identical before / after.
+- 17G: a soft bump during a build still stores the rows (marked dirty); only a hard bump during a build drops them. The plan's strict reading (any bump discards the build) would keep the cache empty for the whole length of a price job. `catalog_images.restore_images` (user rollback) stays hard; the job-end bumps of the catalog jobs are soft and followed by a fresh prewarm.
+- 17H: the prewarm after a job (types price_fetch, price_refresh, daily_update, catalog_*) does a hard bump first, so the last throttled writes are visible.
+- Extra (user request, same session): Singles got a sortable `Fetched` column next to Value (commit `feat(singles)`), the caption moved out of the Value cell.
 
 ## 7. Prompt for the implementation session
 
