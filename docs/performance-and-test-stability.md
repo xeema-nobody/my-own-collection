@@ -106,6 +106,8 @@ Baseline measured 2026-12-06 before any Step 17 change (shared VM, 8 CPUs, 3.8 G
 | Peak RAM during the runs (2 s sampling) | app test runs 906-995 MB each (3 runs, one container per run), mongo-test 549 MB, moc-mongo 430 MB, mmr-app 583 MB, mmr-mongo 315 MB | _(after)_ |
 | `/api/collection?size=50` after `restart app`: cold / 2nd / 3rd | 0.53 / 0.032 / 0.025 s (the 2.19 s in the analysis was a bigger first build) | _(after)_ |
 
+17F limits as built (measured peaks in a full `all` + `fe all` run, no OOM kill, 0 restarts): `mongo` 768m (peak 477 MB), `mongo-test` 768m (peak 604 MB; the plan's 512m would have been killed, tmpfs counts as memory), `app` 512m (96 MB), `app-test` 1536m (944 MB; plan said 1g, too tight), `web` 1024m (763 MB: vitest runs in it; plan said 512m).
+
 Deviations from the plan: _(filled in at the end)_
 
 ## 7. Prompt for the implementation session

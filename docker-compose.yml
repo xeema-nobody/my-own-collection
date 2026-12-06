@@ -3,6 +3,9 @@ services:
     image: mongo:7
     container_name: moc-mongo
     restart: unless-stopped
+    # Step 17F: cache cap 0.5 GB (default = half of RAM - 1 GB) + a hard memory limit; the entrypoint still handles auth init
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.5"]
+    mem_limit: 768m
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set in .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set in .env}
@@ -21,6 +24,7 @@ services:
     image: mongo:7
     container_name: moc-mongo-test
     command: ["mongod", "--wiredTigerCacheSizeGB", "0.25", "--quiet"]
+    mem_limit: 768m   # tmpfs data counts as memory (768 MB tmpfs + 0.25 GB cache): measured peak 549 MB in a full run
     tmpfs:
       - /data/db:size=768m
     healthcheck:
@@ -36,6 +40,7 @@ services:
       target: runtime
     container_name: moc-app
     restart: unless-stopped
+    mem_limit: 512m   # idle 100-150 MB
     env_file:
       - .env
       - path: lan/lan.env   # phone mode secrets, written by scripts/lan.sh (absent = phone mode off)
@@ -68,6 +73,7 @@ services:
       context: .
       target: test
     image: moc-app-test
+    mem_limit: 1536m   # measured 906-995 MB with 4 xdist workers
     env_file:
       - .env
       - path: lan/lan.env
@@ -82,6 +88,7 @@ services:
   web:
     image: node:20-alpine
     container_name: moc-web
+    mem_limit: 1024m   # idle 100-140 MB; vitest runs here (2 jsdom workers): measured peak 763 MB in `fe all`
     working_dir: /web
     command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5180"
     environment:
