@@ -3,18 +3,27 @@
 #   backend files staged -> scripts/test.sh staged   (runs on an EXPORT OF THE INDEX, so unstaged edits cannot hide or cause a failure)
 #   web/src files staged -> tsc --noEmit + vitest on the staged test files and on the tests that import a staged module directly
 # Web limitation: tsc and vitest run on the working tree (node_modules / vite live in the web container), so the hook warns
-# when a staged web file also has unstaged changes. Escape hatch: git commit --no-verify. No TTY needed, no background processes.
+# when a staged web file also has unstaged changes. A run that passed is remembered in .git/moc-hook-green (hash of HEAD + staged
+# blobs + test list, scripts/moc-green.sh): committing the same staged content again skips the checks. Escape hatch: git commit --no-verify. No TTY needed, no background processes.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 # one test run at a time; scripts/test.sh staged below inherits the lock through MOC_TEST_LOCK_HELD
 . scripts/moc-lock.sh
+. scripts/moc-green.sh   # skip checks whose staged content + test list + HEAD were already verified green by this hook (17D)
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 moc_lock
 
 if echo "$staged" | grep -qE '^(app/.*\.py|tests/.*\.py)$'; then
-  echo "pre-commit: backend tests for staged files (index snapshot)" >&2
-  scripts/test.sh staged || { echo "pre-commit: backend tests failed (bypass: git commit --no-verify)" >&2; exit 1; }
+  # the export is tests/ app/ lan/ scripts/ pytest.ini of the index; the selection depends on the staged names
+  be_hash=$({ git rev-parse HEAD 2>/dev/null; git ls-files -s -- pytest.ini tests app lan scripts; echo "$staged"; } | moc_hash)
+  if moc_green_hit be "$be_hash"; then
+    echo "pre-commit: backend tests already green for this content" >&2
+  else
+    echo "pre-commit: backend tests for staged files (index snapshot)" >&2
+    scripts/test.sh staged || { echo "pre-commit: backend tests failed (bypass: git commit --no-verify)" >&2; exit 1; }
+    moc_green_mark be "$be_hash"
+  fi
 fi
 
 web=$(echo "$staged" | grep -E '^web/src/.*\.(ts|tsx)$' || true)
@@ -39,10 +48,17 @@ if [ -n "$web" ]; then
     esac
   done
   tests=$(echo $tests | tr ' ' '\n' | grep . | sed 's|^web/||' | sort -u | tr '\n' ' ' || true)
-  echo "pre-commit: tsc + vitest ($(echo $tests | wc -w | tr -d ' ') test files) for staged web files" >&2
-  docker compose exec -T web npx tsc --noEmit || { echo "pre-commit: tsc failed (bypass: git commit --no-verify)" >&2; exit 1; }
-  if [ -n "$tests" ]; then
-    # shellcheck disable=SC2086
-    docker compose exec -T web npx vitest run --passWithNoTests $tests || { echo "pre-commit: vitest failed (bypass: git commit --no-verify)" >&2; exit 1; }
+  web_hash=$({ git rev-parse HEAD 2>/dev/null; git ls-files -s -- $web; echo "$tests"; } | moc_hash)
+  if moc_green_hit web "$web_hash"; then
+    echo "pre-commit: web checks already green for this content" >&2
+  else
+    echo "pre-commit: tsc + vitest ($(echo $tests | wc -w | tr -d ' ') test files) for staged web files" >&2
+    docker compose exec -T web npx tsc --noEmit || { echo "pre-commit: tsc failed (bypass: git commit --no-verify)" >&2; exit 1; }
+    if [ -n "$tests" ]; then
+      # shellcheck disable=SC2086
+      docker compose exec -T web npx vitest run --passWithNoTests $tests || { echo "pre-commit: vitest failed (bypass: git commit --no-verify)" >&2; exit 1; }
+    fi
+    # only a clean tree proves the staged content: with unstaged edits to the same files the run may have tested other bytes
+    [ -n "$partial" ] || moc_green_mark web "$web_hash"
   fi
 fi
