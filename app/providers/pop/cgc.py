@@ -70,3 +70,31 @@ def parse_set_page(html: str) -> dict:
                      "top": {"perfect": by.get("Perfect 10", 0), "pristine": by.get("Pristine 10", 0)},
                      "half": {"9.5": by.get("Mint+ 9.5", 0), "8.5": by.get("8.5", 0), "7.5": by.get("7.5", 0)}})
     return {"rows": rows}
+
+
+def page_url(set_url: str, n: int) -> str:
+    return set_url if n <= 1 else f"{set_url}?page={n}"
+
+
+def valid_set_url(url: str) -> bool:
+    """A set page the user pastes to confirm a mapping: our host, https, a numeric set id at the end."""
+    from urllib.parse import urlparse
+    u = urlparse(url or "")
+    return (u.scheme == "https" and (u.hostname or "").lower() in ("www.cgccards.com", "cgccards.com")
+            and bool(re.search(r"/population-report/tcg/.+/\d+/?$", u.path)))
+
+
+def find_series(links: list[dict], series_name: str, norm) -> dict | None:
+    """The series link whose text equals our set's series (`Scarlet & Violet`), else None."""
+    hit = [l for l in links if "set" not in l and norm(l["text"]) == norm(series_name)]
+    return hit[0] if len(hit) == 1 else None
+
+
+def find_sets(links: list[dict], set_name: str, code: str | None, norm) -> list[dict]:
+    """English set links that are ours: printed code equal, else name equal. Several = ambiguous (the user confirms)."""
+    en = [l for l in links if l.get("set") and l["set"]["lang"] == "EN"]
+    by_code = [l for l in en if code and l["set"]["code"].upper() == code.upper()]
+    if len(by_code) == 1:
+        return by_code
+    by_name = [l for l in en if norm(l["set"]["name"]) == norm(set_name)]
+    return by_name if by_name else by_code

@@ -298,6 +298,18 @@ class FetchControlIn(BaseModel):
     action: Literal["pause", "resume", "cancel"]
 
 
+class PopFetchIn(BaseModel):
+    grader: str
+    scope: Literal["owned", "sets"] = "owned"
+    set_ids: list[str] = []
+
+
+class PopSetIn(BaseModel):
+    grader: str
+    set_id: str          # our set's external id
+    url: str
+
+
 class WishIn(BaseModel):
     card_id: str
     variant: str | None = None

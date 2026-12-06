@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 from app.api.deps import ensure_idle, get_db, spawn
 from app.config import enabled_games, settings
 from app.jobs import scheduler as sched
-from app.db.models import FetchControlIn, FetchIn
+from app.db.models import FetchControlIn, FetchIn, PopFetchIn, PopSetIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.price import registry_json
 from app.services.catalog_import import import_catalog, incomplete_sets
@@ -12,7 +12,8 @@ from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
 from app.db import migrate_game_v1, migrate_ownership_v1
 from app.services.snapshots import take_all
-from app.services import daily_update
+from app.services import daily_update, pop_fetch
+from app.providers.pop import cgc as pop_cgc
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -202,6 +203,53 @@ async def daily_update_run():
 async def daily_update_current():
     """Running (else latest) daily update plus `due` / `age_h` for the button hint."""
     return await daily_update.status(get_db())
+
+
+@router.get("/pop-graders")
+async def pop_graders():
+    """Graders with an official population report and how each is read (`fetcher` = host fetcher, `extension` = your Chrome)."""
+    return [{"grader": g, "via": i["via"], "label": i["label"]} for g, i in pop_fetch.GRADERS.items()]
+
+
+@router.post("/pop-fetch", status_code=202)
+async def pop_fetch_run(body: PopFetchIn):
+    """Manual "Fetch population" (Step 15C): one grader, the sets of the cards I own / wishlist (or given sets)."""
+    g = body.grader.upper()
+    try:
+        info = pop_fetch.grader_info(g)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    if info["via"] != "fetcher":
+        raise HTTPException(400, f"{g} is read through the browser extension, use the extension queue")
+    await ensure_idle(pop_fetch.TYPE)
+    spawn(pop_fetch.run(g, body.scope, body.set_ids))
+    return {"started": True}
+
+
+@router.get("/pop-fetch/current")
+async def pop_fetch_current():
+    return await jobs_svc.current(get_db(), pop_fetch.TYPE)
+
+
+@router.post("/pop-fetch/control")
+async def pop_fetch_control(body: FetchControlIn):
+    if not await jobs_svc.set_control(get_db(), pop_fetch.TYPE, body.action):
+        raise HTTPException(409, "no population fetch running")
+    return {"ok": True}
+
+
+@router.post("/pop-sets")
+async def pop_set_confirm(body: PopSetIn):
+    """Confirm (or correct) which grader page is our set, when the automatic mapping found none or several."""
+    g = body.grader.upper()
+    if g != "CGC" or not pop_cgc.valid_set_url(body.url):
+        raise HTTPException(400, "not a population report set page of that grader")
+    s = await get_db().sets.find_one({"external_id": body.set_id})
+    if not s:
+        raise HTTPException(404, "unknown set")
+    m = await pop_fetch.save_mapping(get_db(), g, s, body.url, True)
+    m.pop("_id")
+    return m
 
 
 @router.post("/snapshot")
