@@ -95,7 +95,18 @@ Targets: FE and backend suites 3 runs in a row with **0 failures / 0 timeouts**;
 `docs/performance-and-test-stability.md` (status + Results), `docs/test-speed.md` (pointer + the worker rule that replaced "2 workers" / "4 workers"), `docs/architecture.md` (valuation cache: soft vs hard bump, prewarm), `docs/decisions.md` ("Performance and test stability"), `docs/roadmap.md` (Step 17 ticks, priority row, progress log), `docs/README.md` (testing line: lock, test image, worker rule), `CLAUDE.md` (commands: test image, lock, `MOC_TEST_N`, hook skip), `docs/backup.md` only if the backup step changes.
 
 ## 6. Results
-_(filled in when built: baseline vs after for every row of section 4, deviations from this plan.)_
+
+Baseline measured 2026-12-06 before any Step 17 change (shared VM, 8 CPUs, 3.8 GB; `mmr-*` containers running).
+
+| Measure | Baseline | After |
+|---|---|---|
+| Idle RAM `docker stats` (moc-*) | mongo 267 MB, mongo-test 277 MB, app 147 MB, web 136 MB, lan 14 MB = 841 MB; `mmr-*` 1011 MB; VM total 3.83 GB | _(after)_ |
+| Backend `all`, 3 runs | 1438 passed each, pytest time 138 / 126 / 66 s, wall 202 / 144 / 83 s, 0 failures (docs say 40-50 s: the VM is slower now) | _(after)_ |
+| FE `all`, 3 runs | 417 passed each (69 files), wall 118 / 134 / 135 s, 0 failures / timeouts this time (F2 flakiness shows under extra load only) | _(after)_ |
+| Peak RAM during the runs (2 s sampling) | app test runs 906-995 MB each (3 runs, one container per run), mongo-test 549 MB, moc-mongo 430 MB, mmr-app 583 MB, mmr-mongo 315 MB | _(after)_ |
+| `/api/collection?size=50` after `restart app`: cold / 2nd / 3rd | 0.53 / 0.032 / 0.025 s (the 2.19 s in the analysis was a bigger first build) | _(after)_ |
+
+Deviations from the plan: _(filled in at the end)_
 
 ## 7. Prompt for the implementation session
 
