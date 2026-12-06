@@ -701,3 +701,10 @@ User: store and fetch prices only for cards the user selects into the collection
 - **Built**: array order verified on the fixture chart (x labels 1..10, ascending); `bgs` not seen in the one saved page (parser accepts it, BGS shows `pop —` until it appears); `grade_pop` stored per card with merge per grader, no upsert, cache bump; projection as sibling `pop` block (cells untouched).
 - Details, tests and doc list: `docs/grading-population.md`.
 
+
+## Manual daily update, alert digest, official pop (Steps 14-15, planned 2026-12-06)
+- **Ask (user)**: 67 alerts in one day; wants a manual process (no background work) and price checks about once a day. Population should come from the graders (PSA, BGS, CGC, ACE...), not a copy.
+- **Finding**: the 67 were `reprice` / `sold_comp` events, not rules. They are written per item by `reprice.evaluate`, which ran after every fetch / refresh / snapshot; price moves repeat daily. The scheduler is off by default, so the run was manual.
+- **Decision 14**: one "Run daily update" job (refresh, fetch, snapshot, evaluation); scheduler stays in the code, off by default. `reprice.evaluate` runs only from it, "Check now" and the Reprice page; user-rule evaluation is unchanged. Reprice / sold comps become **one digest event per game and day** with counts and a link to the Reprice table; alerting is on crossing (and new comps since the last run), not every day. Rejected: deleting the scheduler (tested, optional), raising the threshold only (still a flood on a first run), a new notification channel.
+- **Decision 15**: official pop is an override stored per grader with its source and date (`grade_pop_meta`); PriceCharting stays the fallback and never overwrites official. Fetched manually, one set report page per grader and set through the host fetcher (PSA / BGS are behind Cloudflare), set mapping confirmed once. Research first (15A): ACE / SGC / CGC per-card pop pages are unverified; build only what is feasible, PSA first. Rejected: PSA API (per cert, token), scheduling (the census changes monthly), pop history.
+- Spec, order and acceptance: `docs/manual-update-and-official-pop.md`.

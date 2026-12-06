@@ -23,6 +23,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 | 2b | **Step 11 grading upside** is built (2026-12-03; columns always on for Singles since 2026-12-04): Singles > Show grading columns (PSA / BGS / CGC 8 / 9 / 10, net after fee, Worth grading filter / preset). **You**: fetch prices for the singles you might grade (the real ones have none yet), switch the columns on, check a few cards against PriceCharting / alt.xyz, tune the fee and minimum net | 11 | you | user request 2026-12-03, medium |
 | 2c | **Step 12 test speed** (built 2026-12-04, 12A-12D ticked; open points in `docs/test-speed.md`): xdist x4 on a dedicated tmpfs mongo (`all` 82 -> 37-51 s), vitest 3 workers (105 s + 4 timeouts -> 49 s), accuracy run practical, pre-commit hook | 12 | build | trunk-based work needs cheap tests, medium |
 | 2d | **Step 13 grading population** (built 2026-12-04, spec `docs/grading-population.md`): population per grade (PSA / CGC / BGS) next to the PSA 8 / 9 / 10 columns on Singles, read from PriceCharting's `VGPC.pop_data` (already fetched), stored on the card | 13 | build | user request; no new source, no extra request |
+| 2e | **Steps 14-15 (planned 2026-12-06, spec `docs/manual-update-and-official-pop.md`)**: 14 manual "Run daily update" + one reprice digest per day instead of per-item alert events, no evaluation after every fetch; 15 official grading population (PSA first, then BGS / CGC if feasible) as an override of the PriceCharting pop, manual "Fetch population" | 14, 15 | build | user feedback 2026-12-06: 67 alerts at once, pop must come from the graders |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
 **Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
@@ -421,6 +422,24 @@ Decisions: `docs/decisions.md` "Grading population (Step 13)". Population = copi
 - [x] **13C Front end**: third line in `GradeCellView`, `fmtPop`, drawer lines with share, tooltip.
 - [x] **13D Docs + tests**: spec section 5 and 7; **you**: re-fetch prices for the singles you care about (older cards have no pop until then), check a few against psacard.com/pop.
 
+## Step 14 — Manual daily update and alert digest `[ ]` planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
+
+Why: 67 unread alerts after one run (per-item reprice / sold-comp events, evaluated after every fetch, repeated daily). The user wants it manual, prices checked about once a day. Decisions: `docs/decisions.md` "Manual daily update, alert digest, official pop (Steps 14-15)".
+
+- [ ] **14A** `daily_update` job (refresh, fetch, snapshot, evaluation) + "Run daily update" button (Dashboard, Settings > Automation), scheduler stays optional and off.
+- [ ] **14B** `reprice.evaluate` only from the daily update, "Check now" and Reprice refresh, not after every fetch / snapshot.
+- [ ] **14C** One digest event per game and day with counts + link to Reprice; per-listing "last notified gap" so an unchanged gap never repeats; sold comps only since the last run.
+- [ ] **14D** Tests and docs (spec section 5).
+
+## Step 15 — Official grading population `[ ]` planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
+
+Why: PriceCharting's pop is a third-party copy; the user wants PSA / BGS / CGC / ACE numbers. Official = override, PriceCharting stays the fallback.
+
+- [ ] **15A** Research the pop report of each grader (`docs/grading-pop-sources.md`, fixtures, verdicts) and report to the user before building. Also the Step 13 spot check (PSA 10 Mew ex 205).
+- [ ] **15B** Pop providers (per feasible grader), `grade_pop_meta` per grader (migration), precedence official > PriceCharting, `grader_sets` mapping.
+- [ ] **15C** `pop_fetch` job + Settings > Prices "Fetch population" (manual only), card-page refresh.
+- [ ] **15D** Source + date in tooltips, `~` on PriceCharting numbers, docs.
+
 # Progress log
 
 | Date       | Step | Update                                                 |
@@ -509,3 +528,4 @@ Decisions: `docs/decisions.md` "Grading population (Step 13)". Population = copi
 | 2026-12-04 | 6e | Auto-start on confirm built: `startVintedRun` + checkbox "Start publishing right away" (Listing pack drawer, mystery, deck listings), extension 0.2.1 busy-tab guard (`start` refuses while another live run tab exists, extra tab closes). Live dry-run check pending (user). |
 | 2026-12-04 | 13 | Planned: population next to the grade 8 / 9 / 10 columns. Feasible with no new source: PriceCharting product pages (already fetched) embed `VGPC.pop_data` (PSA + CGC, grades 1-10; checked on a saved fixture). Spec `docs/grading-population.md`; nothing built. |
 | 2026-12-04 | 13 | **Built**: `parse_pop` / `AdapterResult.pop` / `store_grade_pop` (card `grade_pop.<COMPANY>`, merged per grader), `pop` sibling block on `grade_upside` (cells, best net, worth, sort untouched), `pop 5.6k` third line in each grade cell + drawer lines with share. Array order verified on the fixture chart (ascending 1..10); `bgs` not seen in the one fixture (BGS shows `pop —` until it appears); psacard.com/pop spot check left to the user. **You**: re-run Fetch prices for the singles you care about. Details: `docs/grading-population.md` section 8. |
+| 2026-12-06 | 14-15 | Planned from user feedback (67 alerts, official population). Spec `docs/manual-update-and-official-pop.md`; nothing built. |
