@@ -96,8 +96,9 @@ def score_sealed(card: dict, cand: Candidate) -> float:
     return round(max(1.0 - EXTRA_PENALTY * len(have - want), 0.0), 3)
 
 
-def score(card: dict, cand: Candidate) -> float:
-    """0..1. Number, base name and language must match, else 0; set overlap decides the rest."""
+def score(card: dict, cand: Candidate, ignore_variant: bool = False) -> float:
+    """0..1. Number, base name and language must match, else 0; set overlap decides the rest.
+    `ignore_variant` = score the print behind a variant tag as if it had none (variant discovery, Step 16B)."""
     if card.get("kind") == "sealed":
         return score_sealed(card, cand)
     if norm_number(cand.number) != norm_number(card.get("number")):
@@ -117,7 +118,7 @@ def score(card: dict, cand: Candidate) -> float:
     if promo:       # promo numbers are unique; shops file reprints under another set (SWSH135 under Celebrations)
         set_part = max(set_part, 0.5)
     s = 0.6 + 0.4 * set_part
-    if cand_has_variant and not card_has_variant:
+    if cand_has_variant and not card_has_variant and not ignore_variant:
         s -= VARIANT_PENALTY
     return round(max(s, 0.0), 3)
 
@@ -136,3 +137,16 @@ def pick(card: dict, cands: list[Candidate]) -> tuple[Candidate | None, list[Can
     if len(ranked) > 1 and ranked[0].score - ranked[1].score < ACCEPT_MARGIN:
         return None, ranked
     return ranked[0], ranked
+
+
+def variant_candidates(card: dict, cands: list[Candidate]) -> dict[str, str]:
+    """`{variant: url}` of the Reverse / Poke Ball / Master Ball prints of this card among the search hits: same number, base
+    name, language and set as an accepted base match, carrying a known variant tag. The base match itself still refuses
+    tagged hits (penalty), so a tag never becomes the base print."""
+    from app.services.variants import tag_variant
+    out: dict[str, str] = {}
+    for c in cands:
+        v = tag_variant(c.name)
+        if v and v not in out and score(card, c, ignore_variant=True) >= ACCEPT_SCORE:
+            out[v] = c.url
+    return out

@@ -14,6 +14,7 @@ from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
 from app.services.pricing import store_scraped_points, tracked_card_ids
 from app.services.sales import store_chart_seed, store_grade_pop, store_sales
+from app.services.variants import BASE_PRINT, canonical
 from app.services.snapshots import evaluate_alerts_all, take_all
 
 log = logging.getLogger(__name__)
@@ -299,13 +300,25 @@ async def _after_run(db, owned_ok: bool, since: datetime, stats: dict):
         log.exception("post-fetch snapshot/alert evaluation failed")
 
 
+async def wanted_variants(db, card_id: str) -> list[str]:
+    """Variants of this card the user owns or wishlists that are not the base print (their pages get fetched)."""
+    seen = set(await db.collection_items.distinct("variant", {"card_id": card_id})) | set(
+        await db.wishlist.distinct("variant", {"card_id": card_id}))
+    return sorted({v for v in map(canonical, seen) if v and v not in BASE_PRINT})
+
+
 async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict) -> str:
     """Run one adapter, persist + tally. Returns the adapter status, 'failed' or 'unreachable'."""
     card_id = card["_id"]
     try:
         known = await matching.known_url(db, card_id, source) if source in matching.MATCHABLE else None
+        if source == "pricecharting":   # Step 16C: variant pages only for copies / wishlist entries of that variant
+            card = {**card, "_wanted_variants": await wanted_variants(db, card_id),
+                    "_variants_known": await matching.known_variants(db, card_id, source)}
         res = await provider.fetch(card, client, known)
         await matching.record_result(db, card_id, source, res)
+        if res.variants_checked and res.status in ("ok", "needs_match", "not_found"):
+            await matching.record_variants(db, card_id, source, res.variants)
         if res.status == "ok":
             await store_scraped_points(db, card_id, res.points)
             stats["sales_new"] += await store_sales(db, card_id, res.sales)

@@ -51,8 +51,8 @@ def product_info(url: str | None, title: str | None = None) -> dict | None:
 
 def _out(d: dict | None) -> dict:
     if not d:
-        return {"url": None, "confirmed_by": None, "candidates": [], "updated_at": None, "product": None}
-    return {"url": d.get("url"), "confirmed_by": d.get("confirmed_by"),
+        return {"url": None, "confirmed_by": None, "candidates": [], "updated_at": None, "product": None, "variants": {}}
+    return {"url": d.get("url"), "confirmed_by": d.get("confirmed_by"), "variants": d.get("variants") or {},
             "candidates": [{**c, "product": product_info(c.get("url"), c.get("title"))}
                            for c in d.get("candidates", [])],
             "updated_at": d.get("updated_at"), "product": product_info(d.get("url"), d.get("title"))}
@@ -84,6 +84,7 @@ async def clear(db, card_id: str, source: str) -> None:
     if source not in MATCHABLE:
         raise InvalidMatch(f"{source} has no product matching")
     await db.product_matches.delete_one({"_id": _key(card_id, source)})
+    await db.cards.update_one({"_id": card_id}, {"$unset": {"variants_found": ""}})
 
 
 async def record_result(db, card_id: str, source: str, result: AdapterResult) -> None:
@@ -108,3 +109,24 @@ async def record_result(db, card_id: str, source: str, result: AdapterResult) ->
                       "candidates": [], "updated_at": now}}, upsert=True)
     except DuplicateKeyError:
         pass   # a user-confirmed match exists: keep it
+
+
+async def record_variants(db, card_id: str, source: str, variants: dict[str, str]) -> None:
+    """Variants discovered next to the base print (`{pokeBall: url}`), kept on the match so a re-fetch does not search again.
+    Independent of who confirmed the base url; `clear` (Reset match) drops them with the match."""
+    if source not in MATCHABLE:
+        return
+    await db.product_matches.update_one(
+        {"_id": _key(card_id, source)},
+        {"$set": {"card_id": card_id, "source": source, "variants": variants, "variants_checked_at": datetime.now(timezone.utc)},
+         "$setOnInsert": {"url": None, "confirmed_by": None, "candidates": []}}, upsert=True)
+    # the card keeps what was found (the catalog import only $sets its own fields) so the pickers can list it
+    if variants:
+        await db.cards.update_one({"_id": card_id}, {"$set": {f"variants_found.{v}": {"source": source, "url": u}
+                                                              for v, u in variants.items()}})
+
+
+async def known_variants(db, card_id: str, source: str) -> dict[str, str] | None:
+    """`{variant: url}` found so far, `None` = discovery never ran for this card."""
+    d = await db.product_matches.find_one({"_id": _key(card_id, source)}, {"variants": 1, "variants_checked_at": 1})
+    return (d.get("variants") or {}) if d and d.get("variants_checked_at") else None

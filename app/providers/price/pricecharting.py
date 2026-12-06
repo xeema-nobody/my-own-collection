@@ -11,7 +11,7 @@ from app.providers.fetcher import FetcherClient
 from app.providers.price import PricePoint
 from app.providers.price.base import (
     GRADER_RE, JAPANESE_RE, AdapterResult, Candidate, Sale, grade_from_title, parse_money, sold_points)
-from app.providers.price.match import language_of, search_name
+from app.providers.price.match import language_of, search_name, variant_candidates
 from app.providers.price.resolve import find_product, safe_fetch
 
 SOURCE = "pricecharting"
@@ -127,16 +127,50 @@ def parse_product(html: str, url: str, today: date) -> AdapterResult:
                          chart=parse_chart(html), pop=parse_pop(html), detail=None if points else "no prices on page")
 
 
+async def discover_variants(card: dict, client: FetcherClient) -> dict[str, str] | None:
+    """One search page -> `{variant: url}` of the tagged prints of this card; None when the page could not be read.
+    Used by the card's "Find variants" action (Step 16B); normal fetches get it for free when they search."""
+    r = await safe_fetch(client, "pricecharting", search_url(card))
+    return None if isinstance(r, AdapterResult) else variant_candidates(card, parse_search(r.html))
+
+
 class PriceChartingProvider:
+    """Base print always; Reverse / Poke Ball / Master Ball pages only for variants the user owns or wishlists
+    (`card["_wanted_variants"]`, set by the fetch job) so page loads stay flat. Discovery (Step 16B) reads the search page once
+    per card: `card["_variants_known"]` (dict, set by the job when discovery already ran) skips it."""
     source, site = SOURCE, "pricecharting"
 
     async def fetch(self, card: dict, client: FetcherClient, known_url: str | None = None,
                     today: date | None = None) -> AdapterResult:
-        url, fail = await find_product(card, client, self.site, search_url(card), parse_search, known_url,
-                                       product_marker="/game/")
+        seen: list = []
+
+        def parse(html: str):
+            seen.extend(parse_search(html))
+            return seen
+
+        s_url = search_url(card)
+        url, fail = await find_product(card, client, self.site, s_url, parse, known_url, product_marker="/game/")
         if fail:
             return fail
         r = await safe_fetch(client, self.site, url)
         if isinstance(r, AdapterResult):
             return r
-        return parse_product(r.html, url, today or datetime.now(timezone.utc).date())
+        res = parse_product(r.html, url, today or datetime.now(timezone.utc).date())
+        known = card.get("_variants_known")
+        if known is None and known_url and card.get("_wanted_variants"):   # matched earlier, a variant is wanted: search once
+            sr = await safe_fetch(client, self.site, s_url)
+            if not isinstance(sr, AdapterResult):
+                seen.extend(parse_search(sr.html))
+                known = {}
+        found = variant_candidates(card, seen) if seen else {}
+        if known is not None or seen or not known_url:
+            res.variants = {**(known or {}), **found}
+            res.variants_checked = known is not None or bool(seen) or not known_url
+        wanted = [v for v in (card.get("_wanted_variants") or []) if v in res.variants]
+        for v in wanted:
+            vr = await safe_fetch(client, self.site, res.variants[v])
+            if isinstance(vr, AdapterResult):
+                continue                          # that variant is unavailable now; the base price is unaffected
+            for p in parse_prices(vr.html, res.variants[v]):
+                res.points.append({**p, "variant": v})
+        return res

@@ -49,6 +49,8 @@ class AdapterResult:
     detail: str | None = None
     chart: list[tuple[date, int]] = field(default_factory=list)   # history seed (3.6)
     pop: dict[str, dict[str, int]] = field(default_factory=dict)   # population per grader / grade (Step 13)
+    variants: dict[str, str] = field(default_factory=dict)         # discovered variant -> product url (Step 16B)
+    variants_checked: bool = False                                 # a search page was read, `variants` is the full answer
 
 
 def parse_money(text: str) -> int | None:

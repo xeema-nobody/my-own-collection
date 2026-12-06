@@ -107,9 +107,11 @@ async def add_sale(card_id: str, s: SaleIn):
     return {"ok": True}
 
 
-async def _require_card(card_id: str) -> None:
-    if not await get_db().cards.find_one({"_id": card_id}, {"_id": 1}):
+async def _require_card(card_id: str) -> dict:
+    card = await get_db().cards.find_one({"_id": card_id})
+    if not card:
         raise HTTPException(404, "card not found")
+    return card
 
 
 @router.post("/cards/{card_id}/refresh-price")
@@ -136,6 +138,21 @@ async def fetch_card_prices(card_id: str, body: CardFetchIn | None = None):
         raise HTTPException(503, str(e)) from None
     spawn(fetch_prices([card_id], body.sources, body.force))
     return {"started": True, "cards": 1}
+
+
+@router.post("/cards/{card_id}/find-variants")
+async def find_variants(card_id: str):
+    """One PriceCharting search page: which Reverse / Poké Ball / Master Ball prints exist for this card (Step 16B)."""
+    from app.providers.price.pricecharting import discover_variants
+    card = await _require_card(card_id)
+    try:
+        found = await discover_variants(card, FetcherClient())
+    except FetcherUnavailable as e:
+        raise HTTPException(503, str(e)) from None
+    if found is None:
+        raise HTTPException(502, "PriceCharting search page could not be read")
+    await matching.record_variants(get_db(), card_id, "pricecharting", found)
+    return {"variants": clean(await get_db().cards.find_one({"_id": card_id}))["variants"], "found": found}
 
 
 @router.get("/cards/{card_id}/fetch-status")

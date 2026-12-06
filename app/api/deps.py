@@ -7,6 +7,7 @@ from app import game as game_ctx
 from app.config import DEFAULT_GAME, enabled_games
 from app.db.mongo import get_db  # noqa: F401  (re-export: routers import db accessor from here)
 from app.services import jobs as jobs_svc
+from app.services.variants import union as variants_union
 
 log = logging.getLogger(__name__)
 _tasks: set[asyncio.Task] = set()
@@ -30,6 +31,8 @@ def clean(d: dict | None) -> dict | None:
         return None
     d = {k: v for k, v in d.items() if k not in ("search_text", "name_norm", "number_sort")}
     d["id"] = d.pop("_id")
+    if d.get("variants_found"):      # Step 16B: catalog variants + the ones found at the price sources
+        d["variants"] = variants_union(d.get("variants"), d["variants_found"])
     return d
 
 
