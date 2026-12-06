@@ -35,7 +35,7 @@ Tests: `pytest` (fake browser, no network).
 
 ## Sites
 
-Built-in: pricecharting, cardmarket, altxyz, psa, beckett (the last two read slab cert pages). Add more without a restart in `~/.moc-fetcher/sites.json`, re-read on every request:
+Built-in: pricecharting, cardmarket, altxyz, psa, beckett (the last two read slab cert pages), cgc (cgccards.com population report pages, wait for `table.ccg-data-table tbody tr`). Add more without a restart in `~/.moc-fetcher/sites.json`, re-read on every request:
 
 ```json
 [{"id": "cgc", "hosts": ["cgccards.com"], "min_interval_s": 4, "cookie_button": null}]

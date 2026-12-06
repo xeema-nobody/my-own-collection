@@ -1,16 +1,16 @@
 # Official grading population: sources (Step 15A research)
 
-**Status:** research done 2026-12-06 with the user's Chrome (Chrome tools) and the host fetcher; nothing built. Spec: `manual-update-and-official-pop.md`. Cert pages (per slab) are in `grading-cert-pages.md`; this file is about the **per-card pop report**.
+**Status:** research done 2026-12-06 with the user's Chrome (Chrome tools) and the host fetcher; **CGC and PSA built** (Step 15B-E), BGS and ACE not built. Spec: `manual-update-and-official-pop.md`. Cert pages (per slab) are in `grading-cert-pages.md`; this file is about the **per-card pop report**.
 No login was entered anywhere. Rate: a handful of page loads per grader, by hand.
 
 ## Verdicts
 
 | Grader | Verdict | Why |
 |---|---|---|
-| **CGC** | **feasible** (fetcher, rendered DOM) | Public, no login, robots `Allow: /`. Hierarchy pages + a per-set page with one row per print and all grades. Needs a real browser: the HTML from a plain GET is an Angular template without data. |
-| **PSA** | **needs your decision: login wall** | `psacard.com/pop/tcg-cards` redirects to `app.collectors.com/signin` ("Sign in or create an account", email first). The cert pages are free, the pop report is not (any more). Fetcher answers `login_timeout: unattended: login required`. Not entered, not bypassed. |
-| **BGS** | **feasible-but-fragile, not verified end to end** | `beckett.com/grading/pop-report` is public (Cloudflare check clears in ~8 s, no login) but is a search box ("Search for a card, player, character, or set") on a client-rendered page; I did not get a result table in the time box. Site is "back online, some updates in progress" (banner). |
-| **ACE** | **feasible-but-fragile, not verified end to end** | `acegrading.com/pop` is public after the Cloudflare check; Livewire page with search + brand / set name / language filters, 1,509,694 cards graded; results load from the filters (no table before searching). The old guess `/population-report` is a 404. |
+| **CGC** | **built** (fetcher, rendered DOM; `providers/pop/cgc.py`) | Public, no login, robots `Allow: /`. Hierarchy pages + a per-set page with one row per print and all grades. Needs a real browser: the HTML from a plain GET is an Angular template without data. |
+| **PSA** | **built through the user's Chrome** (extension v0.3.0, `providers/pop/psa.py`, fixtures `psa_*.html`; in the session used for research the pop pages were public, no login or captcha was touched; the fetcher alone still hits the login wall) | Original finding: | `psacard.com/pop/tcg-cards` redirects to `app.collectors.com/signin` ("Sign in or create an account", email first). The cert pages are free, the pop report is not (any more). Fetcher answers `login_timeout: unattended: login required`. Not entered, not bypassed. |
+| **BGS** | **feasible per card (query-URL result pages in the user's Chrome), not built** | `beckett.com/grading/pop-report` is public (Cloudflare check clears in ~8 s, no login) but is a search box ("Search for a card, player, character, or set") on a client-rendered page; I did not get a result table in the time box. Site is "back online, some updates in progress" (banner). |
+| **ACE** | **feasible per card (query-URL result pages, Livewire), not built** | `acegrading.com/pop` is public after the Cloudflare check; Livewire page with search + brand / set name / language filters, 1,509,694 cards graded; results load from the filters (no table before searching). The old guess `/population-report` is a 404. |
 | **SGC** | **no (for now)** | `gosgc.com/population-report` is a 404; the real pop URL was not found (earlier notes: sgccard.com 301 to gosgc.com, cert lookup behind a Cloudflare challenge). Link-only. |
 
 ## CGC (verified)
@@ -32,7 +32,7 @@ No login was entered anywhere. Rate: a handful of page loads per grader, by hand
 
 - URL pattern (from the cert notes and PSA's site): `https://www.psacard.com/pop/tcg-cards/<year>/<set id>` and per card pages; census is monthly. All of it now redirects to `https://app.collectors.com/signin?b=psa&r=...`.
 - Nothing was read, so no fixture. Options for you: (a) log in once in the fetcher's Chrome profile (`~/.moc-fetcher/profile`) with your own account and let the fetcher reuse the session (the fetcher already supports "waiting for login" on manual runs), (b) accept PriceCharting as the only PSA source, (c) use PSA's public API with a token you create (per cert, not per card; rejected earlier).
-- Step 13 spot check (PSA 10 of Mew ex 205 vs our number) therefore **not done on PSA**.
+- Step 13 spot check done through the user's Chrome: PSA 10 Mew ex 205 = 6,116 officially vs PriceCharting's earlier 5,563; array order ascending, last = 10.
 
 ## Step 13 spot check, as far as possible
 

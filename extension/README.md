@@ -1,4 +1,4 @@
-# Vinted publisher extension
+# Vinted publisher + PSA population extension
 
 Chrome MV3 extension that works the app's publish queue in your own logged-in Vinted tab. It stores no credentials and never solves a CAPTCHA, login or dialog: on anything unexpected it releases the item and stops.
 
@@ -32,3 +32,6 @@ Banner **Stop** button or popup **Stop run**: releases the claimed item and ends
 
 ## Tests
 `cd extension && npm install && npm test` (vitest + jsdom, recipe only).
+
+## PSA population reader (v0.3.0, Step 15E)
+Settings > Prices > Fetch population > PSA opens `psacard.com` set pop pages in new tabs of your own Chrome (`#moc-pop`); the content script (`pop.js`) claims a queued page, posts the table HTML to the backend, which parses it. No credentials are read or typed, no captcha is solved: on a login wall or challenge the item is released and the run stops. After upgrading to 0.3.0: reload the extension in `chrome://extensions`, then use the button again. Recipe test: `npm test`.

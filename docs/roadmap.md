@@ -431,27 +431,27 @@ Why: 67 unread alerts after one run (per-item reprice / sold-comp events, evalua
 - [x] **14C** One digest event per game and day with counts + link to Reprice; per-listing "last notified gap" so an unchanged gap never repeats; sold comps only since the last run.
 - [x] **14D** Tests and docs (spec section 5).
 
-## Step 15 — Official grading population `[ ]` planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
+## Step 15 — Official grading population `[x]` built 2026-12-06 (BGS / ACE not built); planned 2026-12-06 (user feedback), spec in `docs/manual-update-and-official-pop.md`
 
 Why: PriceCharting's pop is a third-party copy; the user wants PSA / BGS / CGC / ACE numbers. Official = override, PriceCharting stays the fallback.
 
 - [x] **15A** (researched 2026-12-06, verdicts in `docs/grading-pop-sources.md`, waiting for the user's go) Research the pop report of each grader (`docs/grading-pop-sources.md`, fixtures, verdicts) and report to the user before building. Also the Step 13 spot check (PSA 10 Mew ex 205).
-- [ ] **15B** Pop providers (per feasible grader), `grade_pop_meta` per grader (migration), precedence official > PriceCharting, `grader_sets` mapping.
-- [ ] **15C** `pop_fetch` job + Settings > Prices "Fetch population" (manual only), card-page refresh.
-- [ ] **15D** Source + date in tooltips, `~` on PriceCharting numbers, docs.
+- [x] **15B** (CGC) Pop providers (per feasible grader), `grade_pop_meta` per grader (migration), precedence official > PriceCharting, `grader_sets` mapping.
+- [x] **15C** `pop_fetch` job + Settings > Prices "Fetch population" (manual only), card-page refresh.
+- [x] **15D** Source + date in tooltips, `~` on PriceCharting numbers, docs.
 
-## Step 16 — Variant prices (reverse, Poké Ball, Master Ball) `[ ]` planned 2026-12-06 (user feedback), spec in `docs/variant-prices-and-pop-login.md`
+## Step 16 — Variant prices (reverse, Poké Ball, Master Ball) `[x]` built 2026-12-06; planned 2026-12-06 (user feedback), spec in `docs/variant-prices-and-pop-login.md`
 
 Why: a reverse holo copy is valued at the normal print's PriceCharting / Cardmarket price (the `_` slot is reused for any variant, not flagged); only TCGplayer has per-variant prices. Newer sets also have Poké Ball and Master Ball prints that appear in no catalog.
 
-- [ ] **16A** `price_entry`: exact variant first, then another source's exact variant, then the base price flagged estimated. Tests first.
-- [ ] **16B** Variant vocabulary (`pokeBall`, `masterBall`) + discovery from PriceCharting / Cardmarket (`cards.variants_found`).
-- [ ] **16C** Per-variant fetch (PriceCharting variant URLs, Cardmarket Additionals), only for owned / wishlisted variants; alt.xyz drops ball / reverse tiles for the base print.
-- [ ] **16D** UI: variant switcher in Compare sources, variant lists in drawers, labels, Sources panel.
-- [ ] **16E** Docs and tests.
+- [x] **16A** `price_entry`: exact variant first, then another source's exact variant, then the base price flagged estimated. Tests first.
+- [x] **16B** Variant vocabulary (`pokeBall`, `masterBall`) + discovery from PriceCharting title tags (`cards.variants_found`, `product_matches.variants`). Cardmarket Additionals not done.
+- [x] **16C** Per-variant fetch (PriceCharting variant URLs; Cardmarket Additionals not done), only for owned / wishlisted variants; alt.xyz drops ball / reverse tiles for the base print.
+- [x] **16D** UI: variant switcher in Compare sources, variant lists in drawers, labels, Sources panel.
+- [x] **16E** Docs and tests.
 
 ## Step 15 amendments (2026-12-06, user answers)
-- [ ] **15E** PSA pop through the user's logged-in Chrome (extension tab, section 2.1 of the Step 16 spec), then BGS and ACE research + build. "10" = plain 10 only (Pristine / Black Label in the tooltip).
+- [x] **15E** (PSA built via the extension; BGS / ACE researched, verdicts in `grading-pop-sources.md`, not built) PSA pop through the user's logged-in Chrome (extension tab, section 2.1 of the Step 16 spec), then BGS and ACE research + build. "10" = plain 10 only (Pristine / Black Label in the tooltip).
 
 # Progress log
 
@@ -544,3 +544,4 @@ Why: a reverse holo copy is valued at the normal print's PriceCharting / Cardmar
 | 2026-12-06 | 14-15 | Planned from user feedback (67 alerts, official population). Spec `docs/manual-update-and-official-pop.md`; nothing built. |
 | 2026-12-06 | 14   | Built: "Run daily update" (job `daily_update`: refresh, fetch, snapshot, rules + digest; Dashboard + Settings > Automation, last run / due hint, 409 while running), `reprice.evaluate` only from it / Check now / Reprice page (not from snapshot, fetch, refresh), one `digest` inbox event per game and day with counts, 3 biggest gaps and a link, per-listing last notified gap (`reprice_state`) so an unchanged gap never repeats, sold comps only since the last run. Scheduler stays optional, off. Tests: backend `test_reprice`, `test_daily_update`, snapshot / fetch guards, vitest for the button and the digest row. |
 | 2026-12-06 | 15-16 | Planned from user feedback: pop through the logged-in Chrome (extension), plain-10 rule, BGS / ACE research, and variant prices (reverse bug in `price_entry`, Poké Ball / Master Ball). Spec `docs/variant-prices-and-pop-login.md`; nothing built. |
+| 2026-12-06 | 15-16 | **Built.** 16A: a reverse copy no longer takes the base `_` price unflagged (Lampent reverse live: PriceCharting 16 is the base print price and now flagged estimated; TCGplayer's own reverse price 26 is not; the tests assert the before / after). 15B-D: CGC pop via the fetcher (`cgc` site), `grade_pop_meta` (source, date, top), official beats PriceCharting, Settings > Prices "Fetch population", tooltips with source + date, `~` on PriceCharting numbers. 15E: PSA pop through the user's Chrome (extension v0.3.0, `pop_queue`); BGS / ACE researched, not built. 16B-D: variants from PriceCharting tags, variant pages fetched only when owned / wishlisted, alt.xyz drops ball / reverse slabs for the base print, UI switcher + labels + Find variants. Live: Lampent (reverse / Poké Ball / Master Ball found, Master Ball value 501 from its own page), Snivy Black Bolt and Vaporeon Prismatic (same three). |

@@ -93,6 +93,11 @@ Engine: real Google Chrome started by the fetcher with `--remote-debugging-port`
 - Per-site limiter: concurrency 1, min interval 3-5 s (+jitter).
 - Flow: always try anonymous first. On a login wall or Cloudflare challenge the tab is brought to front on the site's page, state `waiting_login`, polled until cleared or `LOGIN_TIMEOUT_S`; credentials are never read. Screenshot saved on failure.
 
+## Variants and official pop (Steps 15-16)
+- `services/variants.py`: variant vocabulary, `tag_variant`, `union` (catalog variants + `cards.variants_found`). `services/pricing.price_entry` never values a variant at the base slot unflagged.
+- PriceCharting adapter discovers `[Reverse]` / `[Poke Ball]` / `[Master Ball]` prints on its search page; `services/price_fetch.wanted_variants` limits variant page fetches to owned / wishlisted ones.
+- Pop: `providers/pop/{cgc,psa}.py` parse HTML; `services/pop_match.py` maps sets (`grader_sets`), `services/pop_fetch.py` (fetcher route, job `pop_fetch`) and `services/pop_queue.py` (extension route, `pop_queue`) share `ingest_rows`; `api/pop.py` serves the extension.
+
 ## Data model (collections)
 
 - `cards`: `_id "pokemon:base1-4"`, tcg, name, `name_norm`, `search_text`, set{}, images, variants[], `latest_price{source{variant{market,low,avg,high,currency,as_of}}}`, `price_base` (cents, base currency). Indexes: text, name_norm, (tcg,set,number), rarity, types.
