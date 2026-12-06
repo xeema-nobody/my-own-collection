@@ -53,7 +53,7 @@ export function CompareCopies({ copies, matches, compact = false }: { copies: Co
                   <Td num className={s.stale ? "line-through text-muted" : ""}>{money(s.value)}</Td>
                   <Td><Badge tone={kindTone(s.price_kind)}>{s.price_kind}</Badge>
                     {s.thin && <Badge tone="warn" className="ml-1">thin{s.sample_size ? ` (${s.sample_size})` : ""}</Badge>}</Td>
-                  {!compact && <Td className="text-xs">{s.match === "exact" ? "exact" : <span className="text-warn" title={MATCH_WHY[s.match]}>≈ {s.match} {s.grade_key_used}</span>}</Td>}
+                  {!compact && <Td className="text-xs">{s.match === "exact" ? (s.estimated ? <span className="text-warn" title="Base print price, no price for this variant">≈ no variant price</span> : "exact") : <span className="text-warn" title={MATCH_WHY[s.match]}>≈ {s.match} {s.grade_key_used}</span>}</Td>}
                   <Td className="text-xs">{age(s)}{s.stale && <Badge tone="danger" className="ml-1" title="Upstream date older than the staleness limit: only used when nothing fresher exists">stale</Badge>}</Td>
                   {!compact && <Td className="text-xs">{prod ? <span title={prod.slug}>{prod.title ?? prod.version ?? prod.slug}</span> : <span className="text-muted">{src === "cardmarket" || src === "tcgplayer" ? "catalog" : src === "altxyz" ? "search" : "—"}</span>}</Td>}
                   <Td num className="text-xs">{pct[src] != null ? <span className={out.has(src) ? "rounded bg-warn/15 px-1 text-warn" : "text-muted"}

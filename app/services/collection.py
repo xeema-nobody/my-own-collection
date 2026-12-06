@@ -21,7 +21,7 @@ PRESENT_FIELDS = ("value", "estimated", "price_kind", "source", "match", "grade_
                   "sample_size", "as_of", "observed_on", "stale", "headline_rule", "needs_price", "ref_raw_value",
                   "ref_raw_source")
 SOURCE_FIELDS = ("value", "price_kind", "match", "grade_key_used", "thin", "sample_size",
-                "as_of", "observed_on", "stale")
+                "as_of", "observed_on", "stale", "estimated")
 
 
 def source_ids() -> list[str]:

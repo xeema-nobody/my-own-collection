@@ -1,7 +1,9 @@
+import { variantTag } from "./variants";
 import type { WishEntry } from "./api";
 
 /** "raw" or "PSA 9": the version of the card the entry wants. */
-export const wantLabel = (w: Pick<WishEntry, "grading">) => (w.grading ? `${w.grading.company} ${w.grading.grade}` : "raw");
+export const wantLabel = (w: Pick<WishEntry, "grading"> & { variant?: string | null }) =>
+  (w.grading ? `${w.grading.company} ${w.grading.grade}` : "raw") + (variantTag(w.variant) ? ` · ${variantTag(w.variant)}` : "");
 
 /** Euros typed by the user -> integer cents; null when empty, undefined when not a positive number. */
 export function eurosToCents(text: string): number | null | undefined {

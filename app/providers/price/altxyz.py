@@ -84,6 +84,9 @@ def _set_tokens(text: str) -> set[str]:
     return {t.removesuffix("s") for t in _tokens(text) if t not in PROMO_PREFIXES}
 
 
+VARIANT_TITLE = re.compile(r"\b(poke\s?ball|pok\u00e9\s?ball|master\s?ball|reverse(\s+holo(foil)?)?)\b", re.I)
+
+
 def tile_matches(card: dict, t: dict, check_rarity: bool = True) -> bool:
     """Same card and print: number + base name, set tokens and rarity inside the tile title."""
     if not same_number(card["number"], t["number"]):
@@ -94,6 +97,8 @@ def tile_matches(card: dict, t: dict, check_rarity: bool = True) -> bool:
     if strip_variant(t["name"])[0] != name or star != ("gold star" in norm(t["title"])):
         return False
     if language_of(t["title"]) != (card.get("language") or "en"):
+        return False
+    if VARIANT_TITLE.search(t["title"]):   # a Poké Ball / Master Ball / Reverse slab is another print: it would pollute the base print's graded prices
         return False
     if not _set_tokens((card.get("set") or {}).get("name") or "") <= _set_tokens(t["title"]):
         return False

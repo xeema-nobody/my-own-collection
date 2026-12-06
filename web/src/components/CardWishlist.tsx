@@ -6,6 +6,7 @@ import { requestPriceFetch } from "../lib/autoFetch";
 import { eurosToCents, wantLabel } from "../lib/wishlist";
 import { Badge, Button, Checkbox, Field, Input, SegmentedControl, Section, Select } from "./ui";
 import { GRADERS } from "./CardCollection";
+import { variantLabel } from "../lib/variants";
 
 const GRADES = ["10", "9.5", "9", "8.5", "8", "7.5", "7", "6", "5", "4", "3", "2", "1"];
 const opts = (a: string[]) => a.map((v) => ({ value: v, label: v }));
@@ -14,7 +15,7 @@ const opts = (a: string[]) => a.map((v) => ({ value: v, label: v }));
 export default function CardWishlist({ card }: { card: any }) {
   const id: string = card._id ?? card.id;
   const qc = useQueryClient();
-  const [f, setF] = useState({ graded: false, company: "PSA", grade: "9", target: "", alert: true });
+  const [f, setF] = useState({ variant: "", graded: false, company: "PSA", grade: "9", target: "", alert: true });
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const up = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }));
@@ -22,7 +23,7 @@ export default function CardWishlist({ card }: { card: any }) {
   const inval = () => { qc.invalidateQueries({ queryKey: ["wishlist"] }); qc.invalidateQueries({ queryKey: ["alerts"] }); qc.invalidateQueries({ queryKey: ["cards"] }); };
   const add = useMutation({
     mutationFn: (target: number | null) => api.addWish({
-      card_id: id, grading: f.graded ? { company: f.company, grade: +f.grade } : null,
+      card_id: id, ...((f.variant || card.variants?.[0]) ? { variant: f.variant || card.variants[0] } : {}), grading: f.graded ? { company: f.company, grade: +f.grade } : null,
       ...(target != null ? { target_price: target } : {}), alert: f.alert }),
     onSuccess: async () => {
       inval(); setErr(""); setF((o) => ({ ...o, target: "" }));
@@ -54,6 +55,7 @@ export default function CardWishlist({ card }: { card: any }) {
         <SegmentedControl label="Wanted version" value={f.graded ? "graded" : "raw"} onChange={(v) => up({ graded: v === "graded" })}
           options={[{ value: "raw", label: "Raw" }, { value: "graded", label: "Graded" }]} />
         <div className="flex flex-wrap items-end gap-3">
+          {(card.variants?.length ?? 0) > 1 && <Field label="Variant"><div className="w-40"><Select aria-label="Wish variant" value={f.variant || card.variants[0]} onChange={(v) => up({ variant: v })} options={card.variants.map((v: string) => ({ value: v, label: variantLabel(v) }))} /></div></Field>}
           {f.graded && <>
             <Field label="Grader"><div className="w-28"><Select aria-label="Wish grader" value={f.company} onChange={(v) => up({ company: v })} options={opts(GRADERS)} /></div></Field>
             <Field label="Grade"><div className="w-24"><Select aria-label="Wish grade" value={f.grade} onChange={(v) => up({ grade: v })} options={opts(GRADES)} /></div></Field></>}

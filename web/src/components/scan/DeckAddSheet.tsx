@@ -2,6 +2,7 @@ import { useState } from "react";
 import { money, type ScanCard } from "../../lib/api";
 import { LANGUAGES, loadDeckCopies } from "../../lib/scan";
 import OwnershipPick from "../OwnershipPick";
+import { variantLabel } from "../../lib/variants";
 import { useOwnership, type Ownership } from "../../lib/ownership";
 import { Badge, Button, Field, Select, Stepper } from "../ui";
 
@@ -29,7 +30,7 @@ export default function DeckAddSheet({ card, language, busy, error, onBack, onAd
       </div>
       {card.variants.length > 1 && <Field label="Which print">
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Which print">
-          {card.variants.map((v) => <Button key={v} variant={v === variant ? "primary" : "secondary"} role="radio" aria-checked={v === variant} onClick={() => setVariant(v)}>{v === "reverseHolofoil" ? "Reverse holo" : v === "holofoil" ? "Holo" : v}</Button>)}
+          {card.variants.map((v) => <Button key={v} variant={v === variant ? "primary" : "secondary"} role="radio" aria-checked={v === variant} onClick={() => setVariant(v)}>{variantLabel(v)}</Button>)}
         </div></Field>}
       <OwnershipPick value={ownership} onChange={setOwnership} />
       <div className="flex items-end gap-4">

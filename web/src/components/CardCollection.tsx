@@ -7,6 +7,7 @@ import OwnershipPick from "./OwnershipPick";
 import PlacePicker from "./PlacePicker";
 import { usePlacePick } from "../lib/place";
 import { useOwnership } from "../lib/ownership";
+import { variantLabel } from "../lib/variants";
 import AcquiredForm, { ACQ_TYPES, AcqBadge, acqLabel } from "./AcquiredForm";
 import { Badge, Button, Drawer, Field, Input, SegmentedControl, Section, Select, Stepper } from "./ui";
 
@@ -124,7 +125,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
         <SegmentedControl label="Copy type" value={f.graded ? "graded" : "raw"} onChange={(v) => up({ graded: v === "graded" })}
           options={[{ value: "raw", label: "Raw" }, { value: "graded", label: "Graded" }]} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {(card.variants?.length ?? 0) > 1 && <Field label="Variant"><Select aria-label="Variant" value={variant} onChange={(v) => up({ variant: v })} options={opts(card.variants)} /></Field>}
+          {(card.variants?.length ?? 0) > 1 && <Field label="Variant"><Select aria-label="Variant" value={variant} onChange={(v) => up({ variant: v })} options={card.variants.map((v: string) => ({ value: v, label: variantLabel(v) }))} /></Field>}
           <Field label="Language"><Select aria-label="Language" value={f.language} onChange={(v) => up({ language: v })} options={opts(LANGS)} /></Field>
           {f.graded ? <>
             <Field label="Grader"><Select aria-label="Grader" value={f.company} onChange={(v) => up({ company: v })} options={opts(GRADERS)} /></Field>

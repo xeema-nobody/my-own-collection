@@ -2,12 +2,12 @@ import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { money, type ScanCard, type ScanIdentify, type ScanRead } from "../../lib/api";
 import { Badge, Button, Input } from "../ui";
+import { variantLabel } from "../../lib/variants";
 
 const CONF: Record<ScanIdentify["confidence"], { tone: "ok" | "warn" | "neutral"; text: string }> = {
   high: { tone: "ok", text: "Name read clearly" }, medium: { tone: "warn", text: "Name read with some doubt" },
   low: { tone: "warn", text: "Name is a guess, check carefully" }, none: { tone: "neutral", text: "" },
 };
-const VARIANT_LABEL: Record<string, string> = { holofoil: "Holo", reverseHolofoil: "Reverse holo", normal: "Normal", foil: "Foil", etched: "Etched foil", "1stEditionHolofoil": "1st Edition holo", "1stEditionNormal": "1st Edition", unlimitedHolofoil: "Unlimited holo" };
 
 function Version({ c, first, onPick }: { c: ScanCard; first: boolean; onPick: (c: ScanCard) => void }) {
   return (
@@ -22,7 +22,7 @@ function Version({ c, first, onPick }: { c: ScanCard; first: boolean; onPick: (c
         </div>
         <div className="text-sm font-semibold leading-tight">{c.name}</div>
         <div className="text-xs text-muted">{c.set.name}{c.year ? ` · ${c.year}` : ""}<br />#{c.number}{c.printed_total ? `/${c.printed_total}` : ""}{c.rarity ? ` · ${c.rarity}` : ""}</div>
-        {c.variants.length > 0 && <div className="flex flex-wrap gap-1">{c.variants.map((v) => <Badge key={v} tone="neutral">{VARIANT_LABEL[v] ?? v}</Badge>)}</div>}
+        {c.variants.length > 0 && <div className="flex flex-wrap gap-1">{c.variants.map((v) => <Badge key={v} tone="neutral">{variantLabel(v)}</Badge>)}</div>}
         {c.edition_note && <div className="flex items-start gap-1 rounded bg-warn/15 px-1.5 py-1 text-xs text-warn"><TriangleAlert size={12} className="mt-0.5 shrink-0" />
           <span>Also exists as {c.edition_note}. The catalog can't tell them apart: check the stamp.</span></div>}
         <div className="num mt-auto text-sm font-semibold">{c.price != null ? money(c.price) : <span className="font-normal text-muted">no price (not tracked)</span>}</div>

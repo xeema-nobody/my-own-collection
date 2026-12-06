@@ -1,4 +1,5 @@
 import { QueryError } from "../components/QueryState";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
@@ -11,7 +12,8 @@ import SalesList from "../components/SalesList";
 import { CompareCopies } from "../components/SourceCompare";
 import CardCollection from "../components/CardCollection";
 import CardWishlist from "../components/CardWishlist";
-import { Badge, Section } from "../components/ui";
+import { Badge, SegmentedControl, Section } from "../components/ui";
+import { variantLabel } from "../lib/variants";
 import { usePriceGrade } from "../lib/priceGrade";
 
 
@@ -20,7 +22,8 @@ export default function CardDetail() {
   const card = useQuery({ queryKey: ["card", id], queryFn: () => api.card(id) });
   const matches = useQuery({ queryKey: ["match", id], queryFn: () => api.cardMatches(id) });
   const owned = useQuery({ queryKey: ["owned-values", id], queryFn: () => api.ownedItems(id) });
-  const rawCompare = useQuery({ queryKey: ["compare", id], queryFn: () => api.cardCompare(id) });
+  const [variant, setVariant] = useState("");
+  const rawCompare = useQuery({ queryKey: ["compare", id, variant], queryFn: () => api.cardCompare(id, variant ? { variant } : {}) });
   const pg = usePriceGrade(id);
 
   if (card.isLoading) return <p>Loading…</p>;
@@ -38,10 +41,14 @@ export default function CardDetail() {
         <Section title="Prices" collapsible id="card-prices">
           <CatalogPrice card={c} />
           <CardFetch cardId={id} />
-          <h3 className="mb-1 text-sm font-semibold">Compare sources</h3>
+          <div className="mb-1 flex flex-wrap items-center gap-3">
+            <h3 className="text-sm font-semibold">Compare sources</h3>
+            {(c.variants?.length ?? 0) > 1 && <SegmentedControl label="Variant" value={variant || c.variants[0]} onChange={setVariant}
+              options={c.variants.map((v: string) => ({ value: v, label: variantLabel(v) }))} />}
+          </div>
           <div className="mb-3">
             {rawCompare.data ? <CompareCopies matches={matches.data} copies={[
-              { label: "Raw copy", row: rawCompare.data },
+              { label: variant && variant !== c.variants?.[0] ? `Raw copy · ${variantLabel(variant)}` : "Raw copy", row: rawCompare.data },
               ...(owned.data?.items ?? []).filter((i: any) => i.grading).map((i: any) =>
                 ({ label: `Owned: ${i.grading.company} ${i.grading.grade} × ${i.quantity}`, row: i }))]} />
               : <p className="text-sm text-muted">Loading…</p>}

@@ -1,5 +1,6 @@
 import { Badge } from "../ui";
 import { money } from "../../lib/api";
+import { variantTag } from "../../lib/variants";
 
 /** Why a value is not an exact-grade price; "" = exact. */
 export function whyEstimated(i: any): string {
@@ -23,4 +24,4 @@ export function Value({ i, plain = false }: { i: any; plain?: boolean }) {
     {!plain && <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge>}</span>;
 }
 
-export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${i.variant ? `${i.variant} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : i.condition}`;
+export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${variantTag(i.variant) ? `${variantTag(i.variant)} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : i.condition}`;

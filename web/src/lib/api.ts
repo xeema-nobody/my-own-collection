@@ -318,6 +318,7 @@ export const api = {
   addSale: (id: string, b: unknown) => req<any>(`/api/cards/${encodeURIComponent(id)}/sales`, post(b)),
   cardCompare: (id: string, p: { company?: string; grade?: number; variant?: string } = {}) =>
     req<any>(`/api/cards/${encodeURIComponent(id)}/compare` + qs(p)),
+  findVariants: (id: string) => req<{ variants: string[]; found: Record<string, string> }>(`/api/cards/${encodeURIComponent(id)}/find-variants`, { method: "POST" }),
   cardMatches: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}/match`),
   confirmMatch: (id: string, source: string, url: string) =>
     req<any>(`/api/cards/${encodeURIComponent(id)}/match/${source}`, post({ url })),

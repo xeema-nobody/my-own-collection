@@ -2,6 +2,7 @@ import { useState } from "react";
 import { money, type Acquired, type ScanCard, type ScanSlab } from "../../lib/api";
 import { CONDITIONS, CONDITION_HELP, GRADERS, LANGUAGES, parseSlabGrade, type Choice } from "../../lib/scan";
 import AcquiredForm from "../AcquiredForm";
+import { variantLabel } from "../../lib/variants";
 import OwnershipPick from "../OwnershipPick";
 import { useOwnership, type Ownership } from "../../lib/ownership";
 import { Badge, Button, Field, Input, Select, Stepper } from "../ui";
@@ -47,7 +48,7 @@ export default function AddSheet({ card, initial, busy, error, slab, reportUrl, 
 
       {card.variants.length > 1 && <Field label="Which print">
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Which print">
-          {card.variants.map((v) => <Button key={v} variant={v === variant ? "primary" : "secondary"} role="radio" aria-checked={v === variant} onClick={() => setVariant(v)}>{v === "reverseHolofoil" ? "Reverse holo" : v === "holofoil" ? "Holo" : v === "etched" ? "Etched foil" : v === "foil" ? "Foil" : v}</Button>)}
+          {card.variants.map((v) => <Button key={v} variant={v === variant ? "primary" : "secondary"} role="radio" aria-checked={v === variant} onClick={() => setVariant(v)}>{variantLabel(v)}</Button>)}
         </div></Field>}
 
       <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Raw or slab">

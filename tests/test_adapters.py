@@ -410,3 +410,12 @@ def test_parse_pop_bad_input_is_skipped(html):
 def test_parse_pop_keeps_good_grader_next_to_bad_one_and_uppercases():
     pop = pricecharting.parse_pop(_pop_page('{"bgs":[0,0,0,0,0,0,0,1,2,3],"psa":[1],"foo":[0,0,0,0,0,0,0,0,0,0]}'))
     assert pop == {"BGS": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 1, "9": 2, "10": 3}}
+
+
+def test_alt_drops_variant_slabs_for_the_base_print():
+    from app.providers.price.altxyz import tile_matches
+    card = {"name": "Lampent", "number": "17", "language": "en", "rarity": "Common", "set": {"name": "White Flare"}}
+    base = {"number": "17", "name": "Lampent", "title": "2025 Pokemon White Flare #17 Lampent Common PSA 10"}
+    assert tile_matches(card, base, False)
+    for tag in ("Poke Ball", "Master Ball", "Reverse Holo", "Reverse"):
+        assert not tile_matches(card, {**base, "title": base["title"].replace("Common", f"{tag} Pattern")}, False), tag

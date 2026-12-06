@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ago, api, SCRAPED_SOURCES, safeUrl } from "../lib/api";
 import { refreshCardPrices } from "./CardFetch";
+import { variantLabel } from "../lib/variants";
 import { Badge, Button, SourceDot } from "./ui";
 
 const TONE: Record<string, "ok" | "warn" | "neutral" | "danger"> = { ok: "ok", needs_match: "warn", not_found: "neutral" };
@@ -33,6 +34,7 @@ export default function SourceStatus({ cardId, sales = [] }: { cardId: string; s
     },
     onSettled: () => { refreshCardPrices(qc, cardId); qc.invalidateQueries({ queryKey: ["jobs"] }); },
   });
+  const find = useMutation({ mutationFn: () => api.findVariants(cardId), onSettled: () => { refreshCardPrices(qc, cardId); qc.invalidateQueries({ queryKey: ["card", cardId] }); } });
   const reset = useMutation({
     mutationFn: (source: string) => api.clearMatch(cardId, source),
     onSettled: () => refreshCardPrices(qc, cardId),
@@ -51,6 +53,10 @@ export default function SourceStatus({ cardId, sales = [] }: { cardId: string; s
               {safeUrl(l?.url) && <a className="underline" href={safeUrl(l?.url)} target="_blank" rel="noreferrer">open</a>}
               {m?.url && <span className="text-xs" title="Matched product: different versions / prints of the same card have different prices">
                 matched print: <b>{m.product?.title ?? m.product?.version ?? m.product?.slug}</b> <span className="font-mono text-muted">{m.product?.slug}</span></span>}
+              {s === "pricecharting" && Object.entries(m?.variants ?? {}).map(([v, u]) => safeUrl(u as string) &&
+                <a key={v} className="underline" href={safeUrl(u as string)} target="_blank" rel="noreferrer" title="Product page of this variant">open {variantLabel(v)}</a>)}
+              {s === "pricecharting" && <Button size="sm" variant="ghost" disabled={find.isPending} onClick={() => find.mutate()}
+                title="Reads one PriceCharting search page: which Reverse / Poké Ball / Master Ball prints exist for this card">{find.isPending ? "Looking…" : "Find variants"}</Button>}
               {m?.url && m.confirmed_by && <Button size="sm" variant="ghost" disabled={reset.isPending} onClick={() => reset.mutate(s)}>Reset match ({m.confirmed_by})</Button>}
             </div>
             {s === "altxyz" && l && <AltSummary url={l.url} sales={sales} />}
@@ -67,7 +73,7 @@ export default function SourceStatus({ cardId, sales = [] }: { cardId: string; s
               </ul>)}
           </div>);
       })}
-      {(use.error || reset.error) && <p className="text-danger">{String(use.error ?? reset.error)}</p>}
+      {(use.error || reset.error || find.error) && <p className="text-danger">{String(use.error ?? reset.error ?? find.error)}</p>}
     </div>
   );
 }

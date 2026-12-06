@@ -39,4 +39,14 @@ describe("CardWishlist", () => {
     await waitFor(() => expect(body).toMatchObject({ grading: { company: "PSA", grade: 9 }, alert: true }));
     expect(body.target_price).toBeUndefined();
   });
+  it("wants a Master Ball print when the card offers variants", async () => {
+    let body: any;
+    mockApi({ "/api/wishlist": [], "POST /api/wishlist": (init?: RequestInit) => { body = JSON.parse(String(init?.body)); return { id: "w9" }; },
+      "POST /api/cards/pokemon%3Aa-1/fetch-prices": { status: 503, body: { detail: "off" } } });
+    renderPage(<CardWishlist card={{ ...card, variants: ["normal", "reverseHolofoil", "pokeBall", "masterBall"] }} />);
+    await userEvent.click(await screen.findByRole("combobox", { name: "Wish variant" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Master Ball" }));
+    await userEvent.click(screen.getByRole("button", { name: /Add to wishlist/ }));
+    await waitFor(() => expect(body).toMatchObject({ card_id: "pokemon:a-1", variant: "masterBall" }));
+  });
 });
