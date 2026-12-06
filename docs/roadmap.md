@@ -24,6 +24,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 | 2c | **Step 12 test speed** (built 2026-12-04, 12A-12D ticked; open points in `docs/test-speed.md`): xdist x4 on a dedicated tmpfs mongo (`all` 82 -> 37-51 s), vitest 3 workers (105 s + 4 timeouts -> 49 s), accuracy run practical, pre-commit hook | 12 | build | trunk-based work needs cheap tests, medium |
 | 2d | **Step 13 grading population** (built 2026-12-04, spec `docs/grading-population.md`): population per grade (PSA / CGC / BGS) next to the PSA 8 / 9 / 10 columns on Singles, read from PriceCharting's `VGPC.pop_data` (already fetched), stored on the card | 13 | build | user request; no new source, no extra request |
 | 2e | **Steps 14-15 (planned 2026-12-06, spec `docs/manual-update-and-official-pop.md`)**: 14 manual "Run daily update" + one reprice digest per day instead of per-item alert events, no evaluation after every fetch; 15 official grading population (PSA first, then BGS / CGC if feasible) as an override of the PriceCharting pop, manual "Fetch population" | 14, 15 | build | user feedback 2026-12-06: 67 alerts at once, pop must come from the graders |
+| 2f | **Step 17 performance and test stability** (planned 2026-12-06, spec `docs/performance-and-test-stability.md`): test image stage, one-run lock, FE timeouts / workers, hook skips green work, RAM-aware worker count, container memory limits, throttled + prewarmed valuation cache | 17 | build | user feedback 2026-12-06: tests slow and flaky, CPU / memory high |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
 **Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
@@ -450,6 +451,21 @@ Why: a reverse holo copy is valued at the normal print's PriceCharting / Cardmar
 - [x] **16D** UI: variant switcher in Compare sources, variant lists in drawers, labels, Sources panel.
 - [x] **16E** Docs and tests.
 
+## Step 17 — Performance and test stability `[ ]` planned 2026-12-06 (user feedback), spec in `docs/performance-and-test-stability.md`
+
+Why: FE tests time out under load and pass alone, runs overlap, every backend run pip-installs, the 3.8 GB Docker VM (shared with another project) is the bottleneck, no container has a memory limit, and the valuation cache is dropped per card during price jobs (cold list 0.5-2.2 s vs 80 ms warm).
+
+- [ ] **17A** `test` Dockerfile stage + `app-test` compose service, no per-run pip install.
+- [ ] **17B** One test run at a time (`mkdir` lock with stale-PID cleanup) for `scripts/test.sh` and the hook.
+- [ ] **17C** vitest `testTimeout` / `hookTimeout` 15 s, `maxWorkers` 2, trim slow page tests.
+- [ ] **17D** Pre-commit hook skips web / backend checks already green for identical staged content.
+- [ ] **17E** Worker count from free VM RAM (`MOC_TEST_N` still overrides).
+- [ ] **17F** `mem_limit` on every service, `moc-mongo` cache cap 0.5 GB (backup first).
+- [ ] **17G** Soft vs hard `valuation_cache.bump`, `VALUATION_MIN_REBUILD_S` (tests first).
+- [ ] **17H** Prewarm the valuation cache at start-up and after jobs.
+- [ ] **17I** `web` container runs `npm install` only when the lockfile changed.
+- [ ] **17J** (optional, needs the user) daily use from the built app instead of Vite dev.
+
 ## Step 15 amendments (2026-12-06, user answers)
 - [x] **15E** (PSA built via the extension; BGS / ACE researched, verdicts in `grading-pop-sources.md`, not built) PSA pop through the user's logged-in Chrome (extension tab, section 2.1 of the Step 16 spec), then BGS and ACE research + build. "10" = plain 10 only (Pristine / Black Label in the tooltip).
 
@@ -545,3 +561,4 @@ Why: a reverse holo copy is valued at the normal print's PriceCharting / Cardmar
 | 2026-12-06 | 14   | Built: "Run daily update" (job `daily_update`: refresh, fetch, snapshot, rules + digest; Dashboard + Settings > Automation, last run / due hint, 409 while running), `reprice.evaluate` only from it / Check now / Reprice page (not from snapshot, fetch, refresh), one `digest` inbox event per game and day with counts, 3 biggest gaps and a link, per-listing last notified gap (`reprice_state`) so an unchanged gap never repeats, sold comps only since the last run. Scheduler stays optional, off. Tests: backend `test_reprice`, `test_daily_update`, snapshot / fetch guards, vitest for the button and the digest row. |
 | 2026-12-06 | 15-16 | Planned from user feedback: pop through the logged-in Chrome (extension), plain-10 rule, BGS / ACE research, and variant prices (reverse bug in `price_entry`, Poké Ball / Master Ball). Spec `docs/variant-prices-and-pop-login.md`; nothing built. |
 | 2026-12-06 | 15-16 | **Built.** 16A: a reverse copy no longer takes the base `_` price unflagged (Lampent reverse live: PriceCharting 16 is the base print price and now flagged estimated; TCGplayer's own reverse price 26 is not; the tests assert the before / after). 15B-D: CGC pop via the fetcher (`cgc` site), `grade_pop_meta` (source, date, top), official beats PriceCharting, Settings > Prices "Fetch population", tooltips with source + date, `~` on PriceCharting numbers. 15E: PSA pop through the user's Chrome (extension v0.3.0, `pop_queue`); BGS / ACE researched, not built. 16B-D: variants from PriceCharting tags, variant pages fetched only when owned / wishlisted, alt.xyz drops ball / reverse slabs for the base print, UI switcher + labels + Find variants. Live: Lampent (reverse / Poké Ball / Master Ball found, Master Ball value 501 from its own page), Snivy Black Bolt and Vaporeon Prismatic (same three). |
+| 2026-12-06 | 17 | Planned from user feedback (slow / flaky tests, high CPU and memory): analysis, decisions, work plan 17A-17J, measurements and an implementation prompt in `docs/performance-and-test-stability.md`; nothing built. Also: Singles shows "fetched <date time>" under the value (`fetched_at` on `latest_price` entries). |
