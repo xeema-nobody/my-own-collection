@@ -9,7 +9,7 @@
 #   scripts/test.sh fe all          front end: whole vitest suite
 #   scripts/test.sh stop            stop + remove the throwaway test mongo (it starts on demand and stays up)
 #   MOC_TEST_MONGO=shared           use the app's own mongo instead of the throwaway one
-#   MOC_TEST_N=0|2|auto             force the xdist worker count (default: serial for <= 4 test files, else 4; with MOC_TEST_MONGO=shared use <= 2: 4+ workers restarted the shared mongo)
+#   MOC_TEST_N=0|2|auto             force the xdist worker count. Default (scripts/moc-workers.sh): serial for <= 4 test files, else by free RAM of the Docker VM: >= 1.5 GB -> 4, >= 0.8 GB -> 2, less -> serial + warning; fe: vitest 2 workers, 1 below 0.8 GB (MOC_FE_WORKERS forces). With MOC_TEST_MONGO=shared use <= 2: 4+ workers restarted the shared mongo
 #   one run at a time: a second one waits (scripts/moc-lock.sh; MOC_TEST_NOLOCK=1 skips, stale locks of dead PIDs are removed)
 # Staged-file variant for the pre-commit hook: scripts/test.sh staged (see .githooks/pre-commit, docs/test-speed.md).
 set -euo pipefail
@@ -18,6 +18,7 @@ mode="${1:-fast}"
 # one test run at a time (Step 17B); `stop` does not need it
 # shellcheck source=scripts/moc-lock.sh
 . scripts/moc-lock.sh
+. scripts/moc-workers.sh
 [ "$mode" = stop ] || moc_lock
 
 # changed (or staged) files -> backend test files to run
@@ -35,7 +36,11 @@ changed() { { git diff --name-only HEAD; git ls-files --others --exclude-standar
 staged() { git diff --cached --name-only --diff-filter=ACMR; }
 
 # vitest in the web container (no TTY: works from hooks and Claude Code)
-fe() { docker compose exec -T web npx vitest "$@"; }
+fe() {
+  local w free
+  if [ -n "${MOC_FE_WORKERS:-}" ]; then w="$MOC_FE_WORKERS"; else free="$(moc_free_mb)"; w="$(moc_workers_fe "$free")"; echo "tests: $w vitest worker(s), $(moc_gb "$free") GB free" >&2; fi
+  docker compose exec -T web npx vitest "$@" --maxWorkers "$w"
+}
 
 # Dedicated throwaway mongo (compose profile "test", tmpfs): the shared moc-mongo restarted under 4+ xdist workers.
 # MOC_TEST_MONGO=shared uses the app's own mongo instead. Stays up between runs (idle, 0.25 GB cache cap): `scripts/test.sh stop`.
@@ -61,13 +66,18 @@ run_backend() {   # run_backend <workers|""> <pytest args...>
 }
 
 workers_for() {   # workers_for <number of test files>; "all"-type runs pass 99
-  if [ -n "${MOC_TEST_N:-}" ]; then echo "$MOC_TEST_N"; elif [ "$1" -le 4 ]; then echo 0; else echo 4; fi
+  if [ -n "${MOC_TEST_N:-}" ]; then echo "$MOC_TEST_N"; return; fi
+  if [ "$1" -le 4 ]; then echo 0; return; fi   # small selection: serial, no need to measure
+  local free n; free="$(moc_free_mb)"; n="$(moc_workers_be "$1" "$free")"
+  if [ "$1" -gt 4 ] && [ "$n" -eq 0 ]; then echo "tests: WARNING only $(moc_gb "$free") GB RAM free, running serial" >&2; fi
+  echo "tests: $n worker(s) (0 = serial), $(moc_gb "$free") GB free" >&2
+  echo "$n"
 }
 
 case "$mode" in
   stop) docker compose --profile test rm -sf mongo-test ;;
-  all) run_backend "${MOC_TEST_N:-4}" tests ;;
-  full) run_backend "${MOC_TEST_N:-4}" -m "slow or not slow" --timeout=120 tests ;;
+  all) run_backend "$(workers_for 99)" tests ;;
+  full) run_backend "$(workers_for 99)" -m "slow or not slow" --timeout=120 tests ;;
   fast|staged)
     if [ "$mode" = fast ]; then list="$(changed)"; else list="$(staged)"; fi
     if [ "$mode" = staged ]; then
