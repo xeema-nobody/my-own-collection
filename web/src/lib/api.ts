@@ -175,6 +175,15 @@ export type DailyUpdateState = {
   stats?: { phase: string | null; summary: string | null; phases: { name: string; status: string; detail: string }[] };
   last_success: string | null; age_h: number | null; due: boolean;
 };
+/** Step 15C: `pop_fetch` job (fields absent before the first run). */
+export type PopFetchState = {
+  id?: string; status?: "running" | "ok" | "partial" | "error" | "interrupted" | "cancelled"; started_at?: string; finished_at?: string | null;
+  error?: string | null; control?: string | null;
+  stats?: { grader: string; sets_total: number; sets_done: number; current: string | null; cards_updated: number; unmatched_n: number;
+    unmatched: { set: string; id: string; name: string | null; number: string | null; reason: string }[];
+    needs_confirm: { set_id: string; name: string; candidates: { name: string; url: string }[] }[]; errors: string[]; summary: string | null };
+} | null;
+export type PopGrader = { grader: string; via: "fetcher" | "extension"; label: string };
 export type AlertIn = {
   scope: string; item_id?: string; card_id?: string; wish_id?: string; op: string; threshold: number; days?: number;
   kind: string; include_estimated: boolean;
@@ -208,7 +217,10 @@ export type CollectionTotals = { stacks: number; cards: number; value: number; c
 export type GradeCell = { value: number; net: number | null; estimated: boolean; thin: boolean; sample_size: number | null;
   price_kind: string | null; source: string | null; grade_key_used: string | null; match: string };
 /** Population (Step 13, information only): copies graded at each grade by this grader; null = unknown, 0 = a real zero. */
-export type GradePop = { "8": number | null; "9": number | null; "10": number | null; total: number | null; as_of: string | null };
+export type GradePop = { "8": number | null; "9": number | null; "10": number | null; total: number | null; as_of: string | null;
+  /** Step 15: where the numbers come from. `official` = the grader's own report (cgc, psa ...), else the PriceCharting copy.
+   *  `top` = Pristine / Perfect / Black Label counts, tooltip only, never part of the "10". */
+  source?: string | null; official?: boolean; top?: Record<string, number> | null; url?: string | null };
 export type GradeUpside = { company: string; fee: number; raw_unit: number | null; grades: Record<"8" | "9" | "10", GradeCell | null>;
   best_net: number | null; worth: boolean; pop?: GradePop };
 export type GradingDefaults = { company: string; fee: number; min_net: number };
@@ -427,6 +439,14 @@ export const api = {
   alertUnread: () => req<{ count: number }>("/api/alerts/unread-count"),
   evaluateAlerts: () => req<{ fired: number; listings?: { price_moves: number; sold_comps: number } }>("/api/alerts/evaluate", { method: "POST" }),
   dailyUpdate: () => req<{ started: boolean }>("/api/admin/daily-update", { method: "POST" }),
+  popGraders: () => req<PopGrader[]>("/api/admin/pop-graders"),
+  popFetch: (b: { grader: string; scope: "owned" | "sets"; set_ids?: string[] }) =>
+    req<{ started: boolean }>("/api/admin/pop-fetch", { method: "POST", body: JSON.stringify(b) }),
+  popFetchCurrent: () => req<PopFetchState>("/api/admin/pop-fetch/current"),
+  popFetchControl: (action: "pause" | "resume" | "cancel") =>
+    req<{ ok: boolean }>("/api/admin/pop-fetch/control", { method: "POST", body: JSON.stringify({ action }) }),
+  popSetConfirm: (b: { grader: string; set_id: string; url: string }) =>
+    req<{ url: string; confirmed: boolean }>("/api/admin/pop-sets", { method: "POST", body: JSON.stringify(b) }),
   dailyUpdateCurrent: () => req<DailyUpdateState>("/api/admin/daily-update/current"),
   snapshot: () => req<any>("/api/admin/snapshot", { method: "POST" }),
   scanMe: () => req<{ ok: boolean }>("/api/scan/me"),

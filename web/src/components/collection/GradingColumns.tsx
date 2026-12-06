@@ -24,16 +24,23 @@ export function fmtPop(n: number | null | undefined): string {
 
 const popDate = (iso: string | null) => iso ? iso.slice(0, 10) : null;
 
-/** Tooltip / drawer text for one grade's population: exact count, share of all graded copies, as-of date. */
+const SOURCE_LABEL: Record<string, string> = { cgc: "CGC", psa: "PSA", bgs: "BGS", ace: "ACE" };
+/** `~` marks a PriceCharting estimate; the grader's own report has no marker (Step 15D). */
+export const popMark = (pop: GradePop | null | undefined) => pop && pop.official === false && pop.source ? "~" : "";
+
+/** Tooltip / drawer text for one grade's population: exact count, share of all graded copies, source + date. */
 export function popTip(company: string, grade: string, pop: GradePop | null | undefined): string {
   const n = pop?.[grade as "8" | "9" | "10"];
-  if (n == null) return `No ${company} population yet: use "Fetch prices" for this card`;
+  if (n == null) return `No ${company} population yet: use "Fetch population" in Settings > Prices, or "Fetch prices" for this card`;
   const share = pop?.total ? ` (${Math.round(n / pop.total * 100)} % of ${pop.total.toLocaleString("en-US")} graded)` : "";
   const d = popDate(pop?.as_of ?? null);
+  const who = pop?.official ? `${SOURCE_LABEL[pop.source ?? ""] ?? pop.source} pop report` : "PriceCharting estimate";
+  const top = grade === "10" && pop?.top
+    ? Object.entries(pop.top).filter(([, v]) => v).map(([k, v]) => `+${v.toLocaleString("en-US")} ${k[0].toUpperCase()}${k.slice(1)} 10`).join(", ") : "";
   return [`${company} ${grade}: ${n.toLocaleString("en-US")} graded${share}`,
-    d ? `as of ${d}, PriceCharting` : "PriceCharting",
-    grade === "10" && company !== "PSA" ? "plain 10: Pristine / Black Label are not split out" : null,
-    "per card print, not per variant"].filter(Boolean).join(" · ");
+    d ? `${who}, ${d}` : who,
+    grade === "10" && company !== "PSA" ? (top ? `plain 10 only (${top} not counted)` : "plain 10 only: Pristine / Black Label are not counted") : null,
+    pop?.official ? null : "per card print, not per variant"].filter(Boolean).join(" · ");
 }
 
 /** One grade of one stack: graded price of a copy, with the net after raw price and fee underneath,
@@ -42,7 +49,7 @@ export function GradeCellView({ cell, pop, grade, company }: {
   cell: GradeCell | null | undefined; pop?: GradePop | null; grade?: string; company?: string;
 }) {
   const popLine = pop && grade && company
-    ? <div className="whitespace-nowrap text-xs text-muted" title={popTip(company, grade, pop)}>pop {fmtPop(pop[grade as "8" | "9" | "10"])}</div> : null;
+    ? <div className="whitespace-nowrap text-xs text-muted" title={popTip(company, grade, pop)}>pop {popMark(pop)}{fmtPop(pop[grade as "8" | "9" | "10"])}</div> : null;
   if (!cell) return <div><span className="text-muted" title="No graded price">—</span>{popLine}</div>;
   return <div title={tip(cell)}>
     <span className="inline-flex items-center justify-end gap-1">
@@ -98,7 +105,7 @@ export function GradingLines({ u }: { u: GradeUpside }) {
             {c.thin && <span className="text-xs text-muted">thin{c.sample_size ? `: ${c.sample_size} sold` : ""}</span>}</>
             : <span className="text-muted">no graded price</span>}
           {u.pop && <span className="whitespace-nowrap text-xs text-muted" title={popTip(u.company, g, u.pop)}>
-            pop {fmtPop(u.pop[g])}{u.pop[g] != null && u.pop.total ? ` · ${Math.round(u.pop[g]! / u.pop.total * 100)} %` : ""}</span>}</div>;
+            pop {popMark(u.pop)}{fmtPop(u.pop[g])}{u.pop[g] != null && u.pop.total ? ` · ${Math.round(u.pop[g]! / u.pop.total * 100)} %` : ""}</span>}</div>;
       })}
       {none && <p className="text-xs text-muted">No graded price yet: use "Fetch prices for this stack" above.</p>}
     </section>);

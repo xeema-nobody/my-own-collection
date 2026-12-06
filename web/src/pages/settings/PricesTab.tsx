@@ -6,6 +6,7 @@ import { useGame } from "../../lib/game";
 import FetcherBadge from "../../components/FetcherBadge";
 import FetchProgress from "../../components/FetchProgress";
 import BulkFetch from "../../components/BulkFetch";
+import PopFetch from "../../components/PopFetch";
 import { Badge, Button, Checkbox, Chip, Section, SegmentedControl, Table, THead, Td, Th, Tr } from "../../components/ui";
 
 type Scope = "sets" | "missing";
@@ -49,6 +50,9 @@ export default function PricesTab({ status, jobs, picked }: { status: UseQueryRe
     <div className="space-y-4">
       <Section title="Fetch all prices">
         <BulkFetch />
+      </Section>
+      <Section title="Fetch population">
+        <PopFetch pickedSets={ids} />
       </Section>
       <Section title="Price fetching" actions={<FetcherBadge />}>
         <p className="mb-3 text-sm text-muted">Sold and graded prices from PriceCharting, Cardmarket and alt.xyz through the host fetcher (24 h cache). Runs on demand only.</p>

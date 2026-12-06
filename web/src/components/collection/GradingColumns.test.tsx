@@ -43,7 +43,16 @@ describe("GradingColumns", () => {
     expect(line).toHaveClass("text-muted", "whitespace-nowrap");
     expect(line).toHaveAttribute("title", expect.stringContaining("5,563"));
     expect(line).toHaveAttribute("title", expect.stringContaining("25 % of 22,156"));
-    expect(line).toHaveAttribute("title", expect.stringContaining("as of 2026-12-01, PriceCharting"));
+    expect(line).toHaveAttribute("title", expect.stringContaining("PriceCharting estimate, 2026-12-01"));
+  });
+  it("cell: official report has no ~, source + date + Pristine count in the tooltip; PriceCharting gets ~", () => {
+    const official = { ...pop, source: "cgc", official: true, top: { pristine: 172 }, as_of: "2026-12-10T00:00:00+00:00" };
+    const { rerender } = render(<GradeCellView cell={cell()} pop={official} grade="10" company="CGC" />);
+    const line = screen.getByText("pop 5.6k");
+    expect(line).toHaveAttribute("title", expect.stringContaining("CGC pop report, 2026-12-10"));
+    expect(line).toHaveAttribute("title", expect.stringContaining("+172 Pristine 10"));
+    rerender(<GradeCellView cell={cell()} pop={{ ...pop, source: "pricecharting", official: false }} grade="10" company="CGC" />);
+    expect(screen.getByText("pop ~5.6k")).toHaveAttribute("title", expect.stringContaining("PriceCharting estimate"));
   });
   it("cell: pop follows the grade and company, BGS/CGC 10 says plain 10", () => {
     const { rerender } = render(<GradeCellView cell={cell()} pop={pop} grade="9" company="PSA" />);

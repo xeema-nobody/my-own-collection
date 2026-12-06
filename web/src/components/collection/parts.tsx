@@ -7,7 +7,7 @@ export function whyEstimated(i: any): string {
   if (i.match === "bucket") why.push(`company-agnostic ${i.grade_key_used} price, not ${i.grading?.company} ${i.grading?.grade}`);
   else if (i.match === "lower") why.push(`no ${i.grading?.company} ${i.grading?.grade} price, using lower grade ${i.grade_key_used}`);
   else if (i.match === "needs_graded_price") why.push("no graded price yet, not counted");
-  if (i.estimated && i.match === "exact") why.push("variant price missing, used another variant");
+  if (i.estimated && i.match === "exact") why.push("base print price, no price for this variant");
   return why.join("; ");
 }
 
