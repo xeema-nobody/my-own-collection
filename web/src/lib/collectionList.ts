@@ -9,7 +9,7 @@ export const FILTER_KEYS = ["q", "set", "rarity", "type", "language", "condition
   "price_min", "price_max", "pl", "sale", "platform", "has_photos", "needs_price", "stale", "cost_missing", "place", "in_own", "worth_grading"] as const;
 /** What a saved preset covers: the filters plus the sort. */
 export const PRESET_KEYS = [...FILTER_KEYS, "sort", "order"] as const;
-export const DEFAULT_DESC = ["added", "value", "cost", "pl", "qty", "updated", "listed", "upside", "published"];
+export const DEFAULT_DESC = ["added", "value", "cost", "pl", "qty", "updated", "fetched", "listed", "upside", "published"];
 
 export const SORT_OPTIONS = [
   { value: "added", label: "Date added" }, { value: "value", label: "Value" }, { value: "cost", label: "Cost" },

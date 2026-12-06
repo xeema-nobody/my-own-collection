@@ -29,12 +29,15 @@ export function Value({ i, plain = false }: { i: any; plain?: boolean }) {
   if (i.needs_price) return <Badge tone="warn" title="A slab is not worth its raw copy, so it is left out of totals until a graded price is fetched">needs price</Badge>;
   if (i.value == null) return <span className="text-muted" title="No price for this grade">no price</span>;
   const why = whyEstimated(i);
-  const fetched = fetchedLabel(i);
-  return <span className="inline-flex flex-col items-end" title={i.headline_rule ?? ""}>
-    <span className="inline-flex items-center justify-end gap-1.5">
-      {why && <span title={why} className="text-warn">≈</span>}<span className="font-semibold">{money(i.value)}</span>
-      {!plain && <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge>}</span>
-    {plain && fetched && <span className="text-xs text-muted" title="When this price was last fetched">fetched {fetched}</span>}</span>;
+  return <span className="inline-flex items-center justify-end gap-1.5" title={i.headline_rule ?? ""}>
+    {why && <span title={why} className="text-warn">≈</span>}<span className="font-semibold">{money(i.value)}</span>
+    {!plain && <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge>}</span>;
+}
+
+/** Singles "Fetched" cell: when the price behind the value was last fetched (own sortable column next to Value). */
+export function FetchedCell({ i }: { i: any }) {
+  const f = i.value == null ? null : fetchedLabel(i);
+  return f ? <span className="whitespace-nowrap text-xs text-muted" title="When this price was last fetched">{f}</span> : <span className="text-muted">—</span>;
 }
 
 export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${variantTag(i.variant) ? `${variantTag(i.variant)} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : i.condition}`;

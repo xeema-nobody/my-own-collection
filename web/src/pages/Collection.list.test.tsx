@@ -63,6 +63,18 @@ describe("Collection list: filters, totals, views, presets", () => {
     renderPage(<Collection />);
     expect(await screen.findByRole("list", { name: "Collection grid" })).toBeInTheDocument();   // choice survives a remount
   });
+  it("Singles: a sortable Fetched column next to Value shows when the price was fetched (observed day for old data)", async () => {
+    const fn = setup({ "/api/collection": { items: [row("s1", { fetched_at: "2026-12-06T14:32:00Z" }), row("s2", { observed_on: "2026-11-02" })], total: 2, totals } });
+    renderPage(<Collection />);
+    await screen.findByText("Card s1");
+    expect(screen.getByRole("columnheader", { name: "Value" })).toBeInTheDocument();             // Value stays
+    const rows = screen.getAllByRole("row");
+    expect(within(rows[2]).getByText("2026-11-02")).toBeInTheDocument();                           // no fetch time: observed day
+    expect(within(rows[1]).queryByText(/fetched/i)).toBeNull();                                    // the caption moved out of the Value cell
+    await userEvent.click(screen.getByRole("button", { name: "Fetched" }));
+    await waitFor(() => expect(calls(fn).some((u) => u.includes("sort=fetched"))).toBe(true));
+    expect(screen.getByRole("columnheader", { name: "Fetched" })).toHaveAttribute("aria-sort", "descending");   // newest first by default
+  });
   it("built-in preset applies its filters and shows as active", async () => {
     const fn = setup();
     renderPage(<Collection />);

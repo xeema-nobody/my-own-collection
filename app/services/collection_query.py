@@ -3,13 +3,14 @@
 Pure functions over the cached rows (services/valuation_cache.py), so a warm request costs a few ms
 even at 10k stacks. Money = integer cents. Rows are read-only."""
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
 
 from app.providers.catalog.common import norm
 from app.services import acquisition, ownership, placement, sale
 from app.services.collection import present
 
-SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "asking", "listed", "place", "upside", "published")
-DEFAULT_DESC = {"published", "added", "value", "unit", "cost", "pl", "qty", "updated", "listed", "upside"}
+SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "fetched", "asking", "listed", "place", "upside", "published")
+DEFAULT_DESC = {"published", "added", "value", "unit", "cost", "pl", "qty", "updated", "fetched", "listed", "upside"}
 
 
 @dataclass
@@ -67,6 +68,17 @@ def _updated(r: dict) -> str | None:
         return str(r["observed_on"])[:10]
     a = r.get("as_of")
     return a.strftime("%Y-%m-%d") if a is not None and hasattr(a, "strftime") else None
+
+
+def _fetched(r: dict) -> str | None:
+    """When the price behind the value was last fetched, as sortable ISO text (UTC, to the second); old data without a
+    fetch time falls back to its observation day (what the Singles cell shows). None = no price."""
+    t = r.get("fetched_at")
+    if isinstance(t, datetime):
+        t = (t.astimezone(timezone.utc) if t.tzinfo else t).strftime("%Y-%m-%dT%H:%M:%S")
+    if t:
+        return str(t)[:19]
+    return str(r["observed_on"])[:10] if r.get("observed_on") else None
 
 
 def _card(r: dict) -> dict:
@@ -156,6 +168,7 @@ SORT_KEYS = {
     "set": lambda r: ((_card(r).get("set") or {}).get("name", ""), _card(r).get("number_sort", 0), _card(r).get("number", ""))
         if _card(r) else None,
     "updated": _updated,
+    "fetched": _fetched,
     "published": lambda r: 1 if sale.status_of(r["item"]) == "listed" else 0,   # published first (desc default)
     "asking": lambda r: sale.listed_base(r["item"]) or None,
     "listed": lambda r: max((l.get("listed_at") or "" for l in sale.sale_of(r["item"]).get("listings") or []),

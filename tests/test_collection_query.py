@@ -140,6 +140,17 @@ def test_grade_str():
     assert (cq.grade_str(9.0), cq.grade_str(9.5), cq.grade_str(10)) == ("9", "9.5", "10")
 
 
+def test_sort_by_fetched_time_newest_first_missing_last():
+    """`fetched`: when the price behind the value was last fetched (datetime or ISO text; old data falls back to its observed day)."""
+    mk = lambda i, **kw: {"item": {"_id": i, "quantity": 1}, "value": 1, "observed_on": None, "fetched_at": None, **kw}
+    rows = [mk("a", fetched_at=datetime(2026, 12, 6, 9, 0)), mk("b", fetched_at="2026-12-06T14:32:00+00:00"),
+            mk("c", observed_on="2026-12-01"), mk("d"), mk("e", fetched_at=datetime(2026, 12, 5, 23, 0))]
+    got = lambda order=None: [r["item"]["_id"] for r in cq.sort_rows(rows, "fetched", order)]
+    assert got() == ["b", "a", "e", "c", "d"]            # newest first by default, no data last
+    assert got("asc") == ["c", "e", "a", "b", "d"]        # oldest first, no data still last
+    assert "fetched" in cq.SORTS
+
+
 # ---- valuation cache ----
 
 async def test_cache_reuses_until_bump(world, monkeypatch):
