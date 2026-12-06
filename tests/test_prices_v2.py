@@ -195,3 +195,64 @@ async def test_price_history_filters(client, db):
     assert tp["market_base"] == 1800 and tp["base_currency"] == "EUR"
     g = (await client.get("/api/cards/pokemon:m-1/prices", params={"grade_key": "PSA10"})).json()
     assert [p["source"] for p in g] == ["pricecharting"]
+
+
+# --- Step 16A: a variant is never valued at the base print price without the estimated flag ---
+
+def _card(**lp):
+    return {"_id": "pokemon:x-1", "variants": ["normal", "reverseHolofoil"], "latest_price": lp}
+
+
+def _slot(price, cur="USD"):
+    return {"market": price, "currency": cur, "as_of": None, "observed_on": "2026-12-06"}
+
+
+RATES = {"USD": 1.0, "EUR": 1.0}
+
+
+def test_price_for_exact_variant_slot_wins():
+    c = _card(tcgplayer={"market": {"raw": {"normal": _slot(100), "reverseHolofoil": _slot(400)}}})
+    assert price_for(c, "tcgplayer", "reverseHolofoil", RATES) == (400, False)
+    assert price_for(c, "tcgplayer", "reverse", RATES) == (400, False)  # TCGdex spelling folds on the canonical key
+
+
+def test_price_for_reverse_on_base_only_slot_is_estimated():
+    c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}})
+    assert price_for(c, "pricecharting", "reverseHolofoil", RATES) == (100, True)
+    assert price_for(c, "pricecharting", "pokeBall", RATES) == (100, True)
+
+
+def test_price_for_normal_on_base_slot_is_not_estimated():
+    c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}})
+    for v in (None, "normal", "holofoil"):
+        assert price_for(c, "pricecharting", v, RATES) == (100, False)
+
+
+def test_price_for_single_variant_card_uses_base_slot_unflagged():
+    c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}}) | {"variants": ["reverseHolofoil"]}
+    assert price_for(c, "pricecharting", "reverseHolofoil", RATES) == (100, False)
+    c["variants"] = []
+    assert price_for(c, "pricecharting", "reverseHolofoil", RATES) == (100, False)
+
+
+async def test_valuation_prefers_exact_variant_source_over_preferred_base_source():
+    from app.services.valuation import resolve_item
+    c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}},
+              tcgplayer={"market": {"raw": {"normal": _slot(100), "reverseHolofoil": _slot(450)}}})
+    r = resolve_item(c, {"quantity": 2, "variant": "reverseHolofoil", "grading": None}, RATES, [])
+    assert (r["value"], r["source"], r["estimated"]) == (900, "tcgplayer", False)
+
+
+async def test_valuation_reverse_with_only_base_price_is_estimated():
+    from app.services.valuation import resolve_item
+    c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}})
+    r = resolve_item(c, {"quantity": 1, "variant": "reverseHolofoil", "grading": None}, RATES, [])
+    assert (r["value"], r["source"], r["estimated"]) == (100, "pricecharting", True)
+
+
+async def test_valuation_reverse_with_no_price_is_none_and_normal_unchanged():
+    from app.services.valuation import resolve_item
+    c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}})
+    assert resolve_item(_card(), {"quantity": 1, "variant": "reverseHolofoil", "grading": None}, RATES, [])["value"] is None
+    r = resolve_item(c, {"quantity": 1, "variant": "normal", "grading": None}, RATES, [])
+    assert (r["value"], r["estimated"]) == (100, False)

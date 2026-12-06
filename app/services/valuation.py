@@ -81,9 +81,10 @@ def _stale(entry: dict, cfg, now: datetime) -> bool:
 
 
 def _market_hit(card, item, grade, rates, cfg, only, now):
-    """First fresh market price in source preference order, else the first stale one."""
-    stale = None
-    for src in ([only] if only else _sources(card, cfg)):
+    """Best market price: fresh before stale, then this variant's own price before an estimate (base print or
+    another variant), then source preference order (Step 16A)."""
+    best, best_key = None, None
+    for i, src in enumerate([only] if only else _sources(card, cfg)):
         entry, est = price_entry(card, src, item.get("variant"), grade, "market")
         v, _ = price_for(card, src, item.get("variant"), rates, grade, "market")
         if v is None:
@@ -91,10 +92,10 @@ def _market_hit(card, item, grade, rates, cfg, only, now):
         hit = {"value": v, "kind": "market", "thin": False, "source": src, "sample_size": None,
                "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"),
                "stale": _stale(entry, cfg, now)}
-        if not hit["stale"]:
-            return hit
-        stale = stale or hit
-    return stale
+        key = (hit["stale"], est, i)
+        if best_key is None or key < best_key:
+            best, best_key = hit, key
+    return best
 
 
 def _price_at(card, item, grade, rates, sales, cfg, only, now=None):
@@ -115,13 +116,17 @@ def _price_at(card, item, grade, rates, sales, cfg, only, now=None):
         return {"value": round(median(c for _, c, _ in last)), "kind": "sold", "thin": True,
                 "source": "+".join(sorted({s for *_, s in last})), "sample_size": len(last),
                 "variant_est": False, "as_of": last[0][0], "observed_on": None, "stale": False}
+    best = None
     for src in ([only] if only else _sources(card, cfg)):
         v, est = price_for(card, src, variant, rates, grade, "sold")
-        if v is not None:
-            entry, _ = price_entry(card, src, variant, grade, "sold")
-            return {"value": v, "kind": "sold", "thin": True, "source": src, "sample_size": None,
-                    "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"),
-                    "stale": False}
+        if v is not None and (best is None or (est, ) < (best[1], )):
+            best = (src, est, v)
+    if best:
+        src, est, v = best
+        entry, _ = price_entry(card, src, variant, grade, "sold")
+        return {"value": v, "kind": "sold", "thin": True, "source": src, "sample_size": None,
+                "variant_est": est, "as_of": entry.get("as_of"), "observed_on": entry.get("observed_on"),
+                "stale": False}
     return None
 
 

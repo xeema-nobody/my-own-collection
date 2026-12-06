@@ -11,6 +11,7 @@ from pymongo import UpdateOne
 from app.services import valuation_cache
 from app.providers.catalog.common import extract_prices
 from app.services.fx import convert, rates_to_base
+from app.services.variants import ALIASES, canonical, is_base_print
 
 NO_VARIANT = "_"  # latest_price slot for variant=None
 BEST_SOURCES = ("cardmarket", "tcgplayer")  # headline price preference
@@ -122,19 +123,21 @@ async def store_scraped_points(db, card_id: str, points: list[dict], observed_on
 
 def price_entry(card: dict, source: str, variant: str | None, grade_key: str = "raw",
                 kind: str = "market") -> tuple[dict | None, bool]:
-    """Stored latest_price entry for one slot; bool = variant fallback (estimated)."""
+    """Stored latest_price entry for one slot; bool = estimated (not this variant's own price).
+
+    Order: the exact variant slot; the no-variant slot `_` (unflagged only when the copy is the base print,
+    see `variants.is_base_print`, else flagged: it is the base print's price); the source's first variant, flagged."""
     variants = ((((card.get("latest_price") or {}).get(source) or {}).get(kind) or {})
                 .get(grade_slot(grade_key)) or {})
     if not variants:
         return None, False
-    v = variants.get(variant_slot(variant))
-    est = False
-    if v is None:
-        if NO_VARIANT in variants:  # source has one price for every variant
-            v = variants[NO_VARIANT]
-        else:
-            v, est = next(iter(variants.values())), True
-    return v, est
+    canon = canonical(variant)
+    for key in dict.fromkeys((variant_slot(variant), variant_slot(canon), *(a for a, c in ALIASES.items() if c == canon))):
+        if key in variants:
+            return variants[key], False
+    if NO_VARIANT in variants:
+        return variants[NO_VARIANT], not is_base_print(variant, card.get("variants"))
+    return next(iter(variants.values())), True
 
 
 def price_for(card: dict, source: str, variant: str | None, rates: dict, grade_key: str = "raw",
