@@ -122,7 +122,7 @@ async def api(db):
 
 async def test_api_graders_confirm_and_validation(api, db):
     await seed(db, cards=False)
-    assert (await api.get("/api/admin/pop-graders")).json() == [{"grader": "CGC", "via": "fetcher", "label": "CGC"}]
+    assert {"grader": "CGC", "via": "fetcher", "label": "CGC"} in (await api.get("/api/admin/pop-graders")).json()
     assert (await api.post("/api/admin/pop-fetch", json={"grader": "xyz"})).status_code == 400
     bad = await api.post("/api/admin/pop-sets", json={"grader": "CGC", "set_id": "sv3pt5", "url": "https://evil.example/x/1/"})
     assert bad.status_code == 400

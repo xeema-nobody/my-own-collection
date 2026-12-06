@@ -10,7 +10,7 @@ from app.providers.price.match import norm
 # variant words that mark a special print, not the base card of the set
 SPECIAL = ("metal", "reverse", "cosmos", "cracked", "stamp", "staff", "prerelease", "pre release", "promo", "premium",
            "jumbo", "poke ball", "master ball", "error", "misprint", "tournament", "winner", "champion", "league",
-           "pokemon center", "illustration contest", "build battle", "theme deck", "snow", "galaxy", "burger king")
+           "pokemon center", "illustration contest", "build battle", "theme deck", "snow", "galaxy", "burger king", "exclusive", "best buy", "target", "walmart", "costco")
 
 
 def _special(variant: str) -> bool:

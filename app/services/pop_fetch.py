@@ -29,6 +29,7 @@ class Cancelled(Exception):
 # grader -> how it is read. via "fetcher": the host fetcher; via "extension": the user's Chrome (services/pop_queue).
 GRADERS: dict[str, dict] = {
     "CGC": {"via": "fetcher", "site": "cgc", "source": "cgc", "label": "CGC"},
+    "PSA": {"via": "extension", "source": "psa", "label": "PSA"},
 }
 
 

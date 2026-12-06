@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import others, admin, alerts, cards, collection, completion, dashboard, deck_cards, deck_listings, decks, mtg_decks, mystery, openings, photos, places, sealed, publish, reprice, scan, wishlist
+from app.api import others, admin, alerts, cards, collection, completion, dashboard, deck_cards, deck_listings, decks, mtg_decks, mystery, openings, photos, places, pop, sealed, publish, reprice, scan, wishlist
 from app.config import DEFAULT_GAME, PLANNED_GAMES, enabled_games, settings
 from app.db.mongo import get_db, init_indexes
 from app.jobs.scheduler import start_scheduler
@@ -58,7 +58,7 @@ async def security_headers(request, call_next):
     return resp
 
 
-for r in (cards.router, collection.router, dashboard.router, wishlist.router, alerts.router, admin.router, scan.router, photos.router, publish.router, reprice.router, sealed.router, others.router, openings.router, deck_cards.router, decks.router, mtg_decks.router, deck_listings.router, places.router, completion.router, mystery.router):
+for r in (cards.router, collection.router, dashboard.router, wishlist.router, alerts.router, admin.router, scan.router, photos.router, publish.router, pop.router, reprice.router, sealed.router, others.router, openings.router, deck_cards.router, decks.router, mtg_decks.router, deck_listings.router, places.router, completion.router, mystery.router):
     app.include_router(r)
 
 

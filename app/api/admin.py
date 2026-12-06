@@ -12,7 +12,8 @@ from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
 from app.db import migrate_game_v1, migrate_ownership_v1
 from app.services.snapshots import take_all
-from app.services import daily_update, pop_fetch
+from app.services import daily_update, pop_fetch, pop_queue
+from app.providers.pop import psa as pop_psa
 from app.providers.pop import cgc as pop_cgc
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -219,9 +220,12 @@ async def pop_fetch_run(body: PopFetchIn):
         info = pop_fetch.grader_info(g)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    if info["via"] != "fetcher":
-        raise HTTPException(400, f"{g} is read through the browser extension, use the extension queue")
     await ensure_idle(pop_fetch.TYPE)
+    if info["via"] == "extension":   # the run is worked by the extension in the user's Chrome; the UI opens `open_url`
+        try:
+            return {"started": True, **await pop_queue.start_run(g, body.scope, body.set_ids)}
+        except jobs_svc.JobRunning:
+            raise HTTPException(409, "pop_fetch already running") from None
     spawn(pop_fetch.run(g, body.scope, body.set_ids))
     return {"started": True}
 
@@ -233,6 +237,8 @@ async def pop_fetch_current():
 
 @router.post("/pop-fetch/control")
 async def pop_fetch_control(body: FetchControlIn):
+    if body.action == "cancel" and await pop_queue.cancel_run(get_db()):
+        return {"ok": True}
     if not await jobs_svc.set_control(get_db(), pop_fetch.TYPE, body.action):
         raise HTTPException(409, "no population fetch running")
     return {"ok": True}
@@ -242,7 +248,7 @@ async def pop_fetch_control(body: FetchControlIn):
 async def pop_set_confirm(body: PopSetIn):
     """Confirm (or correct) which grader page is our set, when the automatic mapping found none or several."""
     g = body.grader.upper()
-    if g != "CGC" or not pop_cgc.valid_set_url(body.url):
+    if g not in pop_fetch.GRADERS or not {"CGC": pop_cgc, "PSA": pop_psa}[g].valid_set_url(body.url):
         raise HTTPException(400, "not a population report set page of that grader")
     s = await get_db().sets.find_one({"external_id": body.set_id})
     if not s:
