@@ -6,8 +6,11 @@
 # when a staged web file also has unstaged changes. Escape hatch: git commit --no-verify. No TTY needed, no background processes.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# one test run at a time; scripts/test.sh staged below inherits the lock through MOC_TEST_LOCK_HELD
+. scripts/moc-lock.sh
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
+moc_lock
 
 if echo "$staged" | grep -qE '^(app/.*\.py|tests/.*\.py)$'; then
   echo "pre-commit: backend tests for staged files (index snapshot)" >&2

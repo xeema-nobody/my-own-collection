@@ -10,10 +10,15 @@
 #   scripts/test.sh stop            stop + remove the throwaway test mongo (it starts on demand and stays up)
 #   MOC_TEST_MONGO=shared           use the app's own mongo instead of the throwaway one
 #   MOC_TEST_N=0|2|auto             force the xdist worker count (default: serial for <= 4 test files, else 4; with MOC_TEST_MONGO=shared use <= 2: 4+ workers restarted the shared mongo)
+#   one run at a time: a second one waits (scripts/moc-lock.sh; MOC_TEST_NOLOCK=1 skips, stale locks of dead PIDs are removed)
 # Staged-file variant for the pre-commit hook: scripts/test.sh staged (see .githooks/pre-commit, docs/test-speed.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-fast}"
+# one test run at a time (Step 17B); `stop` does not need it
+# shellcheck source=scripts/moc-lock.sh
+. scripts/moc-lock.sh
+[ "$mode" = stop ] || moc_lock
 
 # changed (or staged) files -> backend test files to run
 backend_files() {
@@ -43,7 +48,7 @@ ensure_test_mongo() {
 run_backend() {   # run_backend <workers|""> <pytest args...>
   local n="$1"; shift
   local src="${SRC_ROOT:-$PWD}"   # the working tree, or an export of the git index (staged mode)
-  local mounts=(-e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app")
+  local mounts=(-e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app" -v "$src/scripts:/code/scripts:ro")
   local run='n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"'
   if [ "${MOC_TEST_MONGO:-}" = shared ]; then
     # the app's own mongo (credentials only known to the `app` service): runtime image, tools installed per run
@@ -66,14 +71,14 @@ case "$mode" in
   fast|staged)
     if [ "$mode" = fast ]; then list="$(changed)"; else list="$(staged)"; fi
     if [ "$mode" = staged ]; then
-      # Test what will be committed, not the working tree: export the index (tests/, app/, lan/, pytest.ini) to a temp dir
+      # Test what will be committed, not the working tree: export the index (tests/, app/, lan/, scripts/, pytest.ini) to a temp dir
       # inside .git (always a Docker-shared path, never committed) and mount that instead of the live folders.
       SRC_ROOT="$(git rev-parse --absolute-git-dir)/moc-staged-tree"; export SRC_ROOT
       rm -rf "$SRC_ROOT"; mkdir -p "$SRC_ROOT"
-      git checkout-index --prefix="$SRC_ROOT/" -- pytest.ini $(git ls-files tests app lan)
+      git checkout-index --prefix="$SRC_ROOT/" -- pytest.ini $(git ls-files tests app lan scripts)
       # tests/private is git-ignored (slow OCR samples only); lan/ may hold only ignored files: mounts need the folders
       mkdir -p "$SRC_ROOT/lan"
-      trap 'rm -rf "$SRC_ROOT"' EXIT
+      trap 'rm -rf "$SRC_ROOT"; [ -z "${MOC_LOCK_PATH:-}" ] || rm -rf "$MOC_LOCK_PATH"' EXIT   # replaces the lock trap: release it here too
     fi
     files=(); while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(backend_files "$list")
     if [ ${#files[@]} -eq 0 ]; then echo "no changed tests / matching services: pass files, or use 'all'" >&2; exit 0; fi
