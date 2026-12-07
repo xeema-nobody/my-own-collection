@@ -8,7 +8,7 @@ import PlacePicker from "../PlacePicker";
 import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";
 import { errorText } from "../QueryState";
-import { Button, Drawer, Field, Input } from "../ui";
+import { Button, Drawer, Field, Input, MoneyInput } from "../ui";
 
 /** Add a manual item (sleeves, accessories...): a name and a price per unit that you set yourself. */
 export default function AddOther({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -40,7 +40,7 @@ export default function AddOther({ open, onClose }: { open: boolean; onClose: ()
         <PlacePicker value={place} onChange={setPlace} />
         <Field label="Name"><Input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ultra Pro sleeves" /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Price per unit (€)"><Input aria-label="Price per unit" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="no price yet" /></Field>
+          <MoneyInput label="Price per unit (€)" aria-label="Price per unit" value={price} onChange={setPrice} placeholder="no price yet" />
           <Field label="Quantity"><Input aria-label="Quantity" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
         </div>
         <AcquiredForm hideSubmit initial={{ type: "purchased", price: null, currency: "EUR", date: null, source: null }} qty={parseInt(qty, 10) || 1} onChange={setAcq} />
