@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { parseEuros } from "../lib/money";
 import type { AcqType, Acquired, AcquiredPatch } from "../lib/api";
-import { Badge, Button, Field, Input, SegmentedControl, Select } from "./ui";
+import { Badge, Button, Field, Input, MoneyInput, SegmentedControl, Select } from "./ui";
 
 export const ACQ_TYPES: { value: AcqType; label: string }[] = [
   { value: "purchased", label: "Purchased" }, { value: "pulled", label: "Pulled" }, { value: "traded", label: "Traded" },
@@ -57,9 +57,8 @@ export default function AcquiredForm({ initial, qty = 1, bulk = false, busy, sub
         <Field label="Currency">
           <Select aria-label="Currency" value={f.currency} allLabel={bulk ? "Keep current" : undefined} onChange={(v) => up({ currency: v })} options={CURRENCIES} />
         </Field>
-        <Field label={total ? `Total paid for ${qty} ${qty === 1 ? "copy" : "copies"}` : bulk ? "Price per copy (blank = keep)" : "Price per copy"}>
-          <Input aria-label="Price" type="number" step="0.01" min="0" value={f.price} onChange={(e) => up({ price: e.target.value })} />
-        </Field>
+        <MoneyInput numeric label={total ? `Total paid for ${qty} ${qty === 1 ? "copy" : "copies"}` : bulk ? "Price per copy (blank = keep)" : "Price per copy"}
+          aria-label="Price" value={f.price} onChange={(v) => up({ price: v })} />
         <Field label="Date">
           <Input aria-label="Date" type="date" value={f.date} onChange={(e) => up({ date: e.target.value })} />
         </Field>
