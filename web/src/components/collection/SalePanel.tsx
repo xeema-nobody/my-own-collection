@@ -4,7 +4,7 @@ import { api, copyStatus, money, photoUrl, type Listing, type Photo, type Platfo
 import { parseEuros } from "../../lib/money";
 import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
-import { Badge, Button, Field, Input, Select } from "../ui";
+import { Badge, Button, Field, Input, MoneyInput, Select } from "../ui";
 import { AFTER_UPLOAD_HINT, MarkAsPublished, afterUpload, useMarkPublished } from "./PublishQueue";
 import { afterListingChange } from "../../lib/invalidate";
 
@@ -103,10 +103,10 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
         <>
           {rows.map((r, i) => <div key={i} className="grid gap-2 rounded border border-line p-2 sm:grid-cols-3">
             <Field label="Platform"><Select aria-label={`Platform ${i + 1}${sfx}`} value={r.platform} onChange={(v) => upd(i, { platform: v as Platform })} options={PLATFORMS} /></Field>
-            <Field label="Asking per copy (EUR)"><Input aria-label={`Asking price ${i + 1}${sfx}`} type="number" step="0.01" min="0" value={r.price} onChange={(e) => upd(i, { price: e.target.value })} /></Field>
+            <MoneyInput numeric label="Asking per copy (EUR)" aria-label={`Asking price ${i + 1}${sfx}`} value={r.price} onChange={(v) => upd(i, { price: v })} />
             <Field label="Listed on"><Input aria-label={`Listed on ${i + 1}${sfx}`} type="date" value={r.date} onChange={(e) => upd(i, { date: e.target.value })} /></Field>
             <Field label="Link"><Input aria-label={`Link ${i + 1}${sfx}`} value={r.url} placeholder="https://" onChange={(e) => upd(i, { url: e.target.value })} /></Field>
-            <Field label="Shipping assumed (EUR)"><Input aria-label={`Shipping ${i + 1}${sfx}`} type="number" step="0.01" min="0" value={r.shipping} onChange={(e) => upd(i, { shipping: e.target.value })} /></Field>
+            <MoneyInput numeric label="Shipping assumed (EUR)" aria-label={`Shipping ${i + 1}${sfx}`} value={r.shipping} onChange={(v) => upd(i, { shipping: v })} />
             <Field label="Notes"><Input aria-label={`Notes ${i + 1}${sfx}`} maxLength={300} value={r.notes} onChange={(e) => upd(i, { notes: e.target.value })} /></Field>
             <Button type="button" variant="ghost" size="sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove listing</Button>
           </div>)}
