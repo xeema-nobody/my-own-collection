@@ -17,8 +17,9 @@ export const SECTIONS: Section[] = [
   { id: "decks", label: "Decks", path: "/decks", prefixes: ["/decks"], visible: (f) => f.deckCards, children: [
     { label: "Deck cards", path: "/decks/cards" }, { label: "My decks", path: "/decks" },
   ] },
-  { id: "trade", label: "Trade", path: "/trade/listings", prefixes: ["/trade"], children: [
-    { label: "Listings", path: "/trade/listings" },
+  { id: "trade", label: "Trade", path: "/trade", prefixes: ["/trade"], children: [
+    { label: "Overview", path: "/trade", end: true }, { label: "Sold", path: "/trade/sold" }, { label: "Bought", path: "/trade/bought" },
+    { label: "Listings", path: "/trade/listings" }, { label: "Vinted queue", path: "/trade/queue" },
   ] },
   { id: "catalog", label: "Catalog", path: "/catalog", prefixes: ["/catalog", "/cards"], children: [
     { label: "Search", path: "/catalog", end: true }, { label: "Sets", path: "/catalog/sets" },

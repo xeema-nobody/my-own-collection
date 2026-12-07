@@ -54,3 +54,16 @@ describe("navigation", () => {
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/catalog?q=pikachu"));
   });
 });
+
+describe("Settings > Data moved sections", () => {
+  for (const [hash, to] of [["#sales", "/trade/sold"], ["#exits", "/trade/sold"], ["#publish-queue", "/trade/queue"]]) {
+    it(`/settings?tab=data${hash} -> ${to}`, async () => {
+      open(`/settings?tab=data${hash}`);
+      await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(to));
+    });
+  }
+  it("/settings?tab=data without a hash stays in Settings", async () => {
+    open("/settings?tab=data");
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/settings?tab=data"));
+  });
+});

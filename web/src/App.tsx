@@ -19,6 +19,10 @@ import Reprice from "./pages/Reprice";
 import DecksSoon from "./pages/DecksSoon";
 import { useGame } from "./lib/game";
 
+import TradeOverview from "./pages/trade/Overview";
+import Sold from "./pages/trade/Sold";
+import Bought from "./pages/trade/Bought";
+import Queue from "./pages/trade/Queue";
 import AppShell from "./app/AppShell";
 import { LEGACY_REDIRECTS } from "./app/sections";
 
@@ -26,6 +30,14 @@ import { LEGACY_REDIRECTS } from "./app/sections";
 function Redirect({ to }: { to: string }) {
   const { search, hash } = useLocation();
   return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
+/** Settings > Data used to hold the sales, the sold history and the Vinted queue: old links with their hash go to Trade. */
+const MOVED_FROM_DATA: Record<string, string> = { "#sales": "/trade/sold", "#sold": "/trade/sold", "#exits": "/trade/sold", "#queue": "/trade/queue", "#publish-queue": "/trade/queue", "#vinted": "/trade/queue" };
+function SettingsRoute() {
+  const { search, hash } = useLocation();
+  const to = new URLSearchParams(search).get("tab") === "data" ? MOVED_FROM_DATA[hash.toLowerCase()] : undefined;
+  return to ? <Navigate to={to} replace /> : <Settings />;
 }
 
 export default function App() {
@@ -55,9 +67,13 @@ export default function App() {
         {decks && <Route path="/decks" element={<Decks />} />}
         {decks && <Route path="/decks/:id" element={<Decks />} />}
         {deckCards && !decks && <Route path="/decks/*" element={<DecksSoon />} />}
+        <Route path="/trade" element={<TradeOverview />} />
+        <Route path="/trade/sold" element={<Sold />} />
+        <Route path="/trade/bought" element={<Bought />} />
         <Route path="/trade/listings" element={<Reprice />} />
+        <Route path="/trade/queue" element={<Queue />} />
         <Route path="/alerts" element={<Alerts />} />
-        <Route path="/settings" element={<Settings />} />
+        <Route path="/settings" element={<SettingsRoute />} />
         {LEGACY_REDIRECTS.map(([from, to]) => <Route key={from} path={from} element={<Redirect to={to} />} />)}
         <Route path="*" element={<NotFound />} />
       </Routes></ErrorBoundary>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../../test/utils";
-import DataTab from "./DataTab";
+import DataTab from "../trade/Sold";
 import { groupExits } from "../../lib/exits";
 
 const ex = (id: string, over: object = {}) => ({ id, card_id: `pokemon:a-${id}`, quantity: 1, reason: "sold", price: 300, currency: "EUR", date: "2026-12-07", note: null,
