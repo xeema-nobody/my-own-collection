@@ -28,6 +28,8 @@ import { BestNet, GRADE_KEYS, GradeCellView, GradingLines } from "../components/
 import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
 import BundleSale from "../components/collection/BundleSale";
+import BundlePurchase from "../components/collection/BundlePurchase";
+import { useGame } from "../lib/game";
 import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
 import ListingPackDrawer from "../components/collection/ListingPackDrawer";
 import RemoveStack from "../components/collection/RemoveStack";
@@ -62,7 +64,7 @@ function CostSection({ i }: { i: any }) {
         <h3 className="font-medium">Cost &amp; acquisition</h3>
         <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Cancel" : "Edit cost"}</Button>
       </div>
-      <div className="text-muted">{a ? <>{fmtAcq(a)} <span className="num">(×{i.quantity} = {money(i.cost)})</span></> : "No cost recorded."}</div>
+      <div className="text-muted">{a ? <>{fmtAcq(a)} <span className="num">(×{i.quantity} = {money(i.cost)})</span>{a.bundle_id && <> <Badge tone="accent" title="This cost is this item's share of one bundle price">Bundle</Badge></>}</> : "No cost recorded."}</div>
       {open && <AcquiredForm key={`${i.id}-${JSON.stringify(a)}`} initial={a} qty={i.quantity} busy={save.isPending} onSubmit={(p) => save.mutate(p)} />}
       {save.error && <div role="alert" className="text-danger">{String((save.error as Error).message)}</div>}
       {(hist.data?.length ?? 0) > 0 && <details className="text-xs text-muted">
@@ -143,6 +145,7 @@ const SUMMARY_KEY: Record<ListKind, string> = { slabs: "slabs", singles: "single
 /** One inventory kind (Step 10D): slabs (graded), singles (raw), sealed products or other manual items. */
 export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const qc = useQueryClient();
+  const { game } = useGame();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -170,14 +173,16 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const bulk = useMutation({ mutationFn: (acquired: any) => api.bulkAcquired([...picked], acquired),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["stack-history"] }); } });
   // card id + copies of every picked stack, kept as they are picked so a selection can span pages
-  const info = useRef(new Map<string, { card_id: string; quantity: number; ownership?: string; name: string }>());
-  const remember = (x: any) => info.current.set(x.id, { card_id: x.card_id, quantity: x.quantity, ownership: x.ownership, name: `${x.card?.name ?? "Card"} · ${detail(x)}` });
+  const info = useRef(new Map<string, { card_id: string; quantity: number; ownership?: string; name: string; manual: boolean }>());
+  const remember = (x: any) => info.current.set(x.id, { card_id: x.card_id, quantity: x.quantity, ownership: x.ownership, name: `${x.card?.name ?? "Card"} · ${detail(x)}`,
+    manual: x.card?.kind === "other" || (x.card?.kind === "sealed" && game !== "pokemon") });
   const pickedIds = [...picked];
   const pickedCards = [...new Set(pickedIds.map((id) => info.current.get(id)?.card_id).filter(Boolean) as string[])];
   const anyOwnPicked = pickedIds.some((id) => info.current.get(id)?.ownership === "own");
   const pickedCopies = pickedIds.reduce((n, id) => n + (info.current.get(id)?.quantity ?? 0), 0);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [bundleSaleOpen, setBundleSaleOpen] = useState(false);
+  const [bundleBuyOpen, setBundleBuyOpen] = useState(false);
   const [packOpen, setPackOpen] = useState(false);
   const [packIds, setPackIds] = useState<string[]>([]);
   const fetchPicked = useMutation({ mutationFn: () => api.fetchPrices({ cards: pickedCards }),
@@ -273,6 +278,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
         <BulkMoveToPlace source="collection" onDone={() => setPicked(new Set())}
           rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id }))} />
         {picked.size >= 2 && !anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => setBundleSaleOpen(true)}>Sell as bundle</Button>}
+        {picked.size >= 2 && <Button size="sm" variant="secondary" onClick={() => setBundleBuyOpen(true)}>Bundle purchase</Button>}
         <Button size="sm" variant="secondary" onClick={() => setRemoveOpen(true)}>Remove</Button>
         <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
         {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows at the top of the page.</span>}
@@ -333,6 +339,9 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
         onChanged={() => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["exits"] }); }} />
       {bundleSaleOpen && <BundleSale open rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id }))}
         onClose={() => setBundleSaleOpen(false)} onDone={() => setPicked(new Set())} />}
+      {bundleBuyOpen && <BundlePurchase open rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id,
+        card_id: info.current.get(id)?.card_id, manual: info.current.get(id)?.manual }))}
+        onClose={() => setBundleBuyOpen(false)} onDone={() => setPicked(new Set())} />}
       <ListingPackDrawer ids={packIds} open={packOpen} onClose={() => setPackOpen(false)} />
       <Drawer open={bulkOpen} onClose={() => { setBulkOpen(false); if (bulk.isSuccess) setPicked(new Set()); }} title={`Edit cost & type · ${picked.size} stack${picked.size === 1 ? "" : "s"}`}>
         <AcquiredForm bulk busy={bulk.isPending} submitLabel={`Apply to ${picked.size}`} onSubmit={(p) => bulk.mutate(p)} />
