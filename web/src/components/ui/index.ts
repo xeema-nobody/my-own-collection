@@ -8,6 +8,7 @@ export { Select, type Option } from "./Select";
 export { Combobox, type ComboPage } from "./Combobox";
 export { Tabs, TabList, Tab, TabPanel, SegmentedControl } from "./Tabs";
 export { Kpi } from "./Kpi";
+export { BulkBar } from "./BulkBar";
 export { Skeleton, EmptyState } from "./feedback";
 export { Table, THead, Th, Tr, Td, SortTh } from "./Table";
 export { Pagination, PAGE_SIZES } from "./Pagination";

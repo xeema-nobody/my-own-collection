@@ -11,7 +11,7 @@ import BulkFetch, { fetchErrorText } from "../components/BulkFetch";
 import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
 import { usePriceFetchJob } from "../lib/fetchJob";
 import { QueryError } from "../components/QueryState";
-import { Badge, Button, Card, Checkbox, Chip, Drawer, EmptyState, Field, Input, Kpi, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
+import { Badge, BulkBar, Button, Card, Checkbox, Chip, Drawer, EmptyState, Field, Input, Kpi, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
 import { afterWishlistChange } from "../lib/invalidate";
 import { useSelection } from "../hooks/useSelection";
 
@@ -133,14 +133,12 @@ export default function Wishlist() {
           <ViewToggle value={view} onChange={setView} />
         </div>
       </div>
-      {pickedIds.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
-        <span>{pickedIds.length} entr{pickedIds.length === 1 ? "y" : "ies"} selected</span>
+      <BulkBar count={pickedIds.length} one="entry" many="entries" onClear={() => setPicked(new Set())} after={<>
+        {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows in the box above.</span>}
+        {fetchPicked.error && <span role="alert" className="text-danger">{fetchErrorText(fetchPicked.error)}</span>}</>}>
         <Button size="sm" variant="secondary" disabled={!!running || fetchPicked.isPending} onClick={() => fetchPicked.mutate()}>Fetch prices</Button>
         <Button size="sm" variant="secondary" onClick={() => setRemoveOpen(true)}>Remove</Button>
-        <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear selection</Button>
-        {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows in the box above.</span>}
-        {fetchPicked.error && <span role="alert" className="text-danger">{fetchErrorText(fetchPicked.error)}</span>}
-      </div>}
+      </BulkBar>
       <PresetBar scope="wishlist" state={f} defaults={WISH_DEFAULTS} keys={WISH_KEYS} builtins={WISH_PRESETS} onApply={set} />
       <QueryError q={q} label="Wishlist" />
       {q.isLoading && <Skeleton className="h-40" />}
