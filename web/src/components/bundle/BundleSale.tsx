@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, money, type AvailableCopy, type BundleItemIn, type BundleRecord, type BundleSaleBody, type Platform } from "../../lib/api";
-import { PLATFORMS } from "./platforms";
-import { SOURCE_LABEL, useDebounced } from "./bundleUtil";
+import { useEffect, useRef, useState } from "react";
+import { api, money, type AvailableCopy, type BundleItemIn, type BundleSaleBody, type Platform } from "../../lib/api";
+import { PLATFORMS } from "../collection/platforms";
+import { useBundleDialog } from "../../hooks/useBundlePreview";
 import { centsToInput, parseEuros } from "../../lib/money";
-import { Badge, Button, Field, Input, Modal, Select, Table, Td, Th, THead, Tr } from "../ui";
-import { afterStackChange } from "../../lib/invalidate";
+import { Field, Input, Modal, Select, Td, Tr } from "../ui";
+import { Adjustment, BundleFooter, BundleTable, PreviewError, WeightInput } from "./BundleTable";
+import { BundleResult } from "./BundleResult";
 
 export type BundleRow = { id: string; name: string; quantity: number };
 
@@ -30,7 +30,6 @@ function CopyChips({ name, copies, chosen, onToggle }: { name: string; copies: A
 /** Sell several stacks as one bundle (Vinted: one offer for several listings). The server splits the price in
  *  proportion to each item's weight and rounds in cents; this dialog only shows what the preview endpoint returns. */
 export default function BundleSale({ open, rows, onClose, onDone }: { open: boolean; rows: BundleRow[]; onClose: () => void; onDone: () => void }) {
-  const qc = useQueryClient();
   const [total, setTotal] = useState("");
   const [totalTyped, setTotalTyped] = useState(false);   // false = the field still holds the default (the listed / reference total)
   const [platform, setPlatform] = useState<Platform>("vinted");
@@ -41,7 +40,6 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [chosen, setChosen] = useState<Record<string, number[]>>({});   // copies picked by the user (or defaulted to the published ones)
   const defaulted = useRef<Set<string>>(new Set());
-  const [result, setResult] = useState<BundleRecord | null>(null);
 
   const items: BundleItemIn[] = rows.map((r) => {
     const w = parseEuros(weights[r.id] ?? "");
@@ -52,15 +50,9 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
   const probe = totalCents === null && !totalTyped;
   const body: BundleSaleBody | null = totalCents === null && !probe ? null : {
     items, total: totalCents ?? 0, fees: parseEuros(fees), shipping_paid: parseEuros(ship), platform, date: date || null, note: note.trim() || null };
-  const key = useDebounced(JSON.stringify(body));
-  const pv = useQuery({ queryKey: ["bundle-sale-preview", key], enabled: open && body !== null && key !== "null" && rows.length > 0,
-    queryFn: () => api.bundleSalePreview(JSON.parse(key) as BundleSaleBody), placeholderData: keepPreviousData, retry: false });
-  const p = body ? pv.data : undefined;
-  // default "Buyer pays" = the server's reference total (sum of the listed / reference prices of the chosen copies)
-  useEffect(() => {
-    if (!totalTyped && p?.reference_total != null) setTotal(centsToInput(p.reference_total));
-  }, [p, totalTyped]);
-  const byId = useMemo(() => new Map((p?.items ?? []).map((x) => [x.id, x])), [p]);
+  const { p, pv, byId, confirm, result, close, can } = useBundleDialog<BundleSaleBody>({
+    name: "bundle-sale-preview", open, rowCount: rows.length, body, preview: api.bundleSalePreview, submit: api.bundleSale, onClose, onDone,
+    also: totalCents !== null, defaultTotal: { typed: totalTyped, set: setTotal } });   // "Buyer pays" defaults to the reference total
   // default selection = the published copies (docs/bundles.md E1) when only some of the copies are published
   useEffect(() => {
     const add: Record<string, number[]> = {};
@@ -78,30 +70,19 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
     if (next.length === 0) return;                         // at least one copy stays selected
     setChosen((c) => ({ ...c, [id]: next }));
   };
-  const confirm = useMutation({
-    mutationFn: () => api.bundleSale(body!),
-    onSuccess: (r) => { setResult(r); afterStackChange(qc); },
-  });
-  const close = () => { const done = !!result; confirm.reset(); setResult(null); onClose(); if (done) onDone(); };
-  const stale = key !== JSON.stringify(body) || pv.isFetching;
-  const can = !!p && p.ok && !stale && !confirm.isPending && body !== null && totalCents !== null;
 
   return (
     <Modal open={open} onClose={close} title={`Sell as bundle · ${rows.length} stacks`}
-      footer={result ? <Button onClick={close}>Close</Button> : <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={!can} onClick={() => confirm.mutate()}>{confirm.isPending ? "Selling…" : `Sell bundle for ${totalCents === null ? "…" : money(totalCents)}`}</Button>
-        <Button variant="secondary" onClick={close}>Cancel</Button>
-        {confirm.error && <span role="alert" className="text-sm text-danger">{(confirm.error as Error).message}</span>}
-      </div>}>
-      {result ? <div className="space-y-2 text-sm" role="status">
-        <p className="text-ok">Sold {result.members.length} stacks together for {money(result.total)}.{result.net != null && <> You receive {money(result.net)}.</>}{result.realised != null && <> Realised <span className={result.realised >= 0 ? "text-ok" : "text-danger"}>{money(result.realised)}</span>.</>}</p>
-        {(result.delist?.length ?? 0) > 0 && <p className="text-warn">Delist from: {result.delist!.join(", ")}.</p>}
-        <ul className="list-disc pl-5 text-muted">{result.members.map((m) => {
+      footer={<BundleFooter done={!!result} can={can} pending={confirm.isPending} error={confirm.error} onConfirm={() => confirm.mutate()} onClose={close}
+        label={`Sell bundle for ${totalCents === null ? "…" : money(totalCents)}`} pendingLabel="Selling…" />}>
+      {result ? <BundleResult
+        message={<>Sold {result.members.length} stacks together for {money(result.total)}.{result.net != null && <> You receive {money(result.net)}.</>}{result.realised != null && <> Realised <span className={result.realised >= 0 ? "text-ok" : "text-danger"}>{money(result.realised)}</span>.</>}</>}
+        extra={(result.delist?.length ?? 0) > 0 && <p className="text-warn">Delist from: {result.delist!.join(", ")}.</p>}
+        members={result.members.map((m) => {
           const multi = (rows.find((r) => r.id === m.stack_id)?.quantity ?? 1) > 1 && (m.copies?.length ?? 0) > 0;
           const closed = result.closed?.find((c) => c.name === m.name && JSON.stringify(c.copies) === JSON.stringify(m.copies));
           return <li key={m.stack_id}>{m.name}{multi && ` ${m.copies!.length === 1 ? "copy" : "copies"} ${m.copies!.join(", ")}`}
-            {closed ? `: ${closed.platforms.map(cap).join(" + ")} listing closed here, ${multi ? "copy leaves" : "card leaves"} the collection` : multi ? ": copy leaves the collection" : ""} ({money(m.share)})</li>; })}</ul>
-      </div> : <div className="space-y-4 text-sm">
+            {closed ? `: ${closed.platforms.map(cap).join(" + ")} listing closed here, ${multi ? "copy leaves" : "card leaves"} the collection` : multi ? ": copy leaves the collection" : ""} ({money(m.share)})</li>; })} /> : <div className="space-y-4 text-sm">
         <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="Buyer pays, whole bundle (EUR)"><Input aria-label="Bundle total" inputMode="decimal" value={total} onChange={(e) => { setTotalTyped(true); setTotal(e.target.value); }} placeholder="12.00" /></Field>
           <Field label="Platform"><Select aria-label="Platform" value={platform} onChange={(v) => setPlatform((v || "vinted") as Platform)} options={PLATFORMS} /></Field>
@@ -111,9 +92,8 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
           <Field label="Note"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="offer 10, counter 12" /></Field>
         </div>
         <p className="-mt-2 text-xs text-muted">Leave fees and shipping empty when the buyer pays them (Vinted).</p>
-        <Table>
-          <THead><Th>Item</Th><Th>Copies sold</Th><Th num>Weight / copy (EUR)</Th><Th num>Final price</Th><Th num>Per copy</Th><Th num>Realised</Th></THead>
-          <tbody>{rows.map((r) => {
+        <BundleTable heads={[{ label: "Item" }, { label: "Copies sold" }, { label: "Weight / copy (EUR)", num: true }, { label: "Final price", num: true }, { label: "Per copy", num: true }, { label: "Realised", num: true }]}>
+          {rows.map((r) => {
             const x = byId.get(r.id);
             const w = weights[r.id] ?? centsToInput(x?.weight);
             const sel = chosen[r.id] ?? x?.copies ?? [];
@@ -121,19 +101,16 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
               <Td>{r.name.split(" · ")[0]}{r.name.includes(" · ") && <div className="text-xs text-muted">{r.name.split(" · ").slice(1).join(" · ")}</div>}{x?.errors.map((e, i) => <div key={i} className="text-xs text-danger">{e.msg}</div>)}
                 {x?.ambiguous && <div className="text-xs text-warn">{(x.available_copies ?? []).filter((c) => c.published).length} copies are published: choose the one that is sold.</div>}</Td>
               <Td>{r.quantity > 1 ? (x?.available_copies ? <CopyChips name={r.name} copies={x.available_copies} chosen={sel} onToggle={(c) => toggle(r.id, sel, c)} /> : <span className="text-muted">…</span>) : 1}</Td>
-              <Td num><div className="flex items-center justify-end gap-2">
-                <div className="w-20"><Input aria-label={`Weight of ${r.name}`} className="text-right" inputMode="decimal" value={w} placeholder={x?.weight_source === "missing" ? "type a price" : ""}
-                  onChange={(e) => setWeights({ ...weights, [r.id]: e.target.value })} /></div>
-                {x && <Badge tone={x.weight_source === "missing" ? "warn" : x.weight_source === "manual" ? "accent" : "neutral"}>{SOURCE_LABEL[x.weight_source]}</Badge>}</div></Td>
+              <Td num><WeightInput label={`Weight of ${r.name}`} width="w-20" value={w} placeholder="type a price" source={x?.weight_source} onChange={(v) => setWeights({ ...weights, [r.id]: v })} /></Td>
               <Td num className="font-medium">{x?.share == null ? "—" : money(x.share)}</Td>
               <Td num className="text-muted">{x?.per_copy == null ? "—" : money(x.per_copy)}</Td>
               <Td num className={x?.realised == null ? "text-muted" : x.realised >= 0 ? "text-ok" : "text-danger"}>{x?.realised == null ? "—" : money(x.realised)}</Td>
-            </Tr>; })}</tbody>
-        </Table>
-        {pv.error && <p role="alert" className="text-danger">{(pv.error as Error).message}</p>}
+            </Tr>; })}
+        </BundleTable>
+        <PreviewError error={pv.error} />
         {p && <div className="space-y-1" aria-label="Bundle summary">
           {p.reference_total != null && <p className="num">Listed / reference total {money(p.reference_total)} → sold for {money(p.total)}
-            {p.adjustment != null && <> · {p.adjustment >= 0 ? "discount" : "premium"} <span className="font-semibold">{money(Math.abs(p.adjustment))}</span>{p.adjustment_pct != null && ` (${Math.abs(p.adjustment_pct)} %)`}</>}</p>}
+            <Adjustment p={p} plus="discount" minus="premium" /></p>}
           {p.equal_split && <p className="text-xs text-muted">All weights are 0, so the price is split equally.</p>}
           <p className="num" aria-label="You receive">You receive: <span className="font-semibold">{money(p.net ?? p.total)}</span>
             {((p.fees_total ?? 0) > 0 || (p.shipping_total ?? 0) > 0) && <span className="text-muted"> ({money(p.total)} − fees {money(p.fees_total ?? 0)} − shipping {money(p.shipping_total ?? 0)})</span>}</p>

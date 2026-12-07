@@ -28,9 +28,9 @@ import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, active
 import { BestNet, GRADE_KEYS, GradeCellView, GradingLines } from "../components/collection/GradingColumns";
 import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
-import BundleSale from "../components/collection/BundleSale";
+import BundleSale from "../components/bundle/BundleSale";
 import SoldHistory from "../components/collection/SoldHistory";
-import BundlePurchase from "../components/collection/BundlePurchase";
+import BundlePurchase from "../components/bundle/BundlePurchase";
 import { useGame } from "../lib/game";
 import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
 import ListingPackDrawer from "../components/collection/ListingPackDrawer";

@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { useDebounced } from "./bundleUtil";
+import { useDebounced } from "./useDebounced";
 
 const g = globalThis as { __MOC_DEBOUNCE_MS__?: number };
 afterEach(() => { g.__MOC_DEBOUNCE_MS__ = 0; });

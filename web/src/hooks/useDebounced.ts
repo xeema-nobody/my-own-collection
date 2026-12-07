@@ -7,5 +7,3 @@ export function useDebounced<T>(v: T, ms = 250): T {
   useEffect(() => { const t = setTimeout(() => setD(v), wait); return () => clearTimeout(t); }, [v, wait]);
   return d;
 }
-
-export const SOURCE_LABEL: Record<string, string> = { listing: "Listed", value: "Our price", manual: "Typed", missing: "No price" };
