@@ -116,12 +116,12 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
             const w = weights[r.id] ?? centsToEuros(x?.weight);
             const sel = chosen[r.id] ?? x?.copies ?? [];
             return <Tr key={r.id}>
-              <Td>{r.name}{x?.errors.map((e, i) => <div key={i} className="text-xs text-danger">{e.msg}</div>)}
+              <Td>{r.name.split(" · ")[0]}{r.name.includes(" · ") && <div className="text-xs text-muted">{r.name.split(" · ").slice(1).join(" · ")}</div>}{x?.errors.map((e, i) => <div key={i} className="text-xs text-danger">{e.msg}</div>)}
                 {x?.ambiguous && <div className="text-xs text-warn">{(x.available_copies ?? []).filter((c) => c.published).length} copies are published: choose the one that is sold.</div>}</Td>
               <Td>{r.quantity > 1 ? (x?.available_copies ? <CopyChips name={r.name} copies={x.available_copies} chosen={sel} onToggle={(c) => toggle(r.id, sel, c)} /> : <span className="text-muted">…</span>) : 1}</Td>
               <Td num><div className="flex items-center justify-end gap-2">
-                <Input aria-label={`Weight of ${r.name}`} className="w-24 text-right" inputMode="decimal" value={w} placeholder={x?.weight_source === "missing" ? "type a price" : ""}
-                  onChange={(e) => setWeights({ ...weights, [r.id]: e.target.value })} />
+                <div className="w-20"><Input aria-label={`Weight of ${r.name}`} className="text-right" inputMode="decimal" value={w} placeholder={x?.weight_source === "missing" ? "type a price" : ""}
+                  onChange={(e) => setWeights({ ...weights, [r.id]: e.target.value })} /></div>
                 {x && <Badge tone={x.weight_source === "missing" ? "warn" : x.weight_source === "manual" ? "accent" : "neutral"}>{SOURCE_LABEL[x.weight_source]}</Badge>}</div></Td>
               <Td num className="font-medium">{x?.share == null ? "—" : money(x.share)}</Td>
               <Td num className="text-muted">{x?.per_copy == null ? "—" : money(x.per_copy)}</Td>
