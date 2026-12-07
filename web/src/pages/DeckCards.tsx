@@ -14,7 +14,7 @@ import { BulkMoveToPlace } from "../components/MoveToPlace";
 import PlaceChips from "../components/PlaceChips";
 import OwnedBadge from "../components/OwnedBadge";
 import { groupOf, placeOptions, usePlaces } from "../lib/place";
-import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
+import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
 import { useSelection } from "../hooks/useSelection";
 
 type Sort = "added" | "value" | "unit" | "qty" | "name" | "set" | "place";
@@ -102,15 +102,13 @@ export default function DeckCards() {
         <Checkbox label="Group by place" checked={group} onChange={(e) => { setGroup(e.target.checked); setPage(1); }} />
         {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setRarity(""); setSupertype(""); setCopies(""); setResv(""); setPlace(""); setInOwn(""); setPage(1); }}>Clear filters</Button>}
       </div>
-      {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
-        <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
+      <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
         {picked.size < total && allOnPage && <Button variant="ghost" size="sm" disabled={pickAll.isPending} onClick={() => pickAll.mutate()}>Select all {total} matching</Button>}
         {pickAll.error && <span role="alert" className="text-danger">{(pickAll.error as Error).message}</span>}
         <BulkMoveOwnership kind="deck" ids={[...picked]} onDone={() => setPicked(new Set())} />
         <BulkMoveToPlace source="deck" onDone={() => setPicked(new Set())}
           rows={[...picked].map((id) => ({ id, quantity: rowInfo.current.get(id)?.quantity ?? 1, name: rowInfo.current.get(id)?.name ?? id }))} />
-        <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
-      </div>}
+      </BulkBar>
       <QueryError q={list} label="Deck cards" />
       {list.isLoading && <Skeleton className="h-64 w-full" />}
       {list.data && items.length === 0 && <EmptyState title="No deck cards">{dirty ? "No cards match these filters." : "Scan bulk with Add by scanning (Deck cards mode), or move a stack from the Collection."}</EmptyState>}
