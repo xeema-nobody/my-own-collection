@@ -51,6 +51,7 @@ describe("Sell as bundle: choose copies, net money (18K)", () => {
     s1Published = [1];
     setup();
     const dlg = await open();
+    await userEvent.clear(within(dlg).getByLabelText("Bundle total"));
     await userEvent.type(within(dlg).getByLabelText("Bundle total"), "10");
     const c1 = await within(dlg).findByRole("button", { name: /#1 .*Vinted/ });
     const c2 = within(dlg).getByRole("button", { name: /#2 .*not published/ });
@@ -67,6 +68,7 @@ describe("Sell as bundle: choose copies, net money (18K)", () => {
     s1Published = [1, 2];
     setup();
     const dlg = await open();
+    await userEvent.clear(within(dlg).getByLabelText("Bundle total"));
     await userEvent.type(within(dlg).getByLabelText("Bundle total"), "10");
     const c1 = await within(dlg).findByRole("button", { name: /#1 .*Vinted/ });
     const c2 = within(dlg).getByRole("button", { name: /#2 .*Vinted/ });
@@ -88,6 +90,7 @@ describe("Sell as bundle: choose copies, net money (18K)", () => {
     const dlg = await open();
     expect(within(dlg).getByText("Buyer pays, whole bundle (EUR)")).toBeTruthy();
     expect(within(dlg).getByText(/Leave fees and shipping empty when the buyer pays them \(Vinted\)/)).toBeTruthy();
+    await userEvent.clear(within(dlg).getByLabelText("Bundle total"));
     await userEvent.type(within(dlg).getByLabelText("Bundle total"), "12");
     await within(dlg).findByText(/You receive/);
     await waitFor(() => expect(within(dlg).getByLabelText("You receive").textContent).toMatch(/€12\.00/));
@@ -103,6 +106,7 @@ describe("Sell as bundle: choose copies, net money (18K)", () => {
       members: [{ stack_id: "s1", name: "Card s1", copies: [1], quantity: 1, share: 400 }, { stack_id: "s2", name: "Card s2", copies: [1], quantity: 1, share: 800 }],
       closed: [{ name: "Card s1", copies: [1], platforms: ["vinted"] }] }) });
     const dlg = await open();
+    await userEvent.clear(within(dlg).getByLabelText("Bundle total"));
     await userEvent.type(within(dlg).getByLabelText("Bundle total"), "12");
     const c2 = await within(dlg).findByRole("button", { name: /#2 .*not published/ });
     await waitFor(() => expect(c2.getAttribute("aria-pressed")).toBe("false"));      // the default (published copy only) is in the preview
@@ -112,5 +116,22 @@ describe("Sell as bundle: choose copies, net money (18K)", () => {
     expect(note.textContent).toMatch(/Sold 2 stacks together for €12\.00\. You receive €10\.50\./);
     expect(note.textContent).toMatch(/Card s1 copy 1: Vinted listing closed here, copy leaves the collection/);
     expect(note.textContent).not.toMatch(/Card s2 copy/);          // a single-copy stack names no copy
+  });
+});
+
+describe("Sell as bundle: default total (18K follow-up)", () => {
+  it("fills Buyer pays with the server's reference total until the user types, and the copy chips are stacked", async () => {
+    s1Published = [1];
+    setup();
+    const dlg = await open();
+    const total = within(dlg).getByLabelText("Bundle total") as HTMLInputElement;
+    await waitFor(() => expect(total.value).toBe("12.00"));                       // reference_total 1200 from the preview
+    expect(posted[0].total).toBe(0);                                              // probe preview before anything is typed
+    await waitFor(() => expect(within(dlg).getByRole("button", { name: /Sell bundle for €12\.00/ })).toHaveProperty("disabled", false));
+    expect(within(dlg).getByRole("group", { name: /Copies of Card s1/ }).className).toMatch(/flex-col/);
+    await userEvent.clear(total);
+    await userEvent.type(total, "9");
+    await waitFor(() => expect(posted.at(-1).total).toBe(900));
+    expect(total.value).toBe("9");                                                // a typed price is never overwritten
   });
 });

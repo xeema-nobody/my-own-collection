@@ -53,6 +53,7 @@ describe("Sell as bundle (18D)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sell as bundle" }));
     const dlg = await screen.findByRole("dialog");
     expect(within(dlg).getByRole("button", { name: /Sell bundle/ })).toHaveProperty("disabled", true);   // no total yet
+    await userEvent.clear(within(dlg).getByLabelText("Bundle total"));
     await userEvent.type(within(dlg).getByLabelText("Bundle total"), "24");
     await within(dlg).findAllByText("€16.00");   // 20 + 10 sold for 24: 16 and 8
     expect(within(dlg).getAllByText("€8.00").length).toBeGreaterThan(0);
@@ -86,6 +87,7 @@ describe("Sell as bundle (18D)", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Select Card s2/ }));
     await userEvent.click(screen.getByRole("button", { name: "Sell as bundle" }));
     const dlg = await screen.findByRole("dialog");
+    await userEvent.clear(within(dlg).getByLabelText("Bundle total"));
     await userEvent.type(within(dlg).getByLabelText("Bundle total"), "10");
     await within(dlg).findByText(/type a weight/);
     expect(within(dlg).getByText("No price")).toBeTruthy();

@@ -13,7 +13,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** One toggle per copy of a stack: which copies are published (and where, at what price, with how many photos) is the
  *  server's answer; the choice is sent back as `copies`. */
 function CopyChips({ name, copies, chosen, onToggle }: { name: string; copies: AvailableCopy[]; chosen: number[]; onToggle: (c: number) => void }) {
-  return <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label={`Copies of ${name}`}>
+  return <div className="my-1 flex flex-col items-start gap-1" role="group" aria-label={`Copies of ${name}`}>
     {copies.map((c) => {
       const on = chosen.includes(c.copy);
       const label = c.published
@@ -30,6 +30,7 @@ function CopyChips({ name, copies, chosen, onToggle }: { name: string; copies: A
 export default function BundleSale({ open, rows, onClose, onDone }: { open: boolean; rows: BundleRow[]; onClose: () => void; onDone: () => void }) {
   const qc = useQueryClient();
   const [total, setTotal] = useState("");
+  const [totalTyped, setTotalTyped] = useState(false);   // false = the field still holds the default (the listed / reference total)
   const [platform, setPlatform] = useState<Platform>("vinted");
   const [fees, setFees] = useState("");
   const [ship, setShip] = useState("");
@@ -45,12 +46,18 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
     return { id: r.id, ...(chosen[r.id] ? { copies: chosen[r.id] } : {}), ...(weights[r.id] !== undefined && w !== null ? { weight: w } : {}) };
   });
   const totalCents = eurosToCents(total);
-  const body: BundleSaleBody | null = totalCents === null ? null : {
-    items, total: totalCents, fees: eurosToCents(fees), shipping_paid: eurosToCents(ship), platform, date: date || null, note: note.trim() || null };
+  // until a price is typed the preview runs with 0 only to learn the items, copies and the reference total
+  const probe = totalCents === null && !totalTyped;
+  const body: BundleSaleBody | null = totalCents === null && !probe ? null : {
+    items, total: totalCents ?? 0, fees: eurosToCents(fees), shipping_paid: eurosToCents(ship), platform, date: date || null, note: note.trim() || null };
   const key = useDebounced(JSON.stringify(body));
   const pv = useQuery({ queryKey: ["bundle-sale-preview", key], enabled: open && body !== null && key !== "null" && rows.length > 0,
     queryFn: () => api.bundleSalePreview(JSON.parse(key) as BundleSaleBody), placeholderData: keepPreviousData, retry: false });
   const p = body ? pv.data : undefined;
+  // default "Buyer pays" = the server's reference total (sum of the listed / reference prices of the chosen copies)
+  useEffect(() => {
+    if (!totalTyped && p?.reference_total != null) setTotal(centsToEuros(p.reference_total));
+  }, [p, totalTyped]);
   const byId = useMemo(() => new Map((p?.items ?? []).map((x) => [x.id, x])), [p]);
   // default selection = the published copies (docs/bundles.md E1) when only some of the copies are published
   useEffect(() => {
@@ -75,7 +82,7 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
   });
   const close = () => { const done = !!result; confirm.reset(); setResult(null); onClose(); if (done) onDone(); };
   const stale = key !== JSON.stringify(body) || pv.isFetching;
-  const can = !!p && p.ok && !stale && !confirm.isPending && body !== null;
+  const can = !!p && p.ok && !stale && !confirm.isPending && body !== null && totalCents !== null;
 
   return (
     <Modal open={open} onClose={close} title={`Sell as bundle · ${rows.length} stacks`}
@@ -93,8 +100,8 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
           return <li key={m.stack_id}>{m.name}{multi && ` ${m.copies!.length === 1 ? "copy" : "copies"} ${m.copies!.join(", ")}`}
             {closed ? `: ${closed.platforms.map(cap).join(" + ")} listing closed here, ${multi ? "copy leaves" : "card leaves"} the collection` : multi ? ": copy leaves the collection" : ""} ({money(m.share)})</li>; })}</ul>
       </div> : <div className="space-y-4 text-sm">
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Field label="Buyer pays, whole bundle (EUR)"><Input aria-label="Bundle total" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="12.00" /></Field>
+        <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <Field label="Buyer pays, whole bundle (EUR)"><Input aria-label="Bundle total" inputMode="decimal" value={total} onChange={(e) => { setTotalTyped(true); setTotal(e.target.value); }} placeholder="12.00" /></Field>
           <Field label="Platform"><Select aria-label="Platform" value={platform} onChange={(v) => setPlatform((v || "vinted") as Platform)} options={PLATFORMS} /></Field>
           <Field label="Fees (EUR)"><Input aria-label="Fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} /></Field>
           <Field label="Shipping paid (EUR)"><Input aria-label="Shipping paid" inputMode="decimal" value={ship} onChange={(e) => setShip(e.target.value)} /></Field>
