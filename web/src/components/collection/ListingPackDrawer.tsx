@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PackItem, type PackStrategy, type VintedCondition, type VintedParcel } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
 import { Button, Drawer, Field, Input, Select, Skeleton } from "../ui";
 
@@ -11,7 +12,6 @@ const ACTIVE = ["confirmed", "publishing"];
 const STRATEGIES = [{ value: "market", label: "Match market" }, { value: "under", label: "Slightly under market" }, { value: "floor", label: "Floor (lowest source)" }];
 const PLATFORMS = [{ value: "vinted", label: "Vinted" }, { value: "cardmarket", label: "Cardmarket" }];
 
-const cents = (s: string) => { const n = Math.round(parseFloat(s.replace(",", ".")) * 100); return Number.isFinite(n) && n >= 0 ? n : null; };
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const copy = (t: string) => navigator.clipboard?.writeText(t);
 
@@ -28,7 +28,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
     queryFn: () => api.listingPack({ ids, platform, strategy, pct: pctN }) });
   useEffect(() => setEdits({}), [pack.data]);
   const set = (id: string, e: Edit) => setEdits((x) => ({ ...x, [id]: { ...x[id], ...e } }));
-  const priceOf = (p: PackItem) => { const e = edits[p.item_id]?.price; return e !== undefined ? cents(e) : p.price; };
+  const priceOf = (p: PackItem) => { const e = edits[p.item_id]?.price; return e !== undefined ? parseEuros(e) : p.price; };
 
   const queue = useQuery({ queryKey: ["publish-queue"], enabled: open && platform === "vinted", refetchInterval: open ? 5000 : false,
     queryFn: () => api.publishQueue(["confirmed", "publishing", "failed", "published"]) });

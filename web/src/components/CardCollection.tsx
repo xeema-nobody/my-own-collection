@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseEuros } from "../lib/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import { api, money } from "../lib/api";
@@ -107,7 +108,7 @@ function AddForm({ card, id, onAdded }: { card: any; id: string; onAdded: () => 
       condition: f.graded ? null : f.condition,
       grading: f.graded ? { company: f.company, grade: +f.grade, cert_number: f.cert || null } : null,
       quantity: f.qty, notes: f.notes || null, ownership, place_id: place || null,
-      acquired: f.price || f.acqType ? { type: f.acqType || (+f.price > 0 ? "purchased" : null), price: f.price ? Math.round(+f.price * 100) : null, currency: "EUR",
+      acquired: f.price || f.acqType ? { type: f.acqType || (+f.price > 0 ? "purchased" : null), price: f.price ? parseEuros(f.price) : null, currency: "EUR",
         date: f.date || null, source: f.source.trim() || null } : null }),
     onSuccess: (r: any) => { setConflict(!!r?.type_conflict); onAdded(); },
   });

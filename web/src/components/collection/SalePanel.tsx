@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, copyStatus, money, photoUrl, type Listing, type Photo, type Platform, type SaleStatus, type StackSale } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, Select } from "../ui";
@@ -21,7 +22,6 @@ type Draft = { platform: Platform; price: string; date: string; url: string; not
 const blank = (): Draft => ({ platform: "vinted", price: "", date: new Date().toISOString().slice(0, 10), url: "", notes: "", shipping: "" });
 const toDraft = (l: Listing): Draft => ({ platform: l.platform, price: String(l.asking_price / 100), date: l.listed_at ?? "", url: l.url ?? "",
   notes: l.notes ?? "", shipping: l.shipping == null ? "" : String(l.shipping / 100) });
-const cents = (v: string) => Math.round(+v.replace(",", ".") * 100);
 
 const VINTED_STATE: Record<string, string> = { confirmed: "Confirmed: publishing starts in the Vinted tab (or press Publish waiting in Settings > Data)", publishing: "Claude is publishing it now", published: "Published", failed: "Failed" };
 
@@ -74,12 +74,12 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
   const [rows, setRows] = useState<Draft[]>(listings.map(toDraft));
   const m = useMutation({
     mutationFn: () => api.setSale(id, { copy, status: rows.length ? "listed" : "none", listings: rows.map((d) => ({
-      platform: d.platform, asking_price: cents(d.price), currency: "EUR", listed_at: d.date || null, url: d.url.trim() || null,
-      notes: d.notes.trim() || null, shipping: d.shipping.trim() === "" ? null : cents(d.shipping) })) }),
+      platform: d.platform, asking_price: parseEuros(d.price)!, currency: "EUR", listed_at: d.date || null, url: d.url.trim() || null,
+      notes: d.notes.trim() || null, shipping: d.shipping.trim() === "" ? null : parseEuros(d.shipping) })) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["sales"] }); setEdit(false); },
   });
   const upd = (i: number, p: Partial<Draft>) => setRows(rows.map((r, j) => j === i ? { ...r, ...p } : r));
-  const valid = rows.every((r) => r.price.trim() !== "" && cents(r.price) >= 0);
+  const valid = rows.every((r) => r.price.trim() !== "" && (parseEuros(r.price) ?? -1) >= 0);
   const open = () => { setRows(listings.map(toDraft)); setEdit(true); };
   const itemId = copy ? `${id}#${copy}` : id;     // queue id of this publication
   return (

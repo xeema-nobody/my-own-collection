@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseEuros } from "../lib/money";
 import type { AcqType, Acquired, AcquiredPatch } from "../lib/api";
 import { Badge, Button, Field, Input, SegmentedControl, Select } from "./ui";
 
@@ -20,7 +21,7 @@ type State = { type: string; price: string; total: boolean; currency: string; da
 /** Form state -> patch. Edit: every field is sent (blank = clear). Bulk: blank fields are left out (= keep). */
 export function buildPatch(f: State, qty: number, bulk: boolean): AcquiredPatch {
   const out: AcquiredPatch = {};
-  const euros = f.price.trim() === "" ? null : Math.round(+f.price * 100);
+  const euros = parseEuros(f.price);
   const perCopy = euros == null ? null : f.total && !bulk ? Math.round(euros / Math.max(qty, 1)) : euros;
   if (!bulk || f.type) out.type = (f.type || null) as AcqType | null;
   if (!bulk || euros != null) out.price = perCopy;
@@ -45,7 +46,7 @@ export default function AcquiredForm({ initial, qty = 1, bulk = false, busy, sub
     onChange?.(buildPatch(n, qty, bulk));
   };
   const total = f.total && !bulk;
-  const perCopy = total && f.price.trim() !== "" ? Math.round(+f.price * 100 / Math.max(qty, 1)) : null;
+  const perCopy = total && parseEuros(f.price) != null ? Math.round(parseEuros(f.price)! / Math.max(qty, 1)) : null;
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit?.(buildPatch(f, qty, bulk)); }}>
       <div className="grid gap-3 sm:grid-cols-2">

@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState } from "react";
+import { parseEuros } from "../lib/money";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, ChevronRight, ScanLine, TriangleAlert } from "lucide-react";
@@ -128,7 +129,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
 function UnitPrice({ i }: { i: any }) {
   const qc = useQueryClient();
   const [v, setV] = useState(i.value != null ? String(i.value / i.quantity / 100) : "");
-  const save = useMutation({ mutationFn: () => api.setUnitPrice(i.id, Math.round(Number(v.replace(",", ".")) * 100)),
+  const save = useMutation({ mutationFn: () => api.setUnitPrice(i.id, parseEuros(v)!),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["collection"] }) });
   const ok = v.trim() !== "" && Number.isFinite(Number(v.replace(",", "."))) && Number(v.replace(",", ".")) >= 0;
   return (

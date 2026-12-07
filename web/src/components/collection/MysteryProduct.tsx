@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type MysteryCandidate, type MysteryProduct as Product } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import { errorText } from "../QueryState";
 import PhotosPanel from "./PhotosPanel";
 import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "./PublishQueue";
 import { Badge, Button, Drawer, Field, Input } from "../ui";
 
 const euros = (c: number) => (c / 100).toFixed(2);
-const cents = (v: string) => { const n = Number(v.trim().replace(",", ".")); return v.trim() !== "" && Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
 const TONE = { active: "neutral", queued: "accent", listed: "ok", sold: "neutral" } as const;
 
 function AddItems({ p }: { p: Product }) {
@@ -58,9 +58,9 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
   const [startNow, setStartNow] = useAutoStart();
   const [blocked, setBlocked] = useState(false);
   const done = () => { for (const k of ["mystery", "collection", "deck-cards", "places", "dashboard", "publish-queue"]) qc.invalidateQueries({ queryKey: [k] }); };
-  const save = useMutation({ mutationFn: () => api.mysteryPatch(id, { title, description: desc, price: cents(price) ?? undefined }), onSuccess: done });
+  const save = useMutation({ mutationFn: () => api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.mysteryRedraft(id), onSuccess: done });
-  const queue = useMutation({ mutationFn: async () => { await api.mysteryPatch(id, { title, description: desc, price: cents(price) ?? undefined }); return api.mysteryQueue(id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
+  const queue = useMutation({ mutationFn: async () => { await api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }); return api.mysteryQueue(id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
   const remove = useMutation({ mutationFn: (i: Product["items"][number]) => api.mysteryRemoveItems(id, [{ source: i.source, stack_id: i.stack_id, quantity: 1 }]), onSuccess: done });
   const dissolve = useMutation({ mutationFn: () => api.mysteryDissolve(id), onSuccess: () => { done(); setConfirmDissolve(false); onClose(); } });
   const err = (save.error ?? redraft.error ?? queue.error ?? remove.error ?? dissolve.error) as Error | null;

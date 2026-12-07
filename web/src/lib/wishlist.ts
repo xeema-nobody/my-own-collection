@@ -1,4 +1,5 @@
 import { variantTag } from "./variants";
+import { parseEuros } from "./money";
 import type { WishEntry } from "./api";
 
 /** "raw" or "PSA 9": the version of the card the entry wants. */
@@ -7,10 +8,8 @@ export const wantLabel = (w: Pick<WishEntry, "grading"> & { variant?: string | n
 
 /** Euros typed by the user -> integer cents; null when empty, undefined when not a positive number. */
 export function eurosToCents(text: string): number | null | undefined {
-  const t = text.trim().replace(",", ".");
-  if (!t) return null;
-  const n = Number(t);
-  return n > 0 ? Math.round(n * 100) : undefined;
+  if (!text.trim()) return null;
+  return parseEuros(text, { positive: true }) ?? undefined;
 }
 
 export type WishFilter = "all" | "hit" | "noprice";

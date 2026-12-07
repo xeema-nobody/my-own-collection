@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type DeckLevel, type DeckListing, type ListingKind } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import PhotosPanel from "../collection/PhotosPanel";
 import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "../collection/PublishQueue";
 import { Badge, Button, Checkbox, Field, Input, Select } from "../ui";
@@ -8,14 +9,13 @@ import { Badge, Button, Checkbox, Field, Input, Select } from "../ui";
 const KINDS: { value: ListingKind; label: string }[] = [{ value: "single", label: "One deck" }, { value: "bundle", label: "Bundle of 2-3 decks" }, { value: "mystery", label: "Mystery deck" }];
 const LEVELS: DeckLevel[] = ["beginner", "intermediate", "advanced"];
 const euros = (c: number) => (c / 100).toFixed(2);
-const cents = (v: string) => Math.round(parseFloat(v.replace(",", ".")) * 100);
 
 function Settings() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["deck-sale-settings"], queryFn: api.deckSaleSettings });
   const [f, setF] = useState<Record<string, string> | null>(null);
   const cur = f ?? (q.data ? { factor: String(q.data.factor), b: euros(q.data.floor_beginner), i: euros(q.data.floor_intermediate), a: euros(q.data.floor_advanced) } : null);
-  const save = useMutation({ mutationFn: () => api.deckSaleSettingsPut({ factor: parseFloat(cur!.factor.replace(",", ".")), floor_beginner: cents(cur!.b), floor_intermediate: cents(cur!.i), floor_advanced: cents(cur!.a) }),
+  const save = useMutation({ mutationFn: () => api.deckSaleSettingsPut({ factor: parseFloat(cur!.factor.replace(",", ".")), floor_beginner: parseEuros(cur!.b)!, floor_intermediate: parseEuros(cur!.i)!, floor_advanced: parseEuros(cur!.a)! }),
     onSuccess: () => { setF(null); qc.invalidateQueries({ queryKey: ["deck-sale-settings"] }); } });
   if (!cur) return null;
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...cur, [k]: e.target.value });
@@ -75,11 +75,11 @@ function Row({ l }: { l: DeckListing }) {
   const [startNow, setStartNow] = useAutoStart();
   const [blocked, setBlocked] = useState(false);
   const done = () => qc.invalidateQueries({ queryKey: ["deck-listings"] });
-  const save = useMutation({ mutationFn: () => api.deckListingPatch(l.id, { title, description: desc, price: cents(price) }), onSuccess: done });
+  const save = useMutation({ mutationFn: () => api.deckListingPatch(l.id, { title, description: desc, price: parseEuros(price)! }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.deckListingRedraft(l.id), onSuccess: (r) => { setTitle(r.title); setDesc(r.description); setPrice(euros(r.price)); done(); } });
-  const queue = useMutation({ mutationFn: async () => { await api.deckListingPatch(l.id, { title, description: desc, price: cents(price) }); return api.deckListingQueue(l.id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
+  const queue = useMutation({ mutationFn: async () => { await api.deckListingPatch(l.id, { title, description: desc, price: parseEuros(price)! }); return api.deckListingQueue(l.id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
   const del = useMutation({ mutationFn: () => api.deckListingDelete(l.id), onSuccess: done });
-  const sell = useMutation({ mutationFn: () => api.deckListingSell(l.id, { price: cents(sp), fees: fees ? cents(fees) : undefined, shipping_paid: ship ? cents(ship) : undefined }),
+  const sell = useMutation({ mutationFn: () => api.deckListingSell(l.id, { price: parseEuros(sp)!, fees: fees ? parseEuros(fees)! : undefined, shipping_paid: ship ? parseEuros(ship)! : undefined }),
     onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["decks"] }); qc.invalidateQueries({ queryKey: ["deck-cards"] }); } });
   const draft = l.state === "draft";
   const err = (save.error ?? redraft.error ?? queue.error ?? del.error ?? sell.error) as Error | null;

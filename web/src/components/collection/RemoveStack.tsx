@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type ExitReason, type Platform } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import { PLATFORMS } from "./platforms";
 import { Button, Field, Input, SegmentedControl, Select } from "../ui";
 
@@ -26,13 +27,12 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
   const [fees, setFees] = useState("");
   const [ship, setShip] = useState("");
   const [done, setDone] = useState<{ realised?: number | null; delist?: string[] } | null>(null);
-  const cents = (v: string) => v.trim() === "" ? null : Math.round(+v * 100);
   const n = copy ? 1 : Math.min(Math.max(parseInt(qty, 10) || 1, 1), quantity);
   const m = useMutation({
     mutationFn: () => api.removeFromCollection(id, n, {
-      reason, copy, note: note.trim() || null, price: reason === "sold" ? cents(price) : null,
-      platform: reason === "sold" && platform ? platform : null, fees: reason === "sold" ? cents(fees) : null,
-      shipping_paid: reason === "sold" ? cents(ship) : null }),
+      reason, copy, note: note.trim() || null, price: reason === "sold" ? parseEuros(price) : null,
+      platform: reason === "sold" && platform ? platform : null, fees: reason === "sold" ? parseEuros(fees) : null,
+      shipping_paid: reason === "sold" ? parseEuros(ship) : null }),
     onSuccess: (r) => { const note = r.realised != null || (r.delist?.length ?? 0) > 0;
       if (note && onSold) onSold({ realised: r.realised, delist: r.delist });
       else if (note) setDone({ realised: r.realised, delist: r.delist }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -65,10 +65,10 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
         <Field label="Shipping paid (EUR)"><Input aria-label="Shipping paid" type="number" step="0.01" min="0" value={ship} onChange={(e) => setShip(e.target.value)} /></Field>
       </div>}
       {reason === "sold" && price.trim() !== "" && <p className="text-xs num" aria-label="You receive">
-        You receive: <span className="font-semibold">{money(Math.round(+price * 100) * n - (cents(fees) ?? 0) - (cents(ship) ?? 0))}</span>
+        You receive: <span className="font-semibold">{money((parseEuros(price) ?? 0) * n - (parseEuros(fees) ?? 0) - (parseEuros(ship) ?? 0))}</span>
         <span className="text-muted"> (price − fees − shipping; leave fees and shipping empty when the buyer pays them)</span></p>}
       {reason === "sold" && price.trim() !== "" && cost != null && cost > 0 && <p className="text-xs text-muted num">
-        Realised if sold: {money(Math.round(+price * 100) * n - (cents(fees) ?? 0) - (cents(ship) ?? 0) - Math.round(cost / quantity) * n)}</p>}
+        Realised if sold: {money((parseEuros(price) ?? 0) * n - (parseEuros(fees) ?? 0) - (parseEuros(ship) ?? 0) - Math.round(cost / quantity) * n)}</p>}
       <Field label="Note (optional)"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who / where" /></Field>
       {copy && quantity > 1 && <p className="text-xs text-muted">Only this copy leaves, with its listing and photos. The other copies stay on the list.</p>}
       {n >= quantity && <p className="text-xs text-warn">This removes the whole stack.</p>}

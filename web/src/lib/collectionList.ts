@@ -1,4 +1,5 @@
 // Collection list: URL params, mapping to the API, built-in presets. Shared by the page and its tests.
+import { parseEuros } from "./money";
 export const COLLECTION_DEFAULTS = {
   q: "", set: "", rarity: "", type: "", language: "", condition: "", grader: "", grade: "", acquisition: "",
   price_min: "", price_max: "", pl: "", sale: "", platform: "", has_photos: "", needs_price: "", stale: "", cost_missing: "",
@@ -23,8 +24,8 @@ export const GRADERS = ["PSA", "BGS", "CGC"] as const;
 
 /** Euros typed in the URL/UI ("1.5") -> integer cents string; "" when empty or invalid. */
 export const eurosToCentsParam = (v: string): string => {
-  const n = Number(v.trim().replace(",", "."));
-  return v.trim() !== "" && Number.isFinite(n) && n >= 0 ? String(Math.round(n * 100)) : "";
+  const c = parseEuros(v);
+  return c === null ? "" : String(c);
 };
 
 /** `columns` = the grading columns are on. Grading params are sent only on Singles and only when the columns are on or

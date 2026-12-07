@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dices } from "lucide-react";
 import { api, money, type MysteryProposal, type MysteryType } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import { errorText } from "../QueryState";
 import { Badge, Button, Checkbox, Drawer, Field, Input, Select } from "../ui";
 
 const TYPES: { value: MysteryType; label: string }[] = [{ value: "booster", label: "Booster (singles + deck cards)" }, { value: "box", label: "Box (also sealed products)" }];
-const cents = (v: string) => { const n = Number(v.trim().replace(",", ".")); return v.trim() !== "" && Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
 const pct = (v: string) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 1 && n <= 100 ? n : null; };
 
 /** Propose a mystery booster / box: you set the price, the picker draws random Selling items worth ~70-85 % of it. Nothing moves until Accept. */
@@ -21,16 +21,16 @@ export default function MysteryProposer({ open, onClose, onCreated }: { open: bo
   const [res, setRes] = useState<MysteryProposal | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (settings.data && lo === "" && hi === "") { setLo(String(settings.data.ratio_min)); setHi(String(settings.data.ratio_max)); } }, [settings.data, lo, hi]);
-  const body = (seed?: number) => ({ type, price: cents(price)!, include_slabs: slabs, seed, ratio_min: pct(lo) ?? undefined, ratio_max: pct(hi) ?? undefined });
+  const body = (seed?: number) => ({ type, price: parseEuros(price, { positive: true })!, include_slabs: slabs, seed, ratio_min: pct(lo) ?? undefined, ratio_max: pct(hi) ?? undefined });
   const propose = useMutation({ mutationFn: (seed?: number) => api.mysteryPropose(body(seed)), onSuccess: setRes, onError: (e) => setErr(errorText(e)) });
   const accept = useMutation({
-    mutationFn: () => api.mysteryCreate({ type, price: cents(price)!, include_slabs: slabs, picks: res!.picks.map((p) => ({ source: p.source, stack_id: p.stack_id, quantity: p.quantity })) }),
+    mutationFn: () => api.mysteryCreate({ type, price: parseEuros(price, { positive: true })!, include_slabs: slabs, picks: res!.picks.map((p) => ({ source: p.source, stack_id: p.stack_id, quantity: p.quantity })) }),
     onSuccess: (p) => { for (const k of ["collection", "mystery", "deck-cards", "places", "dashboard"]) qc.invalidateQueries({ queryKey: [k] }); setRes(null); onCreated?.(p.id); onClose(); },
     onError: (e) => setErr(errorText(e)),
   });
   const saveRatio = useMutation({ mutationFn: () => api.mysterySettingsPut({ ratio_min: pct(lo)!, ratio_max: pct(hi)! }), onSuccess: () => qc.invalidateQueries({ queryKey: ["mystery", "settings"] }), onError: (e) => setErr(errorText(e)) });
   function run(seed?: number) {
-    if (cents(price) === null) return setErr("Price must be a number of euros above 0");
+    if (parseEuros(price, { positive: true }) === null) return setErr("Price must be a number of euros above 0");
     if (pct(lo) === null || pct(hi) === null || pct(lo)! > pct(hi)!) return setErr("Ratio must be two percentages 1-100, low not above high");
     setErr(null);
     propose.mutate(seed);

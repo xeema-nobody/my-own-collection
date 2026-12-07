@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type BundleItemIn, type BundlePurchaseBody, type BundleRecord } from "../../lib/api";
 import { usePriceFetchJob } from "../../lib/fetchJob";
-import { SOURCE_LABEL, centsToEuros, eurosToCents, useDebounced } from "./bundleUtil";
+import { SOURCE_LABEL, useDebounced } from "./bundleUtil";
+import { centsToInput, parseEuros } from "../../lib/money";
 import { Badge, Button, Field, Input, Modal, Table, Td, Th, THead, Tr } from "../ui";
 
 /** `manual`: the price is typed by the user (Others, sealed of a game without a scraped source); otherwise it is fetched. */
@@ -23,10 +24,10 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
   const [result, setResult] = useState<BundleRecord | null>(null);
 
   const items: BundleItemIn[] = rows.map((r) => {
-    const w = eurosToCents(weights[r.id] ?? "");
+    const w = parseEuros(weights[r.id] ?? "");
     return { id: r.id, ...(weights[r.id] !== undefined && w !== null ? { weight: w } : {}) };
   });
-  const totalCents = eurosToCents(total);
+  const totalCents = parseEuros(total);
   const body: BundlePurchaseBody | null = totalCents === null ? null : { items, total: totalCents, date: date || null, source: source.trim() || null, note: note.trim() || null };
   const key = useDebounced(JSON.stringify(body));
   const pv = useQuery({ queryKey: ["bundle-purchase-preview", key], enabled: open && body !== null && key !== "null" && rows.length > 0,
@@ -75,7 +76,7 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
           <THead><Th>Item</Th><Th num>Copies</Th><Th num>Reference / copy (EUR)</Th><Th num>Real value</Th><Th num>Cost per copy</Th><Th>Existing cost</Th></THead>
           <tbody>{rows.map((r) => {
             const x = byId.get(r.id);
-            const w = weights[r.id] ?? centsToEuros(x?.weight);
+            const w = weights[r.id] ?? centsToInput(x?.weight);
             return <Tr key={r.id}>
               <Td>{r.name}{x?.errors.map((e, i) => !(x.weight_source === "missing") && <div key={i} className="text-xs text-danger">{e.msg}</div>)}</Td>
               <Td num>{r.quantity}</Td>
@@ -86,8 +87,8 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
                 {x?.weight_source === "missing" && r.manual && <div className="mt-1 flex items-center justify-end gap-2">
                   <Input aria-label={`Unit price of ${r.name}`} className="w-24 text-right" inputMode="decimal" value={unit[r.id] ?? ""} placeholder="unit price"
                     onChange={(e) => setUnit({ ...unit, [r.id]: e.target.value })} />
-                  <Button size="sm" variant="secondary" disabled={eurosToCents(unit[r.id] ?? "") === null || saveUnit.isPending}
-                    aria-label={`Save price of ${r.name}`} onClick={() => saveUnit.mutate({ id: r.id, c: eurosToCents(unit[r.id] ?? "")! })}>Save price</Button></div>}
+                  <Button size="sm" variant="secondary" disabled={parseEuros(unit[r.id] ?? "") === null || saveUnit.isPending}
+                    aria-label={`Save price of ${r.name}`} onClick={() => saveUnit.mutate({ id: r.id, c: parseEuros(unit[r.id] ?? "")! })}>Save price</Button></div>}
               </Td>
               <Td num>{x?.weight_total == null ? "—" : money(x.weight_total)}</Td>
               <Td num className="font-medium">{x?.per_copy == null ? "—" : money(x.per_copy)}

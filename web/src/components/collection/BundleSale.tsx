@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type AvailableCopy, type BundleItemIn, type BundleRecord, type BundleSaleBody, type Platform } from "../../lib/api";
 import { PLATFORMS } from "./platforms";
-import { SOURCE_LABEL, centsToEuros, eurosToCents, useDebounced } from "./bundleUtil";
+import { SOURCE_LABEL, useDebounced } from "./bundleUtil";
+import { centsToInput, parseEuros } from "../../lib/money";
 import { Badge, Button, Field, Input, Modal, Select, Table, Td, Th, THead, Tr } from "../ui";
 
 export type BundleRow = { id: string; name: string; quantity: number };
@@ -42,21 +43,21 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
   const [result, setResult] = useState<BundleRecord | null>(null);
 
   const items: BundleItemIn[] = rows.map((r) => {
-    const w = eurosToCents(weights[r.id] ?? "");
+    const w = parseEuros(weights[r.id] ?? "");
     return { id: r.id, ...(chosen[r.id] ? { copies: chosen[r.id] } : {}), ...(weights[r.id] !== undefined && w !== null ? { weight: w } : {}) };
   });
-  const totalCents = eurosToCents(total);
+  const totalCents = parseEuros(total);
   // until a price is typed the preview runs with 0 only to learn the items, copies and the reference total
   const probe = totalCents === null && !totalTyped;
   const body: BundleSaleBody | null = totalCents === null && !probe ? null : {
-    items, total: totalCents ?? 0, fees: eurosToCents(fees), shipping_paid: eurosToCents(ship), platform, date: date || null, note: note.trim() || null };
+    items, total: totalCents ?? 0, fees: parseEuros(fees), shipping_paid: parseEuros(ship), platform, date: date || null, note: note.trim() || null };
   const key = useDebounced(JSON.stringify(body));
   const pv = useQuery({ queryKey: ["bundle-sale-preview", key], enabled: open && body !== null && key !== "null" && rows.length > 0,
     queryFn: () => api.bundleSalePreview(JSON.parse(key) as BundleSaleBody), placeholderData: keepPreviousData, retry: false });
   const p = body ? pv.data : undefined;
   // default "Buyer pays" = the server's reference total (sum of the listed / reference prices of the chosen copies)
   useEffect(() => {
-    if (!totalTyped && p?.reference_total != null) setTotal(centsToEuros(p.reference_total));
+    if (!totalTyped && p?.reference_total != null) setTotal(centsToInput(p.reference_total));
   }, [p, totalTyped]);
   const byId = useMemo(() => new Map((p?.items ?? []).map((x) => [x.id, x])), [p]);
   // default selection = the published copies (docs/bundles.md E1) when only some of the copies are published
@@ -113,7 +114,7 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
           <THead><Th>Item</Th><Th>Copies sold</Th><Th num>Weight / copy (EUR)</Th><Th num>Final price</Th><Th num>Per copy</Th><Th num>Realised</Th></THead>
           <tbody>{rows.map((r) => {
             const x = byId.get(r.id);
-            const w = weights[r.id] ?? centsToEuros(x?.weight);
+            const w = weights[r.id] ?? centsToInput(x?.weight);
             const sel = chosen[r.id] ?? x?.copies ?? [];
             return <Tr key={r.id}>
               <Td>{r.name.split(" · ")[0]}{r.name.includes(" · ") && <div className="text-xs text-muted">{r.name.split(" · ").slice(1).join(" · ")}</div>}{x?.errors.map((e, i) => <div key={i} className="text-xs text-danger">{e.msg}</div>)}

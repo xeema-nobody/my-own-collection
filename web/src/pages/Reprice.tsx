@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RefreshCw } from "lucide-react";
 import { api, money, type RepriceRow } from "../lib/api";
+import { parseEuros } from "../lib/money";
 import { QueryError } from "../components/QueryState";
 import ListingPackDrawer from "../components/collection/ListingPackDrawer";
 import { Badge, Button, EmptyState, Input, Pagination, Section, Select, Skeleton, Table, THead, Th, Tr, Td } from "../components/ui";
 
-const cents = (s: string) => { const n = Math.round(parseFloat(s.replace(",", ".")) * 100); return Number.isFinite(n) && n > 0 ? n : null; };
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
 
@@ -35,7 +35,7 @@ export default function Reprice() {
   const isBig = (r: RepriceRow) => r.change_pct !== null && Math.abs(r.change_pct) >= threshold;
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const lo = min ? cents(min) : null, hi = max ? cents(max) : null;
+    const lo = min ? parseEuros(min, { positive: true }) : null, hi = max ? parseEuros(max, { positive: true }) : null;
     return all.filter((r) =>
       (!needle || `${r.name ?? ""} ${r.set ?? ""} ${r.number ?? ""}`.toLowerCase().includes(needle)) &&
       (!set || r.set === set) && (!platform || r.platform === platform) &&
@@ -82,7 +82,7 @@ export default function Reprice() {
             <THead><Th>Card</Th><Th>Platform</Th><Th>Asking</Th><Th>Market</Th><Th>Change</Th><Th>Suggested</Th><Th>Last sold</Th><Th>{""}</Th></THead>
             <tbody>
               {shown.map((r) => {
-                const price = cents(value(r));
+                const price = parseEuros(value(r), { positive: true });
                 const big = isBig(r);
                 return (
                   <Tr key={key(r)}>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type AcquiredPatch } from "../../lib/api";
+import { parseEuros } from "../../lib/money";
 import AcquiredForm from "../AcquiredForm";
 import OwnershipPick from "../OwnershipPick";
 import PlacePicker from "../PlacePicker";
@@ -19,16 +20,15 @@ export default function AddOther({ open, onClose }: { open: boolean; onClose: ()
   const [err, setErr] = useState<string | null>(null);
   const [ownership, setOwnership] = useOwnership();
   const [place, setPlace] = usePlacePick();
-  const cents = (v: string) => { const n = Number(v.trim().replace(",", ".")); return v.trim() !== "" && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null; };
   const add = useMutation({
-    mutationFn: () => api.addOther({ name: name.trim(), unit_price: cents(price), quantity: parseInt(qty, 10),
+    mutationFn: () => api.addOther({ name: name.trim(), unit_price: parseEuros(price), quantity: parseInt(qty, 10),
       acquired: Object.keys(acq).length ? acq : null, ownership, place_id: place || null }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); setName(""); setPrice(""); setQty("1"); onClose(); },
     onError: (e) => setErr(errorText(e)),
   });
   function submit() {
     if (!name.trim()) return setErr("Name is required");
-    if (price.trim() !== "" && cents(price) === null) return setErr("Price must be a number of euros");
+    if (price.trim() !== "" && parseEuros(price) === null) return setErr("Price must be a number of euros");
     if (!(parseInt(qty, 10) >= 1)) return setErr("Quantity must be at least 1");
     setErr(null);
     add.mutate();
