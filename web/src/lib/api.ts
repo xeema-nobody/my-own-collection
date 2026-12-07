@@ -6,12 +6,14 @@ import { alertsApi } from "./api/alerts";
 import { bundlesApi } from "./api/bundles";
 import { photosApi } from "./api/photos";
 import { placesApi } from "./api/places";
+import { publishApi } from "./api/publish";
 import { tradeApi } from "./api/trade";
 import { wishlistApi } from "./api/wishlist";
 export * from "./api/alerts";
 export * from "./api/bundles";
 export * from "./api/photos";
 export * from "./api/places";
+export * from "./api/publish";
 export * from "./api/trade";
 export * from "./api/types";
 export * from "./api/wishlist";
@@ -20,29 +22,6 @@ export { ApiError, setApiGame, getApiGame } from "./api/http";
 /** Scraped/upstream urls end up in href: only http(s) may become a link (blocks javascript:). */
 export const safeUrl = (u: string | null | undefined): string | undefined =>
   u && /^https?:\/\//i.test(u) ? u : undefined;
-
-export type PackStrategy = "market" | "under" | "floor";
-export type PackItem = { item_id: string; card_id: string; title: string; description: string; price: number | null; currency: string;
-  quantity: number; photos: string[]; warnings: string[]; sale?: StackSale | null;
-  /** Vinted rows are one copy (`item_id` = `<stack>#<copy>`); the Cardmarket stock sheet is one row per stack (`copy` null). */
-  stack_id?: string; copy?: number | null;
-  slab: boolean; vinted_condition: VintedCondition; vinted_parcel: VintedParcel; vinted_url: string | null;
-  market_price?: number | null; queued?: boolean; stored?: { title: string; description: string; condition: VintedCondition; parcel: VintedParcel; price: number } | null };
-export type VintedCondition = "New with tags" | "New without tags" | "Very good" | "Good" | "Satisfactory";
-export type VintedParcel = "small" | "medium" | "large";
-export type PublishState = "confirmed" | "publishing" | "published" | "failed" | "cancelled" | "removed";
-export type PublishRow = { item_id: string; title: string; description: string; price: number; currency: string; condition: VintedCondition; parcel: VintedParcel };
-export type PublishEntry = { id: string; item_id: string; stack_id?: string | null; copy?: number | null; state: PublishState; mode: "create" | "update"; url: string | null; error: string | null;
-  photos: number; payload: PublishRow; updated_at: string };
-export type PublishConfirmResult = { queued: number; failed: number; results: { item_id: string; ok: boolean; id?: string; error?: string }[] };
-export type ListingPack = { platform: string; strategy: PackStrategy; pct: number; items: PackItem[]; missing: string[] };
-
-export type RepriceRow = {
-  item_id: string; copy: number; card_id: string; name: string | null; set: string | null; number: string | null; grade_key: string; quantity: number;
-  platform: Platform; url: string | null; currency: string; asking_price: number | null; market: number | null;
-  change_pct: number | null; change_amount: number | null; suggested: number | null; needs_platform_update: boolean; warnings: string[];
-  last_sold: { price: number; currency: string | null; price_base: number | null; source: string | null; sold_at: string | null; condition_unknown: boolean } | null };
-export type RepriceTable = { markup_pct: number; threshold_pct: number; rows: RepriceRow[] };
 export type GameInfo = { id: string; label: string; decks: boolean; deck_cards?: boolean; deck_kind?: "pokemon" | "commander" };
 export type PlannedGame = { id: string; label: string };
 export type GamesResponse = { default: string; games: GameInfo[]; planned?: PlannedGame[] };
@@ -248,6 +227,7 @@ export const api = {
   ...placesApi,
   ...alertsApi,
   ...photosApi,
+  ...publishApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -301,15 +281,6 @@ export const api = {
   bulkRemoveStacks: (ids: string[], reason: ExitReason, note?: string | null) =>
     req<BulkRemoveResult>("/api/collection/bulk-remove", post({ ids, reason, note: note || null })),
   setSale: (id: string, b: { status: SaleStatus; listings: Listing[]; copy?: number }) => req<{ id: string; sale: StackSale }>(`/api/collection/${id}/sale`, { method: "PUT", body: JSON.stringify(b) }),
-  listingPack: (b: { ids: string[]; platform: "vinted" | "cardmarket"; strategy: PackStrategy; pct: number }) =>
-    req<ListingPack>("/api/collection/listing-pack", post(b)),
-  listingPackCsvUrl: (ids: string[], strategy: PackStrategy, pct: number) =>
-    `${BASE}/api/collection/listing-pack.csv${qs({ ids: ids.join(","), strategy, pct, game: getApiGame() })}`,
-  publishConfirm: (items: PublishRow[]) => req<PublishConfirmResult>("/api/publish/confirm", post({ items })),
-  publishQueue: (states?: PublishState[], itemId?: string) => req<PublishEntry[]>(`/api/publish/queue${qs({ state: states, item_id: itemId })}`),
-  publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${encodeURIComponent(itemId)}/remove`, { method: "POST" }),
-  publishMarkPublished: (id: string, url: string) => req<PublishEntry>(`/api/publish/queue/${id}/result`, post({ state: "published", url })),
-  publishAct: (id: string, act: "cancel" | "retry" | "release") => req<PublishEntry>(`/api/publish/queue/${id}/${act}`, { method: "POST" }),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
@@ -345,9 +316,6 @@ export const api = {
   addOther: (b: OtherIn) => req<any>("/api/others", post(b)),
   otherEntries: (q?: string) => req<{ id: string; name: string; manual_price: number | null }[]>("/api/others" + qs({ q })),
   setUnitPrice: (id: string, unit_price: number) => req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify({ unit_price }) }),
-  reprice: () => req<RepriceTable>("/api/reprice"),
-  repriceConfirm: (b: { item_id: string; platform: Platform; asking_price: number; copy?: number }) => req<{ id: string }>("/api/reprice/confirm", post(b)),
-  repriceEvaluate: () => req<{ price_moves: number; sold_comps: number }>("/api/reprice/evaluate", post({})),
   dailyUpdate: () => req<{ started: boolean }>("/api/admin/daily-update", { method: "POST" }),
   popGraders: () => req<PopGrader[]>("/api/admin/pop-graders"),
   popFetch: (b: { grader: string; scope: "owned" | "sets"; set_ids?: string[] }) =>
