@@ -15,7 +15,7 @@ import Filters from "../components/collection/Filters";
 import Grid from "../components/collection/Grid";
 import PresetBar from "../components/collection/PresetBar";
 import { FetchedCell, Value, detail, whyEstimated } from "../components/collection/parts";
-import { useUrlState } from "../lib/urlState";
+import { useListState } from "../hooks/useListState";
 import { useStoredState } from "../lib/storedState";
 import OwnershipSwitch from "../components/OwnershipSwitch";
 import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
@@ -157,7 +157,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const [sealedOpen, setSealedOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [view, setView] = useStoredState("collection.view", "table", VIEWS);
-  const [f, set] = useUrlState(COLLECTION_DEFAULTS);
+  const { f, set, dir, sortBy: sort } = useListState(COLLECTION_DEFAULTS, (s, o) => o ? (o as "asc" | "desc") : DEFAULT_DESC.includes(s) ? "desc" : "asc");
   const [sel, setSel] = useState<any>(null);
   // lists change little between visits: serve the cached page instantly and refresh quietly in the background
   const cached = { staleTime: 60_000, gcTime: 30 * 60_000 };
@@ -193,8 +193,6 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const fetchPicked = useMutation({ mutationFn: () => api.fetchPrices({ cards: pickedCards }),
     onSettled: () => afterJobChange(qc) });
   const dirty = activeFilterCount(f) > 0;
-  const dir: "asc" | "desc" = f.order ? (f.order as "asc" | "desc") : DEFAULT_DESC.includes(f.sort) ? "desc" : "asc";
-  const sort = (key: string) => key && set(f.sort === key ? { order: dir === "desc" ? "asc" : "desc" } : { sort: key, order: "" });
   const t = list.data?.totals;
   const gd = list.data?.grading;
   const gradeCompany = gd?.company ?? (f.grade_company || "PSA");

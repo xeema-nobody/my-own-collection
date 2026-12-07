@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import { api, money, type WishEntry } from "../lib/api";
 import { eurosToCents, filterWishes, searchWishes, sortWishes, wantLabel, wishDir, WISH_SORTS, type WishFilter } from "../lib/wishlist";
-import { useUrlState } from "../lib/urlState";
+import { useListState } from "../hooks/useListState";
 import { useStoredState } from "../lib/storedState";
 import PresetBar from "../components/collection/PresetBar";
 import BulkFetch, { fetchErrorText } from "../components/BulkFetch";
@@ -78,7 +78,7 @@ const WISH_PRESETS: { name: string; query: Record<string, string> }[] = [
 export default function Wishlist() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["wishlist"], queryFn: () => api.wishlist() });
-  const [f, set] = useUrlState(WISH_DEFAULTS);
+  const { f, set, dir, sortBy } = useListState(WISH_DEFAULTS, wishDir);
   const [view, setView] = useStoredState("wishlist.view", "table", VIEWS);
   const filter: WishFilter = f.filter === "hit" || f.filter === "noprice" ? f.filter : "all";
   const setFilter = (v: WishFilter) => set({ filter: v === "all" ? "" : v });
@@ -94,14 +94,12 @@ export default function Wishlist() {
   const fresh = useQuery({ queryKey: ["wishlist", "prices"], queryFn: api.wishlistPrices });
   const all = q.data ?? [];
   const rows = sortWishes(searchWishes(filterWishes(all, filter), f.q), f.sort, f.order);
-  const dir = wishDir(f.sort, f.order);
   const pickedIds = all.filter((w) => picked.has(w.id)).map((w) => w.id);   // ignore ids that are gone
   const pickedCards = [...new Set(all.filter((w) => picked.has(w.id)).map((w) => w.card_id))];
   const allShown = rows.length > 0 && rows.every((w) => picked.has(w.id));
   const toggleShown = () => toggleAll(rows.map((w) => w.id));
   const fetchPicked = useMutation({ mutationFn: () => api.fetchPrices({ cards: pickedCards }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
-  const sortBy = (key: string) => set(f.sort === key ? { order: dir === "desc" ? "asc" : "desc" } : { sort: key, order: "" });
   const hits = all.filter((w) => w.hit).length;
   const priced = all.filter((w) => w.value != null && w.target_price != null);
   return (
