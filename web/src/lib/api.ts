@@ -3,9 +3,11 @@
 import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
 import { bundlesApi } from "./api/bundles";
+import { placesApi } from "./api/places";
 import { tradeApi } from "./api/trade";
 import { wishlistApi } from "./api/wishlist";
 export * from "./api/bundles";
+export * from "./api/places";
 export * from "./api/trade";
 export * from "./api/types";
 export * from "./api/wishlist";
@@ -179,21 +181,6 @@ export type OwnWhere = { source: "collection" | "deck"; id: string; quantity: nu
 export type CompletionSet = { set_id: string; name: string | null; release_date: string | null; official_total: number | null; language: string; base_total: number; base_owned: number; secret_total: number; secret_owned: number; copies: number };
 export type CompletionCard = { id: string; name: string; number: string; rarity: string | null; images: any; kind: "base" | "secret"; owned: boolean; copies: number; where: OwnWhere[] };
 export type CompletionDetail = { set_id: string; name: string | null; official_total: number | null; scope: string; show: string; total: number; owned: number; cards: CompletionCard[] };
-
-// ---- storage places (Step 10B) ----
-export type PlaceType = "box" | "binder" | "ETB" | "folder" | "slab case" | "other";
-export const PLACE_TYPES: PlaceType[] = ["box", "binder", "ETB", "folder", "slab case", "other"];
-export type Place = { id: string; name: string; type: PlaceType; parent_id: string | null; note: string | null; path: string; depth: number };
-export type PlaceBucket = { copies: number; stacks: number; value: number; unpriced: number };
-export type PlaceNode = Place & { direct: PlaceBucket; total: PlaceBucket };
-export type PlacesWhere = { ownership: string; places: PlaceNode[]; no_place: PlaceBucket; totals: { copies: number; value: number; unpriced: number } };
-export type PlaceCardRow = { source: "collection" | "deck"; id: string; quantity: number; here: number; ownership: "own" | "selling"; value: number | null;
-  places: { place_id: string; path: string; quantity: number }[]; card: any };
-export type PlaceCards = { place_id: string; total: number; copies: number; value: number; unpriced: number; items: PlaceCardRow[] };
-export type PlaceRule = { set_id: string; set_name: string | null; place_id: string; path: string | null };
-export type PlaceProposal = { key: string; source: "collection" | "deck"; id: string; unplaced: number; place_id: string; path: string; ownership: string; card: any };
-export type PlaceMoveResult = { place_id: string | null; moved: number; failed: number; copies: number; results: { id: string; ok: boolean; moved?: number; error?: string }[] };
-export type PlacesSummary = { places: number; no_place: PlaceBucket; totals: { copies: number; value: number; unpriced: number }; top: { id: string; path: string; copies: number; value: number; unpriced: number }[] };
 export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
 export type DeckLevel = "beginner" | "intermediate" | "advanced";
 export type DeckEstimate = { value: number | null; unpriced: number };
@@ -272,6 +259,7 @@ export const api = {
   ...tradeApi,
   ...bundlesApi,
   ...wishlistApi,
+  ...placesApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -299,21 +287,6 @@ export const api = {
     req<OwnershipMoveResult>(kind === "deck" ? "/api/deck-cards/move-ownership" : "/api/collection/move-ownership", post({ moves, to })),
   completionSets: (language?: string) => req<CompletionSet[]>("/api/completion/sets" + qs({ language })),
   completionSet: (id: string, p: { scope?: string; show?: string; language?: string } = {}) => req<CompletionDetail>(`/api/completion/sets/${encodeURIComponent(id)}` + qs(p)),
-  places: () => req<Place[]>("/api/places"),
-  createPlace: (b: { name: string; type: PlaceType; parent_id: string | null; note?: string | null }) => req<Place>("/api/places", post(b)),
-  patchPlace: (id: string, b: Partial<{ name: string; type: PlaceType; parent_id: string | null; note: string | null }>) =>
-    req<Place>(`/api/places/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
-  deletePlace: (id: string, clear = false) => req<{ deleted: boolean; unplaced: number }>(`/api/places/${id}` + qs({ clear: clear || undefined }), { method: "DELETE" }),
-  moveToPlace: (source: "collection" | "deck", moves: { id: string; quantity?: number; from_place?: string }[], place_id: string | null) =>
-    req<PlaceMoveResult>("/api/places/move", post({ source, moves, place_id })),
-  placesWhere: (ownership: string) => req<PlacesWhere>("/api/places/where" + qs({ ownership })),
-  placesSummary: (ownership = "all") => req<PlacesSummary>("/api/dashboard/places" + qs({ ownership })),
-  placeCards: (id: string, p: { ownership?: string; recursive?: boolean; source?: string } = {}) => req<PlaceCards>(`/api/places/${id}/cards` + qs(p)),
-  placeRules: () => req<PlaceRule[]>("/api/places/rules"),
-  setPlaceRule: (set_id: string, place_id: string) => req<PlaceRule>("/api/places/rules", { method: "PUT", body: JSON.stringify({ set_id, place_id }) }),
-  deletePlaceRule: (set_id: string) => req<{ deleted: boolean }>(`/api/places/rules/${encodeURIComponent(set_id)}`, { method: "DELETE" }),
-  placeProposals: () => req<{ total: number; copies: number; items: PlaceProposal[] }>("/api/places/proposals"),
-  applyPlaceProposals: (keys?: string[]) => req<{ stacks: number; copies: number }>("/api/places/proposals/apply", post({ keys: keys ?? null })),
   presets: (scope: PresetScope) => req<Preset[]>("/api/collection/presets" + qs({ scope })),
   savePreset: (b: { name: string; scope: PresetScope; query: Record<string, string> }) => req<Preset>("/api/collection/presets", post(b)),
   deletePreset: (id: string) => req<void>(`/api/collection/presets/${id}`, { method: "DELETE" }),
