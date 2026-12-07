@@ -1,6 +1,6 @@
 # UX, navigation, purchases and front-end structure (roadmap Step 19)
 
-**Status:** analysis and plan written 2026-12-07, **nothing built yet**. Needs the user's go on the decisions in section 4.4 (defaults are given, so the implementation can start without waiting if the user says "use the defaults").
+**Status:** analysis and plan written 2026-12-07; **decisions D1-D7 answered by the user 2026-12-07 (all defaults, section 4.4)**; implementation started the same day (progress in `docs/roadmap.md` Step 19 and section 12 below).
 **Rule of this step:** **no functionality is removed or changed.** Features work as the user wants; this step moves them, names them better, adds one new area (purchases / comparison), removes duplicated code and fixes measured slowness. Every old URL keeps working (redirects). Rules of the repo apply: trunk-based on `main`, tests first, only the affected tests while working, `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing = `None` never 0, UI kit + theme tokens only.
 
 ## 1. The request (user, 2026-12-07)
@@ -127,7 +127,7 @@ Redirects use `<Navigate replace>` inside `App.tsx` and keep `location.search` a
 - Primary bar: icon + label, active section highlighted, sections with children show the secondary tab row under the bar (sticky). On narrow widths (< 900 px) the bar collapses to a hamburger drawer; the tab row scrolls horizontally.
 - `PageHeader` (title, optional one-line description, right-aligned actions, breadcrumb) used by every page, so every page says where you are and what it is for.
 - `AddMenu` (the "+ Add" popover) and `JobsPill` (global progress) are new small components; both reuse existing logic (add dialogs, jobs query).
-- Keyboard: `g` then `c` / `t` / `d` / `o` could jump sections (optional, D5 default: not built).
+- Keyboard shortcuts: not built (D5 = no).
 
 ### 3.5 What moves where (no logic changes)
 
@@ -165,15 +165,15 @@ All API routes and response shapes (except the new purchases / trade endpoints, 
 - Deep links in docs / bookmarks: the redirects table covers them.
 - The Collection page has 15 lines over 200 characters and inline drawer components; splitting it must keep `Collection.*.test.tsx` green without editing assertions.
 
-### 4.4 Decisions needed (defaults are what the implementation uses if the user says "use the defaults")
+### 4.4 Decisions (answered by the user 2026-12-07: all defaults chosen)
 
-| # | Question | Default |
+| # | Question | Answer = default |
 |---|---|---|
 | D1 | Landing page = Overview (Dashboard) instead of Search? | **Yes**; Search stays one click away and in the header search box |
 | D2 | Global search box in the header? | **Yes** (goes to `/catalog?q=`) |
 | D3 | Section name for sell + buy: "Trade" or "Sales" or "Money"? | **Trade** (`/trade`) |
-| D4 | Purchases from stacks + exits only (v1), or also an append-only purchase ledger (exact per transaction, section 5.4)? | **v1 derived**, ledger listed as 19D-opt and not built |
-| D5 | Keyboard shortcuts for sections? | **No** |
+| D4 | Purchases from stacks + exits only (v1), or also an append-only purchase ledger (exact per transaction, section 5.4)? | **v1 derived**; the ledger (5.4) is not built and not planned in this step |
+| D5 | Keyboard shortcuts for sections? | **No** (not built) |
 | D6 | Alerts as bell icon instead of a text link? | **Yes** |
 | D7 | Should Deck cards live under Decks (default) or stay under Collection? | **Under Decks** |
 
@@ -312,16 +312,20 @@ Every item: write or update the tests first, make them pass, run only the affect
 - **19F Shared components.** `useBundlePreview` + `BundleTable` + `BundleResult` (BundleSale / BundlePurchase keep their tests green), `BulkBar`, `useListState` (Collection, Wishlist, DeckCards), merge `OwnershipPick` / `OwnershipSwitch`, `InlineAction` where it removes code, optional `api.ts` split. Measure lines removed.
 - **19G Performance.** Route-level `lazy` + `Suspense` (loading skeleton from the UI kit), `useJobs` adaptive polling + pause when hidden, publish-queue / fetcher polling limits; `vite build` size before / after; test speed items of 7.2. Test speed (T1-T5): debounce test override in `src/test/setup.ts`, shared default `mockApi` routes in `src/test/utils.tsx`, fake timers in `Scan` / `CardWishlist` tests, the hook rule for type-only `lib/api*` changes. Tests: lazy pages still render in tests (wrap with `Suspense` in `renderPage`), the poll interval function returns the expected values, the debounce override does not change the production delay.
 - **19H Docs, full runs, push.** Docs of section 11; `scripts/test.sh all` and `scripts/test.sh fe all` once each; commit; `git push origin main` (authorised by the prompt); `docker compose restart app`; summary.
-- **19D-opt (needs the user's go)** purchase ledger (5.4). **19I-opt** keyboard shortcuts (D5), serving the built app instead of Vite dev (17J).
+- Not in this step (user decisions D4, D5): purchase ledger (5.4), keyboard shortcuts. Serving the built app instead of Vite dev stays the Step 17J decision.
 
 ## 10. Prompt for the implementation session
 
 Paste this into a fresh Claude Code session in the repo:
 
 ```
-Read CLAUDE.md, then docs/ux-navigation-and-refactor.md completely (request, analysis N1-N9, proposed sitemap and route table, decisions D1-D7 with defaults, purchases spec, component duplications C1-C11, performance and test findings, acceptance, work plan 19A-19H). Use the defaults of section 4.4 unless I changed them below. Implement 19A to 19H exactly as written, trunk-based on main, in that order, one small conventional commit per item (or per 3-4 files for the cents replacement), tests first. NO functionality may change: every existing FE and BE test must pass with unchanged assertions (only routes / imports in test setup may change; list each such test in your summary). Every legacy URL must redirect to its new place keeping query and hash, and a test must assert it. Run only the affected tests while working (scripts/test.sh <files>, scripts/test.sh fe <files>), wrap long runs in `timeout`, run one test command at a time (the pre-commit hook already runs the related FE tests: do not run the same tests again by hand before each commit), never `docker compose down -v`, never read or print .env, never change my real collection data (use fixtures; for the real-stack check use read-only GETs only, and run scripts/backup.sh before anything that writes). Money = integer cents, missing = None never 0, UI kit and theme tokens only (no raw colours, no native selects). Purchases are derived from stacks + exits + bundle records (section 5); do not add the ledger. After 19G measure: vite build size before / after, polling requests per minute on the Overview page before / after, and the slowest test files before / after (section 7.2 has the baseline), and write the numbers into the doc. After the last item: run `scripts/test.sh all` and `scripts/test.sh fe all` once each, update every doc in section 11, commit, `git push origin main` (I authorise this push; it deploys), restart the app container (`docker compose restart app`) and finish with a summary: what changed per item, where I find things now (old place -> new place), the new Trade pages and what they show, deviations from the doc and why, measured performance before / after, anything not done, and what I must do by hand.
+Read CLAUDE.md, then docs/ux-navigation-and-refactor.md completely (request, analysis N1-N9, proposed sitemap and route table, decisions D1-D7 with defaults, purchases spec, component duplications C1-C11, performance and test findings, acceptance, work plan 19A-19H). The decisions D1-D7 are answered (all defaults of section 4.4). Implement 19A to 19H exactly as written, trunk-based on main, in that order, one small conventional commit per item (or per 3-4 files for the cents replacement), tests first. NO functionality may change: every existing FE and BE test must pass with unchanged assertions (only routes / imports in test setup may change; list each such test in your summary). Every legacy URL must redirect to its new place keeping query and hash, and a test must assert it. Run only the affected tests while working (scripts/test.sh <files>, scripts/test.sh fe <files>), wrap long runs in `timeout`, run one test command at a time (the pre-commit hook already runs the related FE tests: do not run the same tests again by hand before each commit), never `docker compose down -v`, never read or print .env, never change my real collection data (use fixtures; for the real-stack check use read-only GETs only, and run scripts/backup.sh before anything that writes). Money = integer cents, missing = None never 0, UI kit and theme tokens only (no raw colours, no native selects). Purchases are derived from stacks + exits + bundle records (section 5); do not add the ledger. After 19G measure: vite build size before / after, polling requests per minute on the Overview page before / after, and the slowest test files before / after (section 7.2 has the baseline), and write the numbers into the doc. After the last item: run `scripts/test.sh all` and `scripts/test.sh fe all` once each, update every doc in section 11, commit, `git push origin main` (I authorise this push; it deploys), restart the app container (`docker compose restart app`) and finish with a summary: what changed per item, where I find things now (old place -> new place), the new Trade pages and what they show, deviations from the doc and why, measured performance before / after, anything not done, and what I must do by hand.
 ```
 
 ## 11. Docs to update when built
 
 `docs/ux-navigation-and-refactor.md` (status, what was built, deviations, measured numbers), `docs/README.md` (new navigation: where each thing is, Trade pages, how to read the comparison), `docs/architecture.md` (FE structure `app/`, `hooks/`, `components/stack|bundle`, `lib/money|queryKeys|invalidate`, routes, `/api/trade`, `services/purchases.py`), `docs/decisions.md` ("Navigation and Trade", D1-D7 outcomes, why purchases are derived), `docs/roadmap.md` (Step 19 ticks, priority row, progress log), `docs/performance-and-test-stability.md` and `docs/test-speed.md` (new measurements), `docs/vinted-sell-flow.md` (new locations of the queue, sold list), `docs/bundles.md` (history now under Trade > Sold), `CLAUDE.md` (doc list, layout section: `web/src/app`, `hooks`, `components/stack`, `components/bundle`, new route map).
+
+## 12. Progress and deviations (filled while building)
+
+- 2026-12-07: decisions D1-D7 answered (all defaults). Docs updated, build started with 19A.
