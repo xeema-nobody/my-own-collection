@@ -73,7 +73,7 @@ describe("nav", () => {
   it("shows the selector with two games and hides the Pokémon-only items for a game without decks", async () => {
     localStorage.setItem("moc.game", "fake");
     mockApi({ ...base, "/api/games": TWO });
-    renderPage(<GameProvider><App /></GameProvider>);
+    renderPage(<GameProvider><App /></GameProvider>, "/collection/singles");
     expect(await screen.findByRole("combobox", { name: "Game" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("link", { name: "Decks" })).not.toBeInTheDocument());
     expect(screen.queryByRole("link", { name: "Deck cards" })).not.toBeInTheDocument();
@@ -109,7 +109,7 @@ describe("a game with deck cards but no deck builder (MTG)", () => {
   it("shows Deck cards and a Decks link", async () => {
     localStorage.setItem("moc.game", "mtg");
     mockApi({ ...base, "/api/games": MTG });
-    renderPage(<GameProvider><App /></GameProvider>);
+    renderPage(<GameProvider><App /></GameProvider>, "/decks");
     expect(await screen.findByRole("link", { name: "Deck cards" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Decks" })).toBeInTheDocument();
   });

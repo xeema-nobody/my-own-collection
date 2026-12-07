@@ -109,7 +109,7 @@ export default function Dashboard() {
           {brk.data && brk.data.length > 0 && <BarList label={`Value by ${by}`} rows={brk.data} format={money} />}
         </Section>
 
-        <Section title="Top holdings" actions={<Link className="text-xs text-accent hover:underline" to="/singles?sort=value">All stacks</Link>}>
+        <Section title="Top holdings" actions={<Link className="text-xs text-accent hover:underline" to="/collection/singles?sort=value">All stacks</Link>}>
           {top.isLoading && <Skeleton className="h-40 w-full" />}
           {top.data && holdings.length === 0 && <EmptyState title="No valued stacks">Stacks without a price are not ranked.</EmptyState>}
           {holdings.length > 0 && (
@@ -126,13 +126,13 @@ export default function Dashboard() {
             </ol>)}
         </Section>
 
-        <Section title="Where are they" actions={<Link className="text-xs text-accent hover:underline" to="/places">All places</Link>}>
+        <Section title="Where are they" actions={<Link className="text-xs text-accent hover:underline" to="/collection/places">All places</Link>}>
           {where.isLoading && <Skeleton className="h-24 w-full" />}
           {where.data && where.data.top.length === 0 && <EmptyState title="Nothing placed yet">Select cards in the Collection and use Move to place.</EmptyState>}
           {where.data && where.data.top.length > 0 && <ol className="space-y-2" aria-label="Top places">
             {where.data.top.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
-                <Link className="min-w-0 truncate font-medium hover:underline" to="/places">{p.path}</Link>
+                <Link className="min-w-0 truncate font-medium hover:underline" to="/collection/places">{p.path}</Link>
                 <span className="num shrink-0 text-muted">{p.copies} · <span className="font-semibold text-fg">{money(p.value)}</span></span>
               </li>))}
           </ol>}

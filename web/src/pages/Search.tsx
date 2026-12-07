@@ -1,5 +1,5 @@
 import { QueryError } from "../components/QueryState";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Heart, Search as SearchIcon, X } from "lucide-react";
@@ -19,7 +19,10 @@ export default function Search() {
     setSp(n, { replace: true });
   };
   // Debounce typing into the URL-synced `q` param.
-  useEffect(() => { const t = setTimeout(() => set("q", text), 300); return () => clearTimeout(t); }, [text]);
+  const written = useRef(sp.get("q") ?? "");
+  useEffect(() => { const t = setTimeout(() => { written.current = text; set("q", text); }, 300); return () => clearTimeout(t); }, [text]);
+  // A q set from outside (the header search box) replaces the typed text; our own writes are ignored.
+  useEffect(() => { const q = sp.get("q") ?? ""; if (q !== written.current) { written.current = q; setText(q); } }, [sp]);
 
   const params = Object.fromEntries(sp.entries());
   const filters = useQuery({ queryKey: ["filters"], queryFn: api.filters });
