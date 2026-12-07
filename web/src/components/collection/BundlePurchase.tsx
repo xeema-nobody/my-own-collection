@@ -29,7 +29,7 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
   const totalCents = eurosToCents(total);
   const body: BundlePurchaseBody | null = totalCents === null ? null : { items, total: totalCents, date: date || null, source: source.trim() || null, note: note.trim() || null };
   const key = useDebounced(JSON.stringify(body));
-  const pv = useQuery({ queryKey: ["bundle-purchase-preview", key], enabled: open && body !== null && rows.length > 0,
+  const pv = useQuery({ queryKey: ["bundle-purchase-preview", key], enabled: open && body !== null && key !== "null" && rows.length > 0,
     queryFn: () => api.bundlePurchasePreview(JSON.parse(key) as BundlePurchaseBody), placeholderData: keepPreviousData, retry: false });
   const p = body ? pv.data : undefined;
   const byId = useMemo(() => new Map((p?.items ?? []).map((x) => [x.id, x])), [p]);
