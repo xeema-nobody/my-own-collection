@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { useJobs } from "../hooks/useJobs";
+import { useJobs } from "../../hooks/useJobs";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../lib/api";
-import { QueryError } from "../components/QueryState";
-import { Tabs, TabList, Tab, TabPanel } from "../components/ui";
-import CatalogTab from "./settings/CatalogTab";
-import PricesTab from "./settings/PricesTab";
-import AutomationTab from "./settings/AutomationTab";
-import DataTab from "./settings/DataTab";
-import JobsTab from "./settings/JobsTab";
+import { api } from "../../lib/api";
+import { QueryError } from "../../components/QueryState";
+import { Tabs, TabList, Tab, TabPanel } from "../../components/ui";
+import CatalogTab from "./CatalogTab";
+import PricesTab from "./PricesTab";
+import AutomationTab from "./AutomationTab";
+import DataTab from "./DataTab";
+import JobsTab from "./JobsTab";
 
 const TABS = [["catalog", "Catalog"], ["prices", "Prices"], ["automation", "Automation"], ["data", "Data"], ["jobs", "Jobs"]] as const;
 

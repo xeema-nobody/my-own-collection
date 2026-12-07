@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
-import { GameProvider } from "../lib/game";
-import { setApiGame } from "../lib/api";
+import { mockApi, renderPage } from "../../test/utils";
+import { GameProvider } from "../../lib/game";
+import { setApiGame } from "../../lib/api";
 import Settings from "./Settings";
 
 const GAMES = {

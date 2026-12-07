@@ -7,7 +7,7 @@ import App from "../App";
 import Alerts from "./overview/Alerts";
 import Collection from "./Collection";
 import Dashboard from "./overview/Dashboard";
-import Settings from "./Settings";
+import Settings from "./settings/Settings";
 
 const down = { status: 503, body: { detail: "db down" } };
 const summary = { cards: 0, distinct: 0, value: 0, cost: 0, pl: null, unpriced: 0, needs_price: 0, no_data: 0, ref_raw_value: 0, estimated: 0, by_source: {}, value_by_kind: {} };

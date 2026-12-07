@@ -8,7 +8,7 @@ import LegacyCollection from "./pages/LegacyCollection";
 const Dashboard = lazy(() => import("./pages/overview/Dashboard"));
 const Places = lazy(() => import("./pages/Places"));
 const Sets = lazy(() => import("./pages/catalog/Sets"));
-const Settings = lazy(() => import("./pages/Settings"));
+const Settings = lazy(() => import("./pages/settings/Settings"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
 const DeckCards = lazy(() => import("./pages/decks/DeckCards"));
 const Decks = lazy(() => import("./pages/decks/Decks"));
