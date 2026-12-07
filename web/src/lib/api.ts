@@ -4,9 +4,11 @@ import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
 import { bundlesApi } from "./api/bundles";
 import { tradeApi } from "./api/trade";
+import { wishlistApi } from "./api/wishlist";
 export * from "./api/bundles";
 export * from "./api/trade";
 export * from "./api/types";
+export * from "./api/wishlist";
 export { ApiError, setApiGame, getApiGame } from "./api/http";
 
 /** Scraped/upstream urls end up in href: only http(s) may become a link (blocks javascript:). */
@@ -148,18 +150,6 @@ export type AlertIn = {
   kind: string; include_estimated: boolean;
 };
 
-export type WishEntry = {
-  id: string; card_id: string; variant: string | null; grading: { company: string; grade: number; cert_number?: string | null; report_url?: string | null } | null;
-  target_price: number | null; note: string | null; alert: boolean; created_at: string;
-  card: { _id: string; name: string; number: string; rarity?: string; set?: { name: string }; images?: { small?: string } } | null;
-  value: number | null; estimated: boolean; price_kind: string | null; source: string | null; thin: boolean; stale: boolean;
-  needs_price: boolean; gap: number | null; hit: boolean;
-};
-export type WishIn = {
-  card_id: string; variant?: string | null; grading?: { company: string; grade: number } | null;
-  target_price?: number | null; note?: string | null; alert?: boolean;
-};
-
 export type AcqType = "purchased" | "pulled" | "traded" | "gift" | "other";
 /** Cost + how a stack was acquired. `price` = cents PER COPY (null = unknown, 0 = free). */
 export type Acquired = { type?: AcqType | null; price?: number | null; currency?: string; date?: string | null; source?: string | null };
@@ -264,7 +254,6 @@ export const money = (cents: number | null | undefined, cur = "EUR") =>
 export type FetchMode = "all" | "never" | "stale" | "valuable" | "stack";
 /** Which cards a bulk run covers; "both" = collection first, then wishlist-only cards. */
 export type FetchScope = "collection" | "wishlist" | "both";
-export type WishPrices = { cards: number; fresh: number; stale: number; never: number; fresh_days: number };
 
 export const FETCHER_START_CMD = "cd fetcher && .venv/bin/python -m fetcher";
 /** Scraped price sources (fetched on demand through the host fetcher). Mirrors `SCRAPED` in app/providers/price. */
@@ -282,6 +271,7 @@ export const ago = (iso: string | null | undefined) => {
 export const api = {
   ...tradeApi,
   ...bundlesApi,
+  ...wishlistApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -390,18 +380,11 @@ export const api = {
   fetchRetry: () => req<{ started: boolean; cards: number }>("/api/admin/prices/fetch/retry", { method: "POST" }),
   fetchCardPrices: (id: string, b: { sources?: string[]; force?: boolean } = {}) =>
     req<{ started: boolean; cards: number }>(`/api/cards/${encodeURIComponent(id)}/fetch-prices`, post(b)),
-  wishlist: (cardId?: string) => req<WishEntry[]>("/api/wishlist" + qs({ card_id: cardId })),
-  wishlistPrices: () => req<WishPrices>("/api/wishlist/prices"),
-  addWish: (b: WishIn) => req<WishEntry>("/api/wishlist", post(b)),
-  patchWish: (id: string, b: { target_price?: number | null; note?: string | null; alert?: boolean }) =>
-    req<WishEntry>(`/api/wishlist/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
-  bulkRemoveWishes: (ids: string[]) => req<BulkRemoveResult>("/api/wishlist/bulk-remove", post({ ids })),
   sealedTypes: () => req<{ value: SealedType; label: string }[]>("/api/sealed/types"),
   addSealed: (b: SealedIn) => req<any>("/api/sealed", post(b)),
   addOther: (b: OtherIn) => req<any>("/api/others", post(b)),
   otherEntries: (q?: string) => req<{ id: string; name: string; manual_price: number | null }[]>("/api/others" + qs({ q })),
   setUnitPrice: (id: string, unit_price: number) => req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify({ unit_price }) }),
-  removeWish: (id: string) => req<void>(`/api/wishlist/${id}`, { method: "DELETE" }),
   reprice: () => req<RepriceTable>("/api/reprice"),
   repriceConfirm: (b: { item_id: string; platform: Platform; asking_price: number; copy?: number }) => req<{ id: string }>("/api/reprice/confirm", post(b)),
   repriceEvaluate: () => req<{ price_moves: number; sold_comps: number }>("/api/reprice/evaluate", post({})),
