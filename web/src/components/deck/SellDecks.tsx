@@ -4,7 +4,7 @@ import { api, money, type DeckLevel, type DeckListing, type ListingKind } from "
 import { parseEuros } from "../../lib/money";
 import PhotosPanel from "../collection/PhotosPanel";
 import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "../collection/PublishQueue";
-import { Badge, Button, Checkbox, Field, Input, Select } from "../ui";
+import { Badge, Button, Checkbox, Field, Input, MoneyInput, Select } from "../ui";
 
 const KINDS: { value: ListingKind; label: string }[] = [{ value: "single", label: "One deck" }, { value: "bundle", label: "Bundle of 2-3 decks" }, { value: "mystery", label: "Mystery deck" }];
 const LEVELS: DeckLevel[] = ["beginner", "intermediate", "advanced"];
@@ -19,14 +19,15 @@ function Settings() {
     onSuccess: () => { setF(null); qc.invalidateQueries({ queryKey: ["deck-sale-settings"] }); } });
   if (!cur) return null;
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...cur, [k]: e.target.value });
+  const setMoney = (k: string) => (v: string) => setF({ ...cur, [k]: v });
   return (
     <section aria-label="Price settings" className="space-y-2 rounded border border-line p-3">
       <p className="text-sm text-muted">Suggested price = the higher of <b>sum of card values × factor</b> and the <b>floor</b> of the deck level, rounded up to the euro.</p>
       <div className="grid items-end gap-3 sm:grid-cols-5">
         <Field label="Factor"><Input aria-label="Factor" value={cur.factor} onChange={set("factor")} /></Field>
-        <Field label="Floor beginner (€)"><Input aria-label="Floor beginner" value={cur.b} onChange={set("b")} /></Field>
-        <Field label="Floor intermediate (€)"><Input aria-label="Floor intermediate" value={cur.i} onChange={set("i")} /></Field>
-        <Field label="Floor advanced (€)"><Input aria-label="Floor advanced" value={cur.a} onChange={set("a")} /></Field>
+        <MoneyInput label="Floor beginner (€)" aria-label="Floor beginner" value={cur.b} onChange={setMoney("b")} />
+        <MoneyInput label="Floor intermediate (€)" aria-label="Floor intermediate" value={cur.i} onChange={setMoney("i")} />
+        <MoneyInput label="Floor advanced (€)" aria-label="Floor advanced" value={cur.a} onChange={setMoney("a")} />
         <Button variant="secondary" disabled={!f || save.isPending} onClick={() => save.mutate()}>Save prices</Button>
       </div>
       {save.error && <p role="alert" className="text-sm text-danger">{(save.error as Error).message}</p>}
@@ -94,7 +95,7 @@ function Row({ l }: { l: DeckListing }) {
       <Field label="Description (drafted from the deck, edit freely)"><textarea aria-label="Listing description" rows={7} disabled={!draft} maxLength={2000} value={desc} onChange={(e) => setDesc(e.target.value)}
         className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-sm text-fg" /></Field>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Price (€)"><Input aria-label="Listing price" className="w-28" value={price} disabled={!draft} onChange={(e) => setPrice(e.target.value)} /></Field>
+        <MoneyInput label="Price (€)" aria-label="Listing price" className="w-28" value={price} disabled={!draft} onChange={setPrice} />
         {draft && <Button size="sm" variant="ghost" disabled={redraft.isPending} onClick={() => redraft.mutate()}>Redraft text and price from the decks</Button>}
       </div>
       {draft && <PhotosPanel id={l.id} listing />}
@@ -111,9 +112,9 @@ function Row({ l }: { l: DeckListing }) {
         <div role="group" aria-label="Sale" className="space-y-2 rounded border border-warn/40 bg-warn/10 p-2">
           <p className="text-xs">Selling uses up the deck{l.kind === "single" ? "" : "s"}: its reserved cards leave Deck cards for good{l.kind === "mystery" ? " (a random eligible deck is drawn)" : ""}.</p>
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Sold for (€)"><Input aria-label="Sold price" className="w-24" value={sp} onChange={(e) => setSp(e.target.value)} /></Field>
-            <Field label="Fees (€)"><Input aria-label="Sale fees" className="w-20" value={fees} onChange={(e) => setFees(e.target.value)} /></Field>
-            <Field label="Shipping paid (€)"><Input aria-label="Sale shipping" className="w-20" value={ship} onChange={(e) => setShip(e.target.value)} /></Field>
+            <MoneyInput label="Sold for (€)" aria-label="Sold price" className="w-24" value={sp} onChange={setSp} />
+            <MoneyInput label="Fees (€)" aria-label="Sale fees" className="w-20" value={fees} onChange={setFees} />
+            <MoneyInput label="Shipping paid (€)" aria-label="Sale shipping" className="w-20" value={ship} onChange={setShip} />
             <Button size="sm" disabled={sell.isPending} onClick={() => sell.mutate()}>Confirm sale</Button>
           </div>
           {sell.data && <p role="status" className="text-sm">Sold {sell.data.decks.join(", ")}: {sell.data.cards_consumed} cards used, realised {money(sell.data.realised)}.</p>}
