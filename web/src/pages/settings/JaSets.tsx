@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { api } from "../../lib/api";
 import { errorText } from "../../components/QueryState";
 import { Badge, Button, Input, Section, Table, THead, Td, Th, Tr } from "../../components/ui";
+import { afterJaSetsChange } from "../../lib/invalidate";
 
 /** Japanese Pokémon (TCGdex /ja): pick sets, import them on demand. Catalog only, never the collection. */
 export default function JaSets({ jobs }: { jobs: UseQueryResult<any[]> }) {
@@ -14,7 +15,7 @@ export default function JaSets({ jobs }: { jobs: UseQueryResult<any[]> }) {
   const imp = useMutation({
     mutationFn: (ids: string[]) => api.importJaSets(ids),
     onSuccess: () => setPicked(new Set()),
-    onSettled: () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["ja-sets"] }); qc.invalidateQueries({ queryKey: ["filters"] }); },
+    onSettled: () => afterJaSetsChange(qc),
   });
   const importing = !!jobs.data?.find((j: any) => j.type === "catalog_import" && j.status === "running");
   const shown = useMemo(() => (sets.data ?? []).filter((s) => `${s.name} ${s.id}`.toLowerCase().includes(filter.toLowerCase())), [sets.data, filter]);

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { ago, api, money, type AlertEvent, type AlertIn, type AlertRule, type WishEntry } from "../../lib/api";
 import { QueryError } from "../../components/QueryState";
+import { afterAlertsChange } from "../../lib/invalidate";
 import {
   Badge, Button, Checkbox, Combobox, Drawer, EmptyState, Input, SegmentedControl, Section, Select, Skeleton,
   Table, THead, Th, Tr, Td, type ComboPage,
@@ -39,7 +40,7 @@ function Inbox() {
   const ev = useQuery({ queryKey: ["alerts", "events"], queryFn: () => api.alertEvents() });
   const read = useMutation({
     mutationFn: (ids?: string[]) => api.markAlertsRead(ids),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts"] }),
+    onSuccess: () => afterAlertsChange(qc),
   });
   const unread = (ev.data ?? []).filter((e) => !e.read);
   const line = (e: AlertEvent) => e.type === "system"
@@ -110,7 +111,7 @@ function RuleForm() {
   const label = f.targetLabel || (found ? stackLabel(found) : "");
   const create = useMutation({
     mutationFn: (b: AlertIn) => api.createAlert(b),
-    onSuccess: () => { setErr(""); setF({ ...f, amount: "" }); qc.invalidateQueries({ queryKey: ["alerts"] }); },
+    onSuccess: () => { setErr(""); setF({ ...f, amount: "" }); afterAlertsChange(qc); },
     onError: (e: Error) => setErr(e.message),
   });
   const set = (p: Partial<Form>) => setF({ ...f, ...p });
@@ -184,7 +185,7 @@ function Rules() {
   const qc = useQueryClient();
   const rules = useQuery({ queryKey: ["alerts", "rules"], queryFn: api.alerts });
   const [confirm, setConfirm] = useState<AlertRule | null>(null);
-  const inval = () => qc.invalidateQueries({ queryKey: ["alerts"] });
+  const inval = () => afterAlertsChange(qc);
   const toggle = useMutation({ mutationFn: (r: AlertRule) => api.patchAlert(r.id, { enabled: !r.enabled }), onSuccess: inval });
   const del = useMutation({ mutationFn: (id: string) => api.deleteAlert(id), onSuccess: () => { setConfirm(null); inval(); } });
   const check = useMutation({ mutationFn: api.evaluateAlerts, onSuccess: inval });

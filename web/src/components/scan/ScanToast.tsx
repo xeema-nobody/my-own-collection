@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { api, type ScanEvent } from "../../lib/api";
+import { afterScanAdd } from "../../lib/invalidate";
 
 const START = "000000000000000000000000"; // smallest ObjectId: "everything after this"
 const SHOW_MS = 6000;
@@ -21,7 +22,7 @@ export default function ScanToast() {
       else if (r.events.length) {
         cursor.current = r.latest ?? cursor.current;
         setShown((o) => [...o, ...r.events]);
-        for (const k of ["collection", "cards", "card"]) qc.invalidateQueries({ queryKey: [k] });
+        afterScanAdd(qc);
       }
       return r;
     },

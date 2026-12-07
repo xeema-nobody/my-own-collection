@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { api } from "../../lib/api";
 import { errorText } from "../../components/QueryState";
 import { Badge, Button, Section } from "../../components/ui";
+import { afterCardImagesChange } from "../../lib/invalidate";
 
 /** Card artwork hosts: move stored images from images.pokemontcg.io (deprecated API family) to TCGdex assets. */
 export default function CardImages({ jobs }: { jobs: UseQueryResult<any[]> }) {
   const qc = useQueryClient();
   const running = !!jobs.data?.find((j: any) => j.type === "catalog_images" && j.status === "running");
   const st = useQuery({ queryKey: ["card-images"], queryFn: api.catalogImagesStatus, refetchInterval: () => (running ? 4000 : false) });
-  const done = () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["card-images"] }); };
+  const done = () => afterCardImagesChange(qc);
   const move = useMutation({ mutationFn: api.repointCatalogImages, onSettled: done });
   const back = useMutation({ mutationFn: api.restoreCatalogImages, onSettled: done });
   const err = st.error || move.error || back.error;

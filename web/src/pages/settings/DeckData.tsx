@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { api } from "../../lib/api";
 import { errorText } from "../../components/QueryState";
 import { Badge, Button, Section } from "../../components/ui";
+import { afterDeckDataChange } from "../../lib/invalidate";
 
 const SCOPES = [["deck", "Deck cards"], ["collection", "Collection"], ["all", "All cards"]] as const;
 
@@ -10,7 +11,7 @@ export default function DeckData({ jobs }: { jobs: UseQueryResult<any[]> }) {
   const qc = useQueryClient();
   const running = !!jobs.data?.find((j: any) => j.type === "catalog_enrich" && j.status === "running");
   const st = useQuery({ queryKey: ["deck-data"], queryFn: api.catalogEnrichStatus, refetchInterval: () => (running ? 4000 : false) });
-  const run = useMutation({ mutationFn: api.runCatalogEnrich, onSettled: () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["deck-data"] }); } });
+  const run = useMutation({ mutationFn: api.runCatalogEnrich, onSettled: () => afterDeckDataChange(qc) });
   const err = st.error || run.error;
 
   return (

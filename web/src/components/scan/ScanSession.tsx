@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Gem, Layers, Smartphone, Undo2 } from "lucide-react";
 import { api, type ScanEvent, type ScanSession as Session } from "../../lib/api";
 import { Button } from "../ui";
+import { afterScanAdd } from "../../lib/invalidate";
 
 const START = "000000000000000000000000";
 
@@ -34,7 +35,7 @@ export default function ScanSession() {
       if (r.events.length) {
         cursor.current = r.latest ?? cursor.current;
         setEvents((o) => [...o, ...r.events]);
-        for (const k of ["collection", "cards", "card", "deck-cards"]) qc.invalidateQueries({ queryKey: [k] });
+        afterScanAdd(qc);
       }
       return r;
     },

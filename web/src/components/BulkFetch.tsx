@@ -5,7 +5,7 @@ import { usePriceFetchJob } from "../lib/fetchJob";
 import { Button, Input, SegmentedControl } from "./ui";
 import FetcherBadge from "./FetcherBadge";
 import FetchProgress from "./FetchProgress";
-import { afterJobChange } from "../lib/invalidate";
+import { afterJobChange, afterPriceFetch } from "../lib/invalidate";
 
 const SCOPES: { value: FetchScope; label: string; noun: string }[] = [
   { value: "collection", label: "Collection", noun: "in the collection" },
@@ -32,7 +32,7 @@ export default function BulkFetch({ defaultScope = "collection" }: { defaultScop
   const [mode, setMode] = useState<Exclude<FetchMode, "stack">>("all");
   const [scope, setScope] = useState<FetchScope>(defaultScope);
   const [days, setDays] = useState(7);
-  const { running, latest } = usePriceFetchJob(() => qc.invalidateQueries());
+  const { running, latest } = usePriceFetchJob(() => afterPriceFetch(qc));
   const go = useMutation({
     mutationFn: () => api.fetchPrices({ mode, scope, ...(mode === "stale" ? { stale_days: days } : {}) }),
     onSettled: () => afterJobChange(qc),

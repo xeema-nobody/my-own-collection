@@ -13,7 +13,7 @@ import { usePriceFetchJob } from "../../lib/fetchJob";
 import { SOURCE_COLOR } from "../../lib/colors";
 import { Badge, BarList, Button, EmptyState, Kpi, Section, SegmentedControl, Skeleton, Table, THead, Td, Th, Tr } from "../../components/ui";
 import { useJobs } from "../../hooks/useJobs";
-import { afterJobChange } from "../../lib/invalidate";
+import { afterJobChange, afterPriceFetch } from "../../lib/invalidate";
 
 const KIND_TONE = { sold: "ok", market: "neutral", ask: "warn" } as const;
 const BREAKDOWNS = ["set", "rarity", "condition", "language", "tcg"] as const;
@@ -54,8 +54,8 @@ export default function Dashboard() {
   const top = useQuery({ queryKey: ["collection", "top"], queryFn: () => api.collection({ sort: "value", order: "desc", page_size: 8, ownership: "selling" }) });
   const where = useQuery({ queryKey: ["places", "summary"], queryFn: () => api.placesSummary("all") });
   const jobs = useJobs();
-  const { running } = usePriceFetchJob(() => qc.invalidateQueries());
-  const refresh = useMutation({ mutationFn: () => api.refreshPrices("tracked"), onSuccess: () => qc.invalidateQueries() });
+  const { running } = usePriceFetchJob(() => afterPriceFetch(qc));
+  const refresh = useMutation({ mutationFn: () => api.refreshPrices("tracked"), onSuccess: () => afterPriceFetch(qc) });
   const snap = useMutation({ mutationFn: api.snapshot, onSuccess: () => qc.invalidateQueries({ queryKey: ["history"] }) });
   const fetchMissing = useMutation({ mutationFn: () => api.fetchPrices({ missing: true }), onSettled: () => afterJobChange(qc) });
 

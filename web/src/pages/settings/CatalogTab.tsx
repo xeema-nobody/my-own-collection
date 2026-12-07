@@ -8,6 +8,7 @@ import CardImages from "./CardImages";
 import DeckData from "./DeckData";
 import { errorText } from "../../components/QueryState";
 import { Badge, Button, Checkbox, Chip, Drawer, EmptyState, Input, Section, Table, THead, Td, Th, Tr } from "../../components/ui";
+import { afterCatalogChange } from "../../lib/invalidate";
 
 type Filter = "not_imported" | "incomplete" | "no_prices";
 const FILTERS: { key: Filter; label: string }[] = [
@@ -33,7 +34,7 @@ export default function CatalogTab({ sets, jobs, picked, setPicked }: {
   const [flags, setFlags] = useState<Filter[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<null | "import_all">(null);
-  const done = () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["sets"] }); };
+  const done = () => afterCatalogChange(qc);
   const imp = useMutation({ mutationFn: (ids?: string[]) => api.importCatalog(ids, game), onSettled: done });
   const retry = useMutation({ mutationFn: () => api.retryIncompleteImports(game), onSettled: done });
   const ref = useMutation({ mutationFn: (a: { scope: string; sets?: string[] }) => api.refreshPrices(a.scope, a.sets, game), onSettled: done });
