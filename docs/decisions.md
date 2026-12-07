@@ -726,3 +726,9 @@ User: store and fetch prices only for cards the user selects into the collection
 
 
 Built-as-decided notes (2026-12-06): PSA public in the user's Chrome session (no login or captcha met), read through the extension (`#moc-pop` tab, `pop_queue`); CGC through the fetcher; BGS / ACE feasible per card (query URL pages) but not built: deviation from "build if feasible", kept out for time and fragility. Variants come from PriceCharting title tags only (Cardmarket Additionals not done). Official pop never overwritten by PriceCharting (`grade_pop_meta.<grader>.source`).
+
+## Bundles (Step 18, planned 2026-12-07)
+- **Ask (user)**: sell several published items as one bundle for one agreed price (Vinted multi-item offer / counter offer) and track what was sold; same for buying a lot for one price; for every kind (singles, slabs, sealed, others).
+- **Decision**: a bundle sits on top of the existing stack paths: sale = `collection.remove(reason="sold")` per item with its computed share, purchase = `acquisition.apply_patch` per item; one new `collection_bundles` record for history; shares are proportional to a weight (listing price / our price, editable) with a largest-remainder rule so they add up to the cent; exits get an exact `total` so the Sales report does not drift on multi-copy stacks; the server previews the numbers, the FE only shows them.
+- **Rejected**: a separate "bundle stack" type (breaks per-item P/L, places, photos), equal split of the discount (the request wants it proportional), floats (money is cents).
+- **Not in v1**: mixing kinds in one bundle (needs a selection basket), purchases of items not yet owned, undo of a sale. Spec: `docs/bundles.md`.

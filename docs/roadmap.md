@@ -25,6 +25,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 | 2d | **Step 13 grading population** (built 2026-12-04, spec `docs/grading-population.md`): population per grade (PSA / CGC / BGS) next to the PSA 8 / 9 / 10 columns on Singles, read from PriceCharting's `VGPC.pop_data` (already fetched), stored on the card | 13 | build | user request; no new source, no extra request |
 | 2e | **Steps 14-15 (planned 2026-12-06, spec `docs/manual-update-and-official-pop.md`)**: 14 manual "Run daily update" + one reprice digest per day instead of per-item alert events, no evaluation after every fetch; 15 official grading population (PSA first, then BGS / CGC if feasible) as an override of the PriceCharting pop, manual "Fetch population" | 14, 15 | build | user feedback 2026-12-06: 67 alerts at once, pop must come from the graders |
 | 2f | **Step 17 performance and test stability** (built 2026-12-06, spec `docs/performance-and-test-stability.md`): test image stage, one-run lock, FE timeouts / workers, hook skips green work, RAM-aware worker count, container memory limits, throttled + prewarmed valuation cache | 17 | build | user feedback 2026-12-06: tests slow and flaky, CPU / memory high |
+| 2g | **Step 18 bundles** (planned 2026-12-07, spec `docs/bundles.md`): sell several items as one bundle for one price (Vinted multi-item offer), proportional final price per item, bundle purchase that splits what was paid into each item's cost; works for singles, slabs, sealed, others | 18 | build | user request 2026-12-07 |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
 **Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
@@ -469,6 +470,19 @@ Why: FE tests time out under load and pass alone, runs overlap, every backend ru
 ## Step 15 amendments (2026-12-06, user answers)
 - [x] **15E** (PSA built via the extension; BGS / ACE researched, verdicts in `grading-pop-sources.md`, not built) PSA pop through the user's logged-in Chrome (extension tab, section 2.1 of the Step 16 spec), then BGS and ACE research + build. "10" = plain 10 only (Pristine / Black Label in the tooltip).
 
+## Step 18 — Bundles `[ ]` planned 2026-12-07 (user request), spec in `docs/bundles.md`
+
+Why: Vinted lets a buyer offer one price for several of my publications; today each item must be sold separately with its own price, so the sold total, the per-item price and the P/L are wrong. The same happens when I buy a lot for one price.
+
+- [ ] **18A** Allocation core (`allocate`, largest-remainder rule, exact totals), models, index.
+- [ ] **18B** Sell as bundle: preview + sale API, exits get `bundle_id` / `total`, report counts a bundle as one sale.
+- [ ] **18C** Bundle purchase: preview + apply API, per-copy cost into `acquired` (`bundle_id`), edit-log action.
+- [ ] **18D** FE: Sell as bundle dialog on the bulk bar (every kind page).
+- [ ] **18E** FE: Bundle purchase dialog (reference prices editable, fetch missing, manual price for others / sealed).
+- [ ] **18F** Bundle history (Settings > Data) and Sales report fields.
+- [ ] **18G** Docs and a real-data check on throwaway items.
+- [ ] **18H** (optional, needs the user) selection basket across kinds, add-and-price a bundle for items not owned yet, bundle edit / undo.
+
 # Progress log
 
 | Date       | Step | Update                                                 |
@@ -563,3 +577,4 @@ Why: FE tests time out under load and pass alone, runs overlap, every backend ru
 | 2026-12-06 | 15-16 | **Built.** 16A: a reverse copy no longer takes the base `_` price unflagged (Lampent reverse live: PriceCharting 16 is the base print price and now flagged estimated; TCGplayer's own reverse price 26 is not; the tests assert the before / after). 15B-D: CGC pop via the fetcher (`cgc` site), `grade_pop_meta` (source, date, top), official beats PriceCharting, Settings > Prices "Fetch population", tooltips with source + date, `~` on PriceCharting numbers. 15E: PSA pop through the user's Chrome (extension v0.3.0, `pop_queue`); BGS / ACE researched, not built. 16B-D: variants from PriceCharting tags, variant pages fetched only when owned / wishlisted, alt.xyz drops ball / reverse slabs for the base print, UI switcher + labels + Find variants. Live: Lampent (reverse / Poké Ball / Master Ball found, Master Ball value 501 from its own page), Snivy Black Bolt and Vaporeon Prismatic (same three). |
 | 2026-12-06 | 17 | Planned from user feedback (slow / flaky tests, high CPU and memory): analysis, decisions, work plan 17A-17J, measurements and an implementation prompt in `docs/performance-and-test-stability.md`; nothing built. Also: Singles shows "fetched <date time>" under the value (`fetched_at` on `latest_price` entries). |
 | 2026-12-06 | 17 | **Built** 17A-17I (17J not built). Test image stage, single lock, vitest 2 workers + 15 s timeouts, hook skips green content, RAM-aware workers, `mem_limit` per service + mongo cache cap, soft / hard valuation bump, prewarm, web npm stamp. Measured: backend `all` 1486 passed 70-72 s x3, FE `all` 418 passed 79-87 s x3, 0 failures / timeouts / OOM; cold list 0.53 -> 0.14 s. Time targets (45 s / 60 s) not met: slower VM. Also: sortable `Fetched` column on Singles. Details `docs/performance-and-test-stability.md` section 6. |
+| 2026-12-07 | 18 | Planned from user request (bundle sale and bundle purchase): analysis of the existing sale / cost paths, worked examples, decisions D1-D12, data model, API, UI, edge cases, work plan 18A-18H and an implementation prompt in `docs/bundles.md`. Nothing built. |
