@@ -1,6 +1,9 @@
-// Single API client: all backend calls go through here.
-// "" (set at build time for the phone page) = same origin; unset = the local API
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8100";
+// Single API client: all backend calls go through here (Step 20C: the calls live in lib/api/<domain>.ts, this file composes `api`
+// from them and re-exports every type, so importers of lib/api do not change).
+import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
+import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
+export * from "./api/types";
+export { ApiError, setApiGame, getApiGame } from "./api/http";
 
 /** Scraped/upstream urls end up in href: only http(s) may become a link (blocks javascript:). */
 export const safeUrl = (u: string | null | undefined): string | undefined =>
@@ -28,11 +31,6 @@ export type RepriceRow = {
   change_pct: number | null; change_amount: number | null; suggested: number | null; needs_platform_update: boolean; warnings: string[];
   last_sold: { price: number; currency: string | null; price_base: number | null; source: string | null; sold_at: string | null; condition_unknown: boolean } | null };
 export type RepriceTable = { markup_pct: number; threshold_pct: number; rows: RepriceRow[] };
-
-// Game selector (Step 8f C): every request carries the active game. Set by GameProvider; "pokemon" until then.
-let activeGame = "pokemon";
-export const setApiGame = (g: string) => { activeGame = g; };
-export const getApiGame = () => activeGame;
 export type GameInfo = { id: string; label: string; decks: boolean; deck_cards?: boolean; deck_kind?: "pokemon" | "commander" };
 export type PlannedGame = { id: string; label: string };
 export type GamesResponse = { default: string; games: GameInfo[]; planned?: PlannedGame[] };
@@ -60,34 +58,6 @@ export type MtgCandidate = { name: string; power: DeckPower; theme: string | nul
   targets: MtgReport["targets"]; curve: number[]; pips: Record<string, number>; identity: string[]; estimate: { value: number | null; unpriced: number };
   why: string[]; left_out: { name: string; why: string }[]; shortfalls: { role: string; have: number; target: number; reason: string }[]; missing: number; hints: MtgHint[] };
 export type MtgSetCards = { cards: { stack_id: string; quantity: number }[]; commanders: string[]; basic_fill: Record<string, number> };
-
-export class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message); }
-}
-
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(BASE + path, {
-    ...init,
-    headers: { "content-type": "application/json", "X-Moc-Game": activeGame, ...(init?.headers || {}) },
-  });
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}));
-    throw new ApiError(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? r.statusText), r.status);
-  }
-  return r.status === 204 ? (undefined as T) : r.json();
-}
-const qs = (p: Record<string, unknown>) => {
-  const u = new URLSearchParams();
-  Object.entries(p).forEach(([k, v]) => {
-    if (Array.isArray(v)) v.forEach((x) => u.append(k, String(x)));
-    else if (v !== undefined && v !== "" && v !== null) u.set(k, String(v));
-  });
-  const s = u.toString();
-  return s ? "?" + s : "";
-};
-const post = (b: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(b) });
-
-export type ExitReason = "sold" | "gifted" | "removed" | "opened";
 export type PullIn = { card_id: string; condition?: string; language?: string; variant?: string | null; quantity: number };
 export type PullOut = PullIn & { stack_id: string; type_conflict?: boolean };
 export type OpenProductIn = { quantity: number; date?: string | null; note?: string | null; extras?: string | null; pulled?: PullIn[] };
@@ -101,13 +71,6 @@ export type OpeningProduct = { card_id: string; name: string | null;
 export type OpeningReport = { openings: OpeningRow[]; products: OpeningProduct[]; hit_threshold: number;
   totals: { openings: number; units: number; cost: number | null; pulls_value: number | null; net: number | null; roi: number | null;
     hit_rate: number | null; vs_kept: number | null; excluded_unknown_cost: number } };
-export type Platform = "vinted" | "cardmarket" | "ebay" | "marktplaats" | "other";
-/** A copy is published (has a listing) or not; the old ready / reserved / withdrawn are gone. */
-export type SaleStatus = "none" | "listed";
-export type Listing = { platform: Platform; asking_price: number; currency: string; listed_at?: string | null; url?: string | null; notes?: string | null; shipping?: number | null; asking_base?: number | null; needs_platform_update?: boolean;
-  /** Which copy of the stack (missing = copy 1). */ copy?: number };
-/** `status` is the stack's combined status; `copies` has one status per copy ("1", "2"...) once the stack has a sale. */
-export type StackSale = { status: SaleStatus; listings: Listing[]; copies?: Record<string, SaleStatus> };
 /** Status of one copy; a stack without per-copy data counts as one status for copy 1. */
 export const copyStatus = (s: StackSale | null | undefined, copy: number): SaleStatus => s?.copies ? s.copies[String(copy)] ?? "none" : copy === 1 ? s?.status ?? "none" : "none";
 export type RemoveExtra = { copy?: number | null; reason?: ExitReason; price?: number | null; currency?: string; note?: string | null;
@@ -126,10 +89,8 @@ export type TradePurchaseParams = { kind?: string; since?: string; until?: strin
 export type SalesReport = { by_status: Record<string, { stacks: number; cards: number }>; listed_value: number;
   platforms: Record<string, { stacks: number; cards: number; value: number }>;
   sold: { sales: number; bundles?: number; cards: number; revenue: number; net?: number; fees: number; shipping: number; realised: number | null; realised_known: number; avg_days_to_sell: number | null } };
-export type BulkRemoveResult = { removed: number; copies?: number; failed: number; results: { id: string; ok: boolean; removed?: number; error?: string }[] };
 export type TradeSoldParams = { since?: string; until?: string; platform?: string; reason?: string; kind?: string; q?: string; limit?: number; offset?: number };
 export type TradeSold = { items: CollectionExit[]; total_lines: number; totals: { cards: number; received: number; realised_known: number; currency_other: Record<string, number> } };
-export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; total?: number | null; net?: number | null; copies?: number[] | null; published_on?: string[] | null; bundle_id?: string | null; bundle_share?: number | null; card: { name: string; number: string; set: string; image: string | null } | null };
 
 /** Step 18 bundles: money in cents, the shares come from the server (the client does no money maths). */
 export type WeightSource = "listing" | "value" | "manual" | "missing";
@@ -180,8 +141,6 @@ export type JaImportStatus = { state: "idle" | "running" | "done" | "partial" | 
 export type ScanCert = { cert: CertInfo; cards: ScanCard[]; how_exact: "exact" | "likely" | "possible" | "none"; needs_confirm: boolean; cached: boolean; report_url: string | null; warnings?: { code: string; text: string }[] };
 export type ScanIdentify = { text: string; confidence: "high" | "medium" | "low" | "none"; names: string[]; total: number; cards: ScanCard[]; read?: ScanRead | null; exact?: boolean; slab?: ScanSlab | null; detected?: boolean; cert?: ScanCert | null };
 export type ScanSearch = { total: number; page: number; cards: ScanCard[] };
-export type PhotoKind = "front" | "back" | "corner" | "surface" | "slab_front" | "slab_back" | "other";
-export type Photo = { id: string; stack_id: string; copy: number; kind: PhotoKind; cover: boolean; order: number; w: number; h: number; bytes: number; created_at: string };
 export const photoUrl = (id: string, size: "full" | "thumb" = "full") => `${BASE}/api/photos/${id}?size=${size}`;
 export type ScanAdded = { label: string; stack: { id: string; quantity: number; type_conflict?: boolean; duplicate?: boolean }; event: ScanEvent };
 export type ScanEvent = { id: string; at: string; kind?: "add" | "undo"; card_id: string; label: string; quantity_added: number; quantity_after: number; type_conflict: boolean;
@@ -189,8 +148,6 @@ export type ScanEvent = { id: string; at: string; kind?: "add" | "undo"; card_id
 export type ScanSession = { id: string; created_at: string; mode: "raw" | "slab" | "deck" };
 export type ScanUndone = { label: string; quantity: number; deleted: boolean; event_id: string };
 export type ScanStatus = { enabled: boolean; url: string | null; login: string | null };
-
-export type FetchLog = { status: string; detail: string | null; url: string | null; fetched_at: string | null };
 export type FetcherStatus = { up: boolean; browser?: string; sites?: Record<string, string>; last_error?: string | null; detail?: string };
 
 export type AlertRule = {
@@ -244,12 +201,6 @@ export type Acquired = { type?: AcqType | null; price?: number | null; currency?
 /** Partial edit: only keys present are applied, null clears. */
 export type AcquiredPatch = Acquired;
 export type AcqEdit = { id: string; action: "edit" | "bulk" | "merge" | "import" | "restore"; at: string; before: Acquired | null; after: Acquired | null };
-
-/** Totals of the whole filtered set (not just the page). Money = cents; pl is null when no stack has cost + value. */
-export type CollectionTotals = { stacks: number; cards: number; value: number; cost: number; pl: number | null; pl_ex_pulled: number | null;
-  cost_basis_cost: number; cost_basis_cost_ex_pulled: number; cost_missing: number; needs_price: number; unpriced: number; listed_stacks?: number; listed_value?: number; 
-  /** Step 11, only with the grading projection: stacks worth grading, sum of the positive net at grade 9 x copies */
-  worth_stacks?: number; grading_potential?: number };
 /** One grade of the grading projection (Singles). Cents per copy, base currency; null = no graded price (never the raw price). */
 export type GradeCell = { value: number; net: number | null; estimated: boolean; thin: boolean; sample_size: number | null;
   price_kind: string | null; source: string | null; grade_key_used: string | null; match: string };
@@ -262,7 +213,6 @@ export type GradeUpside = { company: string; fee: number; raw_unit: number | nul
   best_net: number | null; worth: boolean; pop?: GradePop };
 export type GradingDefaults = { company: string; fee: number; min_net: number };
 export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals; grading?: GradingDefaults };
-export type FacetValue = { value: string; count: number; label?: string };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
 export type DeckPool = { stacks: number; cards: number; value: number; unpriced: number };
@@ -291,7 +241,6 @@ export type PlaceMoveResult = { place_id: string | null; moved: number; failed: 
 export type PlacesSummary = { places: number; no_place: PlaceBucket; totals: { copies: number; value: number; unpriced: number }; top: { id: string; path: string; copies: number; value: number; unpriced: number }[] };
 export type DeckCardsPage = { total: number; items: any[]; totals?: CollectionTotals; pool: DeckPool };
 export type DeckLevel = "beginner" | "intermediate" | "advanced";
-export type DeckPower = "casual" | "mid" | "strong";
 export type DeckEstimate = { value: number | null; unpriced: number };
 export type DeckHead = { id: string; name: string; level: DeckLevel; power: DeckPower; theme: string | null; notes: string | null;
   energy: Record<string, number>; allow_missing: boolean; random_eligible: boolean; total: number; ready: boolean; verdict: string; estimate: DeckEstimate; has_own?: boolean; updated_at: string };
@@ -343,6 +292,28 @@ export type Preset = { id: string; name: string; scope: PresetScope; query: Reco
 const candBody = (p: DeckProposal) => ({ name: p.name, level: p.level, power: p.power, theme: p.theme, energy: p.energy,
   cards: p.cards.map((c) => ({ stack_id: c.stack_id, quantity: c.quantity })) });
 
+export const money = (cents: number | null | undefined, cur = "EUR") =>
+  cents == null ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(cents / 100);
+
+/** Bulk refresh selections: all owned / never fetched / stale > N days / most valuable first / one stack. */
+export type FetchMode = "all" | "never" | "stale" | "valuable" | "stack";
+/** Which cards a bulk run covers; "both" = collection first, then wishlist-only cards. */
+export type FetchScope = "collection" | "wishlist" | "both";
+export type WishPrices = { cards: number; fresh: number; stale: number; never: number; fresh_days: number };
+
+export const FETCHER_START_CMD = "cd fetcher && .venv/bin/python -m fetcher";
+/** Scraped price sources (fetched on demand through the host fetcher). Mirrors `SCRAPED` in app/providers/price. */
+export const SCRAPED_SOURCES = ["pricecharting", "cardmarket_web", "altxyz"] as const;
+
+export const ago = (iso: string | null | undefined) => {
+  if (!iso) return "never";
+  const s = (Date.now() - new Date(iso.endsWith("Z") || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z").getTime()) / 1000;
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+};
+
 export const api = {
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
@@ -389,9 +360,9 @@ export const api = {
   presets: (scope: PresetScope) => req<Preset[]>("/api/collection/presets" + qs({ scope })),
   savePreset: (b: { name: string; scope: PresetScope; query: Record<string, string> }) => req<Preset>("/api/collection/presets", post(b)),
   deletePreset: (id: string) => req<void>(`/api/collection/presets/${id}`, { method: "DELETE" }),
-  exportCollectionUrl: (format: "json" | "csv") => `${BASE}/api/collection/export${qs({ format, game: activeGame })}`,
+  exportCollectionUrl: (format: "json" | "csv") => `${BASE}/api/collection/export${qs({ format, game: getApiGame() })}`,
   importCollection: async (file: File, format: "json" | "csv", mode: "set" | "add") => {
-    const r = await fetch(`${BASE}/api/collection/import${qs({ format, mode })}`, { method: "POST", body: file, headers: { "X-Moc-Game": activeGame } });
+    const r = await fetch(`${BASE}/api/collection/import${qs({ format, mode })}`, { method: "POST", body: file, headers: { "X-Moc-Game": getApiGame() } });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(typeof body.detail === "string" ? body.detail : r.statusText, r.status);
     return body as { created: number; updated: number; errors: { row: number; error: string }[] };
@@ -415,7 +386,7 @@ export const api = {
   listingPack: (b: { ids: string[]; platform: "vinted" | "cardmarket"; strategy: PackStrategy; pct: number }) =>
     req<ListingPack>("/api/collection/listing-pack", post(b)),
   listingPackCsvUrl: (ids: string[], strategy: PackStrategy, pct: number) =>
-    `${BASE}/api/collection/listing-pack.csv${qs({ ids: ids.join(","), strategy, pct, game: activeGame })}`,
+    `${BASE}/api/collection/listing-pack.csv${qs({ ids: ids.join(","), strategy, pct, game: getApiGame() })}`,
   publishConfirm: (items: PublishRow[]) => req<PublishConfirmResult>("/api/publish/confirm", post({ items })),
   publishQueue: (states?: PublishState[], itemId?: string) => req<PublishEntry[]>(`/api/publish/queue${qs({ state: states, item_id: itemId })}`),
   publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${encodeURIComponent(itemId)}/remove`, { method: "POST" }),
@@ -602,26 +573,4 @@ export const api = {
   scanCloseSession: (id: string) => req<void>(`/api/scan/sessions/${id}`, { method: "DELETE" }),
   scanStatus: () => req<ScanStatus>("/api/scan/status"),
   scanEvents: (after?: string | null, sessionId?: string | null) => req<{ events: ScanEvent[]; latest: string | null }>("/api/scan/events" + qs({ after, session_id: sessionId })),
-};
-
-export const money = (cents: number | null | undefined, cur = "EUR") =>
-  cents == null ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(cents / 100);
-
-/** Bulk refresh selections: all owned / never fetched / stale > N days / most valuable first / one stack. */
-export type FetchMode = "all" | "never" | "stale" | "valuable" | "stack";
-/** Which cards a bulk run covers; "both" = collection first, then wishlist-only cards. */
-export type FetchScope = "collection" | "wishlist" | "both";
-export type WishPrices = { cards: number; fresh: number; stale: number; never: number; fresh_days: number };
-
-export const FETCHER_START_CMD = "cd fetcher && .venv/bin/python -m fetcher";
-/** Scraped price sources (fetched on demand through the host fetcher). Mirrors `SCRAPED` in app/providers/price. */
-export const SCRAPED_SOURCES = ["pricecharting", "cardmarket_web", "altxyz"] as const;
-
-export const ago = (iso: string | null | undefined) => {
-  if (!iso) return "never";
-  const s = (Date.now() - new Date(iso.endsWith("Z") || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z").getTime()) / 1000;
-  if (s < 90) return "just now";
-  if (s < 5400) return `${Math.round(s / 60)} min ago`;
-  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} d ago`;
 };
