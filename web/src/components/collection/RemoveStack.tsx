@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type ExitReason, type Platform } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { PLATFORMS } from "./platforms";
-import { Button, Field, Input, SegmentedControl, Select } from "../ui";
+import { Button, Field, Input, MoneyInput, SegmentedControl, Select } from "../ui";
 import { afterStackChange } from "../../lib/invalidate";
 
 const REASONS: { value: ExitReason; label: string }[] = [
@@ -55,14 +55,12 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
         {!copy && <Field label={`Copies (of ${quantity})`}>
           <Input aria-label="Copies" type="number" min={1} max={quantity} value={qty} onChange={(e) => setQty(e.target.value)} />
         </Field>}
-        {reason === "sold" && <Field label="Sold for, per copy (EUR, optional)">
-          <Input aria-label="Sale price" type="number" step="0.01" min="0" value={price} onChange={(e) => setPrice(e.target.value)} />
-        </Field>}
+        {reason === "sold" && <MoneyInput numeric label="Sold for, per copy (EUR, optional)" aria-label="Sale price" value={price} onChange={setPrice} />}
       </div>
       {reason === "sold" && <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Platform"><Select aria-label="Platform" value={platform} onChange={(v) => setPlatform(v as Platform | "")} allLabel="Not recorded" options={PLATFORMS} /></Field>
-        <Field label="Fees, whole sale (EUR)"><Input aria-label="Fees" type="number" step="0.01" min="0" value={fees} onChange={(e) => setFees(e.target.value)} /></Field>
-        <Field label="Shipping paid (EUR)"><Input aria-label="Shipping paid" type="number" step="0.01" min="0" value={ship} onChange={(e) => setShip(e.target.value)} /></Field>
+        <MoneyInput numeric label="Fees, whole sale (EUR)" aria-label="Fees" value={fees} onChange={setFees} />
+        <MoneyInput numeric label="Shipping paid (EUR)" aria-label="Shipping paid" value={ship} onChange={setShip} />
       </div>}
       {reason === "sold" && price.trim() !== "" && <p className="text-xs num" aria-label="You receive">
         You receive: <span className="font-semibold">{money((parseEuros(price) ?? 0) * n - (parseEuros(fees) ?? 0) - (parseEuros(ship) ?? 0))}</span>
