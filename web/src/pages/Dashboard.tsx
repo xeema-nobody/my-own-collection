@@ -12,6 +12,7 @@ import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
 import { SOURCE_COLOR } from "../lib/colors";
 import { Badge, BarList, Button, EmptyState, Kpi, Section, SegmentedControl, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
+import { useJobs } from "../hooks/useJobs";
 import { afterJobChange } from "../lib/invalidate";
 
 const KIND_TONE = { sold: "ok", market: "neutral", ask: "warn" } as const;
@@ -52,7 +53,7 @@ export default function Dashboard() {
   const mov = useQuery({ queryKey: ["movers"], queryFn: () => api.movers(7) });
   const top = useQuery({ queryKey: ["collection", "top"], queryFn: () => api.collection({ sort: "value", order: "desc", page_size: 8, ownership: "selling" }) });
   const where = useQuery({ queryKey: ["places", "summary"], queryFn: () => api.placesSummary("all") });
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: api.jobs, refetchInterval: 5000 });
+  const jobs = useJobs();
   const { running } = usePriceFetchJob(() => qc.invalidateQueries());
   const refresh = useMutation({ mutationFn: () => api.refreshPrices("tracked"), onSuccess: () => qc.invalidateQueries() });
   const snap = useMutation({ mutationFn: api.snapshot, onSuccess: () => qc.invalidateQueries({ queryKey: ["history"] }) });

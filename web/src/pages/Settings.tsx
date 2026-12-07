@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useJobs } from "../hooks/useJobs";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -18,7 +19,7 @@ export default function Settings() {
   const [picked, setPicked] = useState<Set<string>>(new Set()); // shared by Catalog actions and Prices scope
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const sets = useQuery({ queryKey: ["sets", "stats"], queryFn: () => api.sets(true) });
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: api.jobs, refetchInterval: 3000 });
+  const jobs = useJobs();
   return (
     <div className="space-y-4">
       <QueryError q={status} label="Status" /><QueryError q={sets} label="Sets" /><QueryError q={jobs} label="Jobs" />

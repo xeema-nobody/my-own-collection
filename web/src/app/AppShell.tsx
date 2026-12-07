@@ -6,13 +6,15 @@ import { cx } from "../components/ui";
 import FetcherBadge from "../components/FetcherBadge";
 import ThemeToggle from "../components/ThemeToggle";
 import GameSelect from "../components/GameSelect";
+import AddMenu from "./AddMenu";
+import JobsPill from "./JobsPill";
 import { activeTab, sectionOf, visibleSections, type NavFlags } from "./sections";
 
 const barLink = (active: boolean) =>
   cx("rounded px-3 py-1.5 text-sm font-medium transition", active ? "bg-accent/15 text-accent" : "text-muted hover:bg-surface-2 hover:text-fg");
 
 function AlertsBell() {
-  const unread = useQuery({ queryKey: ["alerts", "unread"], queryFn: api.alertUnread, refetchInterval: 60_000 });
+  const unread = useQuery({ queryKey: ["alerts", "unread"], queryFn: api.alertUnread, refetchInterval: 60_000, refetchIntervalInBackground: false });
   const n = unread.data?.count ?? 0;
   return (
     <NavLink to="/alerts" aria-label={n > 0 ? `Alerts, ${n} unread` : "Alerts"} title="Alerts" className={({ isActive }) => cx("relative rounded p-1.5 transition", isActive ? "bg-accent/15 text-accent" : "text-muted hover:bg-surface-2 hover:text-fg")}>
@@ -51,7 +53,7 @@ export default function AppShell({ flags, children }: { flags: NavFlags; childre
           <div className={cx("items-center gap-1 md:flex", open ? "absolute left-0 top-full flex w-full flex-col items-stretch border-b border-line bg-bg p-2" : "hidden")}>
             {sections.map((s) => <Link key={s.id} to={s.path} onClick={() => setOpen(false)} className={barLink(section?.id === s.id)} aria-current={section?.id === s.id ? "page" : undefined}>{s.label}</Link>)}
           </div>
-          <div className="ml-auto flex items-center gap-3"><HeaderSearch /><GameSelect /><FetcherBadge /><AlertsBell />
+          <div className="ml-auto flex items-center gap-3"><HeaderSearch /><AddMenu /><GameSelect /><JobsPill /><FetcherBadge /><AlertsBell />
             <NavLink to="/settings" className={({ isActive }) => barLink(isActive)}>Settings</NavLink><ThemeToggle /></div>
         </nav>
         {tabs.length > 0 && (

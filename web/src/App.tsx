@@ -1,28 +1,30 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import Search from "./pages/Search";
-import CardDetail from "./pages/CardDetail";
-import Collection from "./pages/Collection";
+import { Skeleton } from "./components/ui";
+const Search = lazy(() => import("./pages/Search"));
+const CardDetail = lazy(() => import("./pages/CardDetail"));
+const Collection = lazy(() => import("./pages/Collection"));
 import LegacyCollection from "./pages/LegacyCollection";
-import Dashboard from "./pages/Dashboard";
-import Places from "./pages/Places";
-import Sets from "./pages/Sets";
-import Settings from "./pages/Settings";
-import Wishlist from "./pages/Wishlist";
-import DeckCards from "./pages/DeckCards";
-import Decks from "./pages/Decks";
-import Alerts from "./pages/Alerts";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Places = lazy(() => import("./pages/Places"));
+const Sets = lazy(() => import("./pages/Sets"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Wishlist = lazy(() => import("./pages/Wishlist"));
+const DeckCards = lazy(() => import("./pages/DeckCards"));
+const Decks = lazy(() => import("./pages/Decks"));
+const Alerts = lazy(() => import("./pages/Alerts"));
 import NotFound from "./pages/NotFound";
-import Scan from "./pages/Scan";
+const Scan = lazy(() => import("./pages/Scan"));
 import ScanToast from "./components/scan/ScanToast";
 import ErrorBoundary from "./components/ErrorBoundary";
-import Reprice from "./pages/Reprice";
-import DecksSoon from "./pages/DecksSoon";
+const Reprice = lazy(() => import("./pages/Reprice"));
+const DecksSoon = lazy(() => import("./pages/DecksSoon"));
 import { useGame } from "./lib/game";
 
-import TradeOverview from "./pages/trade/Overview";
-import Sold from "./pages/trade/Sold";
-import Bought from "./pages/trade/Bought";
-import Queue from "./pages/trade/Queue";
+const TradeOverview = lazy(() => import("./pages/trade/Overview"));
+const Sold = lazy(() => import("./pages/trade/Sold"));
+const Bought = lazy(() => import("./pages/trade/Bought"));
+const Queue = lazy(() => import("./pages/trade/Queue"));
 import AppShell from "./app/AppShell";
 import { LEGACY_REDIRECTS } from "./app/sections";
 
@@ -47,11 +49,11 @@ export default function App() {
   const { game, info } = useGame();
   const decks = info?.decks ?? true;                    // the deck builder exists (Pokémon; MTG from Step 9d)
   const deckCards = info?.deck_cards ?? decks;           // the Deck cards inventory exists (Pokémon, MTG)
-  if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Scan key={game} /></ErrorBoundary>;
+  if (loc.pathname.startsWith("/scan")) return <ErrorBoundary><Suspense fallback={null}><Scan key={game} /></Suspense></ErrorBoundary>;
   return (
     <>
     <AppShell flags={{ decks, deckCards }}>
-      <ErrorBoundary key={game}><Routes>
+      <ErrorBoundary key={game}><Suspense fallback={<Skeleton className="h-40" />}><Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/catalog" element={<Search />} />
         <Route path="/catalog/sets" element={<Sets />} />
@@ -76,7 +78,7 @@ export default function App() {
         <Route path="/settings" element={<SettingsRoute />} />
         {LEGACY_REDIRECTS.map(([from, to]) => <Route key={from} path={from} element={<Redirect to={to} />} />)}
         <Route path="*" element={<NotFound />} />
-      </Routes></ErrorBoundary>
+      </Routes></Suspense></ErrorBoundary>
     </AppShell>
     <ScanToast key={game} />
     </>

@@ -1,13 +1,9 @@
 import { useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { useJobs } from "../hooks/useJobs";
 
 /** Running `price_fetch` job (shares the ["jobs"] query with Settings). `onFinish` fires once when it ends. */
 export function usePriceFetchJob(onFinish?: (job: any) => void) {
-  const jobs = useQuery({
-    queryKey: ["jobs"], queryFn: api.jobs,
-    refetchInterval: (q) => (q.state.data?.some((j: any) => j.type === "price_fetch" && j.status === "running") ? 2000 : 5000),
-  });
+  const jobs = useJobs();
   const latest = jobs.data?.find((j: any) => j.type === "price_fetch");
   const running = latest?.status === "running" ? latest : undefined;
   const prev = useRef<string | undefined>(undefined);
