@@ -2,6 +2,7 @@ import { money, type GradeCell, type GradePop, type GradeUpside, type GradingDef
 import { GRADERS } from "../../lib/collectionList";
 import { Checkbox, Input, Select } from "../ui";
 import { whyEstimated } from "./parts";
+import { StackSection } from "../stack/StackSection";
 
 export const GRADE_KEYS = ["8", "9", "10"] as const;
 
@@ -91,8 +92,7 @@ export function GradingOptions({ fee, onFee, defaults, worth, onWorth }: {
 export function GradingLines({ u }: { u: GradeUpside }) {
   const none = GRADE_KEYS.every((g) => !u.grades[g]);
   return (
-    <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Grading upside">
-      <h3 className="font-medium">If graded ({u.company})</h3>
+    <StackSection label="Grading upside" title={`If graded (${u.company})`}>
       <div className="num text-muted">Raw copy {money(u.raw_unit)} · grading cost {money(u.fee)}</div>
       {GRADE_KEYS.map((g) => {
         const c = u.grades[g];
@@ -108,5 +108,5 @@ export function GradingLines({ u }: { u: GradeUpside }) {
             pop {popMark(u.pop)}{fmtPop(u.pop[g])}{u.pop[g] != null && u.pop.total ? ` · ${Math.round(u.pop[g]! / u.pop.total * 100)} %` : ""}</span>}</div>;
       })}
       {none && <p className="text-xs text-muted">No graded price yet: use "Fetch prices for this stack" above.</p>}
-    </section>);
+    </StackSection>);
 }

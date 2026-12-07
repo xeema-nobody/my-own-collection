@@ -6,7 +6,6 @@ import { api, money } from "../../lib/api";
 import AcquiredForm, { AcqBadge } from "../../components/AcquiredForm";
 import { QueryError } from "../../components/QueryState";
 import BulkFetch, { fetchErrorText } from "../../components/BulkFetch";
-import FetcherBadge from "../../components/FetcherBadge";
 import PhoneLink from "../../components/scan/PhoneLink";
 import ScanSession from "../../components/scan/ScanSession";
 import Filters from "../../components/collection/Filters";
@@ -25,6 +24,8 @@ import type { OwnershipScope } from "../../lib/ownership";
 import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, activeFilterCount, toApiQuery } from "../../lib/collectionList";
 import { BestNet, GRADE_KEYS, GradeCellView } from "../../components/collection/GradingColumns";
 import ValueChart from "../../components/ValueChart";
+import CollectionKpis from "./CollectionKpis";
+import FilteredTotals from "./FilteredTotals";
 import StackDrawer from "../../components/stack/StackDrawer";
 import { usePriceFetchJob } from "../../lib/fetchJob";
 import BundleSale from "../../components/bundle/BundleSale";
@@ -36,7 +37,7 @@ import { SaleBadge } from "../../components/collection/SalePanel";
 import AddSealed from "../../components/collection/AddSealed";
 import AddOther from "../../components/collection/AddOther";
 import MysteryPanel from "../../components/collection/MysteryPanel";
-import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Kpi, Pagination, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
+import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Pagination, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
 import { afterJobChange, afterStackChange } from "../../lib/invalidate";
 import { useSelection } from "../../hooks/useSelection";
 
@@ -125,49 +126,15 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
       <Drawer open={phoneOpen} onClose={() => setPhoneOpen(false)} title="Add by scanning"><div className="space-y-5"><ScanSession /><PhoneLink /></div></Drawer>
       <QueryError q={sum} label="Summary" />
       {sum.isLoading && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[0, 1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-20" />)}</div>}
-      {s && cardView && f.ownership !== "own" && <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-        <Kpi label={`${TITLES[kind]} (selling)`} value={kindS?.units ?? 0} hint={`${kindS?.stacks ?? 0} stacks`} />
-        <Kpi label={`${TITLES[kind]} stock value`} value={money(kindS?.value)} />
-        <Kpi label="Cost" value={money(kindS?.cost)} hint={kindS?.cost_missing > 0 ? `${kindS.cost_missing} stack${kindS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
-        <Kpi label="P/L" value={kindS?.pl == null ? "—" : money(kindS.pl)} tone={kindS?.pl == null ? undefined : kindS.pl >= 0 ? "ok" : "danger"}
-          hint={kindS?.pl != null && kindS.cost_basis_cost ? `${kindS.pl >= 0 ? "+" : ""}${((kindS.pl / kindS.cost_basis_cost) * 100).toFixed(1)}% of cost` : undefined} />
-        <Kpi label="P/L excl. pulled" value={kindS?.pl_ex_pulled == null ? "—" : money(kindS.pl_ex_pulled)} tone={kindS?.pl_ex_pulled == null ? undefined : kindS.pl_ex_pulled >= 0 ? "ok" : "danger"}
-          hint={kindS?.pl_ex_pulled != null && kindS.cost_basis_cost_ex_pulled ? `${kindS.pl_ex_pulled >= 0 ? "+" : ""}${((kindS.pl_ex_pulled / kindS.cost_basis_cost_ex_pulled) * 100).toFixed(1)}% of cost` : undefined} />
-        <Kpi label="Needs price / estimated" value={`${kindS?.needs_price ?? 0} / ${kindS?.estimated ?? 0}`} />
-      </div>}
-      {s && !(cardView && f.ownership !== "own") && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label={`${TITLES[kind]} value`} value={money(kindS?.value)} hint={kindS?.unpriced > 0 ? `${kindS.unpriced} stack${kindS.unpriced === 1 ? "" : "s"} without a price` : f.ownership === "own" ? "not part of the selling stock" : kind === "sealed" || otherView ? "not part of the card Value" : undefined} />
-        <Kpi label={`${TITLES[kind]} cost`} value={money(kindS?.cost)} hint={kindS?.cost_missing > 0 ? `${kindS.cost_missing} stack${kindS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />
-        <Kpi label="Units" value={kindS?.units ?? 0} />
-        <Kpi label="Stacks" value={kindS?.stacks ?? 0} />
-      </div>}
-      {cardView && f.ownership !== "own" && kindS?.cost_missing > 0 && <p className="text-xs text-muted">P/L counts only stacks with a cost.{" "}
-        <button type="button" className="text-accent hover:underline" onClick={() => set({ cost_missing: "true" })}>Show the {kindS.cost_missing} without cost</button> to fix them in bulk.</p>}
-      {kind === "slabs" && f.ownership !== "own" && kindS?.needs_price > 0 && <Card className="border-l-2 border-warn text-sm">
-        <p>{kindS.needs_price} graded stack{kindS.needs_price === 1 ? "" : "s"} without a graded price {kindS.needs_price === 1 ? "is" : "are"} not counted in Value or P/L
-          (their raw copies would add about {money(kindS.ref_raw_value)}).</p>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <Button disabled={!!running || fetchMissing.isPending} onClick={() => fetchMissing.mutate()}>Fetch missing prices</Button>
-          <FetcherBadge />
-          {fetchMissing.error && <span className="text-danger">{String((fetchMissing.error as Error).message)}</span>}</div>
-      </Card>}
+      {s && <CollectionKpis kind={kind} title={TITLES[kind]} kindS={kindS} cardView={cardView} own={f.ownership === "own"} running={!!running}
+        fetchMissing={fetchMissing} onShowNoCost={() => set({ cost_missing: "true" })} />}
       <Card><BulkFetch /></Card>
 
       {cardView && <ValueChart />}
 
       <Filters kind={kind} f={f} set={set} facets={facets.data} dir={dir} onDir={(d) => set({ order: d })} grading={gd}
         presets={<PresetBar scope="collection" state={f} defaults={COLLECTION_DEFAULTS} keys={PRESET_KEYS} builtins={BUILTIN_PRESETS} onApply={set} />} />
-      {dirty && t && <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status" aria-label="Filtered totals">
-        <span className="font-medium">{t.stacks} stack{t.stacks === 1 ? "" : "s"} match</span>
-        <span className="num text-muted">{t.cards} cards</span>
-        <span className="num">Value <span className="font-semibold">{money(t.value)}</span></span>
-        <span className="num">Cost <span className="font-semibold">{money(t.cost)}</span>{t.cost_missing > 0 && <span className="text-muted"> ({t.cost_missing} without)</span>}</span>
-        {(t.listed_stacks ?? 0) > 0 && <span className="num">Listed <span className="font-semibold">{money(t.listed_value)}</span> ({t.listed_stacks})</span>}
-        <span className={`num ${t.pl == null ? "text-muted" : t.pl >= 0 ? "text-ok" : "text-danger"}`}>P/L <span className="font-semibold">{t.pl == null ? "—" : money(t.pl)}</span></span>
-        {showGrading && t.grading_potential != null && <span className="num" title="Sum of the positive net at grade 9 over these stacks, times copies">Grading potential <span className="font-semibold text-accent">{money(t.grading_potential)}</span>{(t.worth_stacks ?? 0) > 0 && <span className="text-muted"> ({t.worth_stacks} worth grading)</span>}</span>}
-      </div>}
-      {!dirty && showGrading && t?.grading_potential != null && <div className="text-sm" role="status" aria-label="Grading potential">
-        <span className="num" title="Sum of the positive net at grade 9 over these stacks, times copies">Grading potential <span className="font-semibold text-accent">{money(t.grading_potential)}</span>{(t.worth_stacks ?? 0) > 0 && <span className="text-muted"> ({t.worth_stacks} worth grading)</span>}</span></div>}
+      <FilteredTotals t={t} dirty={dirty} showGrading={showGrading} />
       <div className="flex justify-end"><ViewToggle value={view} onChange={setView} /></div>
 
       <QueryError q={list} label="Collection" />

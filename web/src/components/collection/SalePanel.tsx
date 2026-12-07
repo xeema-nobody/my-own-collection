@@ -7,6 +7,7 @@ import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, MoneyInput, Select } from "../ui";
 import { AFTER_UPLOAD_HINT, MarkAsPublished, afterUpload, useMarkPublished } from "./PublishQueue";
 import { afterListingChange } from "../../lib/invalidate";
+import { StackSection } from "../stack/StackSection";
 
 export { PLATFORMS, PLATFORM_LABEL };
 export const STATUS_LABEL: Record<SaleStatus, string> = { none: "Not published", listed: "Published" };
@@ -131,13 +132,12 @@ export default function SalePanel({ id, sale, quantity = 1, name = "card", onPub
   const mine = (c: number) => cur.listings.filter((l) => (l.copy ?? 1) === c);
   const covers = (c: number) => (Array.isArray(photos) ? photos : []).filter((p: Photo) => (p.copy ?? 1) === c).map((p) => p.id);
   return (
-    <section className="space-y-2 border-t border-line pt-3 text-sm" aria-label="Sale status">
-      <h3 className="font-medium">Publication · {quantity} copies</h3>
+    <StackSection label="Sale status" title={`Publication · ${quantity} copies`} gap={2}>
       {sold && <div className="space-y-1 rounded border border-line p-3" role="status">
         <div>Sold.{sold.realised != null && <> Realised <span className={sold.realised >= 0 ? "text-ok" : "text-danger"}>{money(sold.realised)}</span>.</>}</div>
         {(sold.delist?.length ?? 0) > 0 && <div className="text-warn">Delist from: {sold.delist!.join(", ")}. The other copies stay on the list; copies above the sold one moved down a number.</div>}
         <Button size="sm" variant="secondary" onClick={() => setSold(null)}>OK</Button></div>}
       {Array.from({ length: quantity }, (_, k) => k + 1).map((c) => (
         <CopySale key={c} id={id} copy={c} quantity={quantity} name={name} status={copyStatus(cur, c)} listings={mine(c)} thumbs={covers(c)} onPublish={onPublish} onSold={setSold} />))}
-    </section>);
+    </StackSection>);
 }

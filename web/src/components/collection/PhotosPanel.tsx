@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Star, Trash2, Upload } from "lucide-react";
 import { api, photoUrl, type Photo, type PhotoKind } from "../../lib/api";
 import { Button, Select } from "../ui";
+import { StackSection } from "../stack/StackSection";
 
 const KINDS: { value: PhotoKind; label: string }[] = [
   { value: "front", label: "Front" }, { value: "back", label: "Back" }, { value: "corner", label: "Corner" }, { value: "surface", label: "Surface" },
@@ -30,7 +31,7 @@ export default function PhotosPanel({ id, graded, listing, mystery, quantity = 1
   const multi = nCopies > 1;
   const err = (upload.error ?? patch.error ?? del.error) as Error | null;
   return (
-    <section className="space-y-2 border-t border-line pt-3" aria-label="Photos">
+    <StackSection label="Photos" gap={2} small={false}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Photos{photos.length ? ` (${photos.length})` : ""}</h3>
         <div className="flex items-center gap-2">
@@ -52,7 +53,7 @@ export default function PhotosPanel({ id, graded, listing, mystery, quantity = 1
             {mine.length ? <Grid items={mine} all={photos} patch={patch} del={del} /> : <p className="text-xs text-muted">No photos for this copy.</p>}
           </div>);
         })}
-    </section>);
+    </StackSection>);
 }
 
 type Item = { p: Photo; i: number };
