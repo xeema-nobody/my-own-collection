@@ -3,6 +3,7 @@ export { Button } from "./Button";
 export { Card, Section } from "./Card";
 export { Badge } from "./Badge";
 export { Field, Input, Checkbox } from "./Field";
+export { MoneyInput } from "./MoneyInput";
 export { Select, type Option } from "./Select";
 export { Combobox, type ComboPage } from "./Combobox";
 export { Tabs, TabList, Tab, TabPanel, SegmentedControl } from "./Tabs";
