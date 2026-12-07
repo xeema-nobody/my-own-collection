@@ -27,7 +27,7 @@ export type SealedSummary = { stacks: number; units: number; value: number; cost
 
 export type AcqType = "purchased" | "pulled" | "traded" | "gift" | "other";
 /** Cost + how a stack was acquired. `price` = cents PER COPY (null = unknown, 0 = free). */
-export type Acquired = { type?: AcqType | null; price?: number | null; currency?: string; date?: string | null; source?: string | null };
+export type Acquired = { type?: AcqType | null; price?: number | null; currency?: string; date?: string | null; source?: string | null; bundle_id?: string | null };
 /** Partial edit: only keys present are applied, null clears. */
 export type AcquiredPatch = Acquired;
 export type AcqEdit = { id: string; action: "edit" | "bulk" | "merge" | "import" | "restore"; at: string; before: Acquired | null; after: Acquired | null };
@@ -42,6 +42,13 @@ export type GradePop = { "8": number | null; "9": number | null; "10": number | 
 export type GradeUpside = { company: string; fee: number; raw_unit: number | null; grades: Record<"8" | "9" | "10", GradeCell | null>;
   best_net: number | null; worth: boolean; pop?: GradePop };
 export type GradingDefaults = { company: string; fee: number; min_net: number };
+/** One stack row of `GET /api/collection` as the stack drawer reads it (the server sends more fields; the list columns read those untyped). */
+export type CollectionRow = {
+  id: string; card_id: string; quantity: number; language?: string; condition?: string; variant?: string | null; grading?: { company: string; grade: number } | null;
+  card?: { name?: string; number?: string; kind?: string; tcg?: string; set?: { name?: string; ref_id?: string }; images?: { small?: string } };
+  value: number | null; cost: number | null; pl: number | null; needs_price?: boolean; ref_raw_value?: number | null; source?: string; thin?: boolean; sample_size?: number;
+  acquired?: Acquired | null; ownership?: "own" | "selling"; sale?: StackSale | null; grade_upside?: GradeUpside | null; [more: string]: unknown;
+};
 export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals; grading?: GradingDefaults };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
   conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };

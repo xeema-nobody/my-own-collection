@@ -1,12 +1,10 @@
 import { Fragment, useRef, useState } from "react";
-import { parseEuros } from "../../lib/money";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronRight, ScanLine, TriangleAlert } from "lucide-react";
-import { api, money, ago } from "../../lib/api";
-import AcquiredForm, { ACQ_TYPES, AcqBadge, acqLabel } from "../../components/AcquiredForm";
+import { Bell, ChevronRight, ScanLine } from "lucide-react";
+import { api, money } from "../../lib/api";
+import AcquiredForm, { AcqBadge } from "../../components/AcquiredForm";
 import { QueryError } from "../../components/QueryState";
-import SourceCompare from "../../components/SourceCompare";
 import BulkFetch, { fetchErrorText } from "../../components/BulkFetch";
 import FetcherBadge from "../../components/FetcherBadge";
 import PhoneLink from "../../components/scan/PhoneLink";
@@ -14,35 +12,31 @@ import ScanSession from "../../components/scan/ScanSession";
 import Filters from "../../components/collection/Filters";
 import Grid from "../../components/collection/Grid";
 import PresetBar from "../../components/collection/PresetBar";
-import { FetchedCell, Value, detail, whyEstimated } from "../../components/collection/parts";
+import { FetchedCell, Value, detail } from "../../components/collection/parts";
 import { useListState } from "../../hooks/useListState";
 import { useStoredState } from "../../lib/storedState";
 import { OwnershipSwitch } from "../../components/OwnershipControl";
-import { BulkMoveOwnership, MoveOwnership } from "../../components/MoveOwnership";
+import { BulkMoveOwnership } from "../../components/MoveOwnership";
 import { BulkMoveToPlace } from "../../components/MoveToPlace";
 import PlaceChips from "../../components/PlaceChips";
 import OwnedBadge from "../../components/OwnedBadge";
 import { groupOf } from "../../lib/place";
 import type { OwnershipScope } from "../../lib/ownership";
 import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, activeFilterCount, toApiQuery } from "../../lib/collectionList";
-import { BestNet, GRADE_KEYS, GradeCellView, GradingLines } from "../../components/collection/GradingColumns";
+import { BestNet, GRADE_KEYS, GradeCellView } from "../../components/collection/GradingColumns";
 import ValueChart from "../../components/ValueChart";
+import StackDrawer from "../../components/stack/StackDrawer";
 import { usePriceFetchJob } from "../../lib/fetchJob";
 import BundleSale from "../../components/bundle/BundleSale";
-import SoldHistory from "../../components/collection/SoldHistory";
 import BundlePurchase from "../../components/bundle/BundlePurchase";
 import { useGame } from "../../lib/game";
 import BulkRemoveDrawer from "../../components/BulkRemoveDrawer";
 import ListingPackDrawer from "../../components/collection/ListingPackDrawer";
-import RemoveStack from "../../components/collection/RemoveStack";
-import MoveToDeck from "../../components/collection/MoveToDeck";
-import OpenProduct from "../../components/collection/OpenProduct";
-import SalePanel, { SaleBadge } from "../../components/collection/SalePanel";
-import PhotosPanel from "../../components/collection/PhotosPanel";
+import { SaleBadge } from "../../components/collection/SalePanel";
 import AddSealed from "../../components/collection/AddSealed";
 import AddOther from "../../components/collection/AddOther";
 import MysteryPanel from "../../components/collection/MysteryPanel";
-import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
+import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Kpi, Pagination, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
 import { afterJobChange, afterStackChange } from "../../lib/invalidate";
 import { useSelection } from "../../hooks/useSelection";
 
@@ -51,98 +45,6 @@ const COLS: { key: string; label: string; num?: boolean }[] = [
   { key: "qty", label: "Qty", num: true }, { key: "place", label: "Place" }, { key: "value", label: "Value", num: true },
   { key: "cost", label: "Cost", num: true }, { key: "pl", label: "P/L", num: true },
 ];
-const fmtAcq = (a: any) => a ? `${acqLabel(a.type)} · ${a.price == null ? "no price" : money(a.price, a.currency)}${a.date ? ` · ${a.date}` : ""}${a.source ? ` · ${a.source}` : ""}` : "nothing";
-
-/** Edit cost + acquisition of one stack, with the edit log (each row can be restored). */
-function CostSection({ i }: { i: any }) {
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const hist = useQuery({ queryKey: ["stack-history", i.id], queryFn: () => api.stackHistory(i.id) });
-  const done = () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["stack-history", i.id] }); };
-  const save = useMutation({ mutationFn: (acquired: any) => api.patchStack(i.id, { acquired }), onSuccess: () => { done(); setOpen(false); } });
-  const restore = useMutation({ mutationFn: (eid: string) => api.restoreEdit(i.id, eid), onSuccess: done });
-  const a = i.acquired;
-  return (
-    <section className="space-y-2 border-t border-line pt-3 text-sm" aria-label="Cost and acquisition">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">Cost &amp; acquisition</h3>
-        <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Cancel" : "Edit cost"}</Button>
-      </div>
-      <div className="text-muted">{a ? <>{fmtAcq(a)} <span className="num">(×{i.quantity} = {money(i.cost)})</span>{a.bundle_id && <> <Badge tone="accent" title="This cost is this item's share of one bundle price">Bundle</Badge></>}</> : "No cost recorded."}</div>
-      {open && <AcquiredForm key={`${i.id}-${JSON.stringify(a)}`} initial={a} qty={i.quantity} busy={save.isPending} onSubmit={(p) => save.mutate(p)} />}
-      {save.error && <div role="alert" className="text-danger">{String((save.error as Error).message)}</div>}
-      {(hist.data?.length ?? 0) > 0 && <details className="text-xs text-muted">
-        <summary className="cursor-pointer">Edit history ({hist.data!.length})</summary>
-        <ul className="mt-1 divide-y divide-line">
-          {hist.data!.map((e) => <li key={e.id} className="flex flex-wrap items-center gap-2 py-1">
-            <span className="w-16">{ago(e.at)}</span><Badge>{e.action}</Badge>
-            <span className="min-w-0 flex-1">{fmtAcq(e.before)} → {fmtAcq(e.after)}</span>
-            <Button variant="ghost" size="sm" disabled={restore.isPending} aria-label={`Restore previous value from ${e.action} ${ago(e.at)}`} onClick={() => restore.mutate(e.id)}>Restore previous</Button>
-          </li>)}
-        </ul></details>}
-    </section>);
-}
-
-function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPublish?: (id: string) => void }) {
-  const why = whyEstimated(i);
-  // Others and non-Pokémon sealed carry a typed price; there is nothing to scrape or match for them
-  const manualSealed = i.card?.kind === "sealed" && !!i.card?.tcg && i.card.tcg !== "pokemon";
-  const qc = useQueryClient();
-  const fetchStack = useMutation({ mutationFn: () => api.fetchPrices({ mode: "stack", stack_id: i.id }),
-    onSettled: () => afterJobChange(qc) });
-  return (
-    <div className="space-y-4">
-      <div className="flex gap-4">
-        {i.card?.images?.small && <img src={i.card.images.small} alt="" className="h-36 rounded" />}
-        <div className="space-y-1 text-sm">
-          <div className="text-muted">{i.card?.set?.name}{i.card?.kind === "sealed" ? "" : ` #${i.card?.number}`} · {detail(i)} · ×{i.quantity}</div>
-          <div className="num">Value <span className="text-lg font-semibold">{i.needs_price ? "not priced" : money(i.value)}</span>
-            {i.source && <span className="text-muted"> · {i.source}{i.thin && i.sample_size ? ` · only ${i.sample_size} sold` : ""}</span>}</div>
-          <div className="num text-muted">Cost {money(i.cost)}{i.pl != null && <> · P/L <span className={i.pl >= 0 ? "text-ok" : "text-danger"}>{money(i.pl)}</span></>}</div>
-          {i.needs_price && i.ref_raw_value != null && <div className="text-muted">Raw copy ≈ {money(i.ref_raw_value)}, not counted.</div>}
-          {why && <div className="flex items-start gap-1 text-warn"><TriangleAlert size={14} className="mt-0.5 shrink-0" />{why}</div>}
-          <div className="flex gap-2 pt-1">
-            {!manualSealed && <Link to={`/cards/${encodeURIComponent(i.card_id)}`}><Button variant="secondary" size="sm">{i.card?.kind === "sealed" ? "Open product (prices, matches)" : "Open card"}</Button></Link>}
-            <Link to={`/alerts?stack=${i.id}`}><Button variant="secondary" size="sm"><Bell size={12} />Create alert</Button></Link>
-            {!manualSealed && <Button variant="secondary" size="sm" disabled={fetchStack.isPending} onClick={() => fetchStack.mutate()}>Fetch prices for this stack</Button>}
-          </div>
-          {fetchStack.error && <div className="text-danger">{fetchErrorText(fetchStack.error)}</div>}
-          {fetchStack.isSuccess && <div className="text-muted">Fetch started: progress shows at the top of the page.</div>}
-        </div>
-      </div>
-      {i.grade_upside && <GradingLines u={i.grade_upside} />}
-      {(i.card?.kind === "other" || manualSealed) && <UnitPrice i={i} />}
-      <CostSection i={i} />
-      <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Places"><h3 className="font-medium">Where</h3><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></section>
-      {i.ownership === "own"
-        ? <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
-        : <SalePanel key={i.id} id={i.id} sale={i.sale} quantity={i.quantity} name={i.card?.name ?? "card"} onPublish={onPublish} />}
-      <PhotosPanel key={`photos-${i.id}`} id={i.id} graded={!!i.grading} quantity={i.quantity} />
-      {i.card?.kind === "sealed" && <OpenProduct id={i.id} quantity={i.quantity} name={i.card?.name ?? "product"}
-        setId={i.card?.set?.ref_id} setName={i.card?.set?.name} language={i.language ?? "en"} onDone={onGone} />}
-      {!i.grading && i.card?.kind !== "sealed" && (i.sale?.status ?? "none") === "none" && <MoveToDeck id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} onDone={onGone} />}
-      <MoveOwnership kind="collection" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onGone} />
-      <SoldHistory cardId={i.card_id} />
-      <RemoveStack id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} cost={i.cost} own={i.ownership === "own"} onDone={onGone} />
-      <SourceCompare row={i} />
-    </div>);
-}
-
-function UnitPrice({ i }: { i: any }) {
-  const qc = useQueryClient();
-  const [v, setV] = useState(i.value != null ? String(i.value / i.quantity / 100) : "");
-  const save = useMutation({ mutationFn: () => api.setUnitPrice(i.id, parseEuros(v)!),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["collection"] }) });
-  const ok = v.trim() !== "" && Number.isFinite(Number(v.replace(",", "."))) && Number(v.replace(",", ".")) >= 0;
-  return (
-    <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Price"><h3 className="font-medium">Price per unit</h3>
-      <div className="flex items-end gap-2"><div className="w-32"><Input aria-label="Unit price (€)" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></div>
-        <Button size="sm" disabled={!ok || save.isPending} onClick={() => save.mutate()}>Save price</Button></div>
-      <p className="text-xs text-muted">You set this price; it is used for the value of every unit of this item.</p>
-      {save.error && <p role="alert" className="text-danger">{String((save.error as Error).message)}</p>}
-    </section>);
-}
-
 export type ListKind = "slabs" | "singles" | "sealed" | "other";
 const TITLES: Record<ListKind, string> = { slabs: "Slabs", singles: "Singles", sealed: "Sealed", other: "Others" };
 const SUMMARY_KEY: Record<ListKind, string> = { slabs: "slabs", singles: "singles", sealed: "sealed", other: "other" };
@@ -333,7 +235,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
         <Pagination page={Number(f.page)} pageSize={Number(f.size)} total={list.data?.total ?? 0}
           onPage={(p) => set({ page: String(p) }, true)} onPageSize={(n) => set({ size: String(n) })} />
       </>}
-      <Drawer open={!!sel} onClose={() => setSel(null)} title={cur?.card?.name ?? "Details"}>{cur && <Details i={cur} onGone={() => setSel(null)} onPublish={(id) => { setSel(null); setPackIds([id]); setPackOpen(true); }} />}</Drawer>
+      <Drawer open={!!sel} onClose={() => setSel(null)} title={cur?.card?.name ?? "Details"}>{cur && <StackDrawer i={cur} onGone={() => setSel(null)} onPublish={(id) => { setSel(null); setPackIds([id]); setPackOpen(true); }} />}</Drawer>
       <BulkRemoveDrawer kind="stacks" ids={pickedIds} copies={pickedCopies} open={removeOpen} onClose={() => setRemoveOpen(false)}
         onDone={() => setPicked(new Set())}
         onChanged={() => afterStackChange(qc)} />
