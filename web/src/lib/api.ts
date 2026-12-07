@@ -2,7 +2,9 @@
 // from them and re-exports every type, so importers of lib/api do not change).
 import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
+import { bundlesApi } from "./api/bundles";
 import { tradeApi } from "./api/trade";
+export * from "./api/bundles";
 export * from "./api/trade";
 export * from "./api/types";
 export { ApiError, setApiGame, getApiGame } from "./api/http";
@@ -77,29 +79,6 @@ export type OpeningReport = { openings: OpeningRow[]; products: OpeningProduct[]
 export const copyStatus = (s: StackSale | null | undefined, copy: number): SaleStatus => s?.copies ? s.copies[String(copy)] ?? "none" : copy === 1 ? s?.status ?? "none" : "none";
 export type RemoveExtra = { copy?: number | null; reason?: ExitReason; price?: number | null; currency?: string; note?: string | null;
   platform?: Platform | null; fees?: number | null; shipping_paid?: number | null };
-
-/** Step 18 bundles: money in cents, the shares come from the server (the client does no money maths). */
-export type WeightSource = "listing" | "value" | "manual" | "missing";
-export type BundleItemIn = { id: string; quantity?: number; copy?: number; copies?: number[]; weight?: number };
-/** What the server says about one copy of a stack (published?, where, asking price in base cents, photos). */
-export type AvailableCopy = { copy: number; published: boolean; platforms: string[]; ask: number | null; photos: number };
-export type BundleSaleBody = { items: BundleItemIn[]; total: number; fees?: number | null; shipping_paid?: number | null; platform?: Platform | null;
-  currency?: string; date?: string | null; note?: string | null };
-export type BundlePurchaseBody = { items: BundleItemIn[]; total: number; currency?: string; date?: string | null; source?: string | null; note?: string | null };
-export type BundleError = { id: string; name: string | null; code: number; msg: string };
-export type BundlePreviewItem = { id: string; card_id?: string; name: string | null; quantity: number; stack_quantity?: number; image?: string | null;
-  weight: number | null; weight_source: WeightSource; weight_total?: number; share?: number; per_copy?: number; fees?: number | null; shipping_paid?: number | null;
-  realised?: number | null; net?: number | null; copies?: number[]; available_copies?: AvailableCopy[]; ambiguous?: boolean; published_on?: string[];
-  closes?: { copy: number; platforms: string[]; photos: number }[]; rounding?: number; replaces?: number | null; replaces_currency?: string | null; delist?: string[]; errors: { code: number; msg: string }[] };
-export type BundlePreview = { kind: "sale" | "purchase"; items: BundlePreviewItem[]; total: number; currency: string; date: string;
-  reference_total: number | null; adjustment: number | null; adjustment_pct: number | null; equal_split?: boolean; realised?: number | null; net?: number; fees_total?: number; shipping_total?: number;
-  rounding?: number | null; replaces?: number; delist?: string[]; errors: BundleError[]; ok: boolean };
-export type BundleMember = { stack_id: string; card_id: string; name: string; quantity: number; copies?: number[]; weight: number | null; weight_source: WeightSource; share: number;
-  per_copy: number; fees?: number | null; shipping_paid?: number | null; exit_id?: string | null; replaced?: number | null };
-export type BundleRecord = { id: string; kind: "sale" | "purchase"; status: "ok" | "partial"; total: number; currency: string; date: string; reference_total: number | null;
-  adjustment: number | null; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; source?: string | null; note?: string | null;
-  members: BundleMember[]; created_at: string; realised?: number | null; delist?: string[]; net?: number;
-  closed?: { name: string; copies: number[]; platforms: string[] }[] };
 
 export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other" | "bundle" | "commander_deck" | "prerelease_kit";
 export type AvailableSet = { id: string; name: string; series: string | null; release_date: string | null; total: number | null; code: string | null; imported: number };
@@ -302,6 +281,7 @@ export const ago = (iso: string | null | undefined) => {
 
 export const api = {
   ...tradeApi,
+  ...bundlesApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -380,11 +360,6 @@ export const api = {
   publishMarkPublished: (id: string, url: string) => req<PublishEntry>(`/api/publish/queue/${id}/result`, post({ state: "published", url })),
   publishAct: (id: string, act: "cancel" | "retry" | "release") => req<PublishEntry>(`/api/publish/queue/${id}/${act}`, { method: "POST" }),
   photosZipUrl: (id: string, copy?: number) => `${BASE}/api/collection/${id}/photos.zip${qs({ copy })}`,
-  bundleSalePreview: (b: BundleSaleBody) => req<BundlePreview>("/api/collection/bundles/sale/preview", post(b)),
-  bundleSale: (b: BundleSaleBody) => req<BundleRecord>("/api/collection/bundles/sale", post(b)),
-  bundlePurchasePreview: (b: BundlePurchaseBody) => req<BundlePreview>("/api/collection/bundles/purchase/preview", post(b)),
-  bundlePurchase: (b: BundlePurchaseBody) => req<BundleRecord>("/api/collection/bundles/purchase", post(b)),
-  bundles: (kind?: "sale" | "purchase") => req<BundleRecord[]>(`/api/collection/bundles${qs({ kind })}`),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
