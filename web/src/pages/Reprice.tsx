@@ -6,7 +6,7 @@ import { api, money, type RepriceRow } from "../lib/api";
 import { parseEuros } from "../lib/money";
 import { QueryError } from "../components/QueryState";
 import ListingPackDrawer from "../components/collection/ListingPackDrawer";
-import { Badge, Button, EmptyState, Input, Pagination, Section, Select, Skeleton, Table, THead, Th, Tr, Td } from "../components/ui";
+import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Select, Skeleton, Table, THead, Th, Tr, Td } from "../components/ui";
 
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
@@ -72,8 +72,8 @@ export default function Reprice() {
             <div className="w-36"><Select aria-label="Platform" value={platform} onChange={f(setPlatform)} allLabel="All platforms" options={platforms.map((v) => ({ value: v, label: v }))} /></div>
             <div className="w-44"><Select aria-label="Status" value={status} onChange={f(setStatus)} allLabel="Any status"
               options={[{ value: "big", label: `Moved ≥ ${threshold}%` }, { value: "update", label: "Needs platform update" }, { value: "noprice", label: "No market price" }]} /></div>
-            <Input aria-label="Asking min" className="w-24" inputMode="decimal" placeholder="Min €" value={min} onChange={(e) => f(setMin)(e.target.value)} />
-            <Input aria-label="Asking max" className="w-24" inputMode="decimal" placeholder="Max €" value={max} onChange={(e) => f(setMax)(e.target.value)} />
+            <MoneyInput aria-label="Asking min" className="w-24" placeholder="Min €" value={min} onChange={f(setMin)} />
+            <MoneyInput aria-label="Asking max" className="w-24" placeholder="Max €" value={max} onChange={f(setMax)} />
             {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setPlatform(""); setStatus(""); setMin(""); setMax(""); setPage(1); }}>Clear filters</Button>}
           </div>)}
         {all.length > 0 && rows.length === 0 && <EmptyState title="No match">No listed card matches these filters.</EmptyState>}
@@ -92,8 +92,8 @@ export default function Reprice() {
                     <Td className="num">{money(r.asking_price, r.currency)}</Td>
                     <Td className="num">{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
                     <Td className="num">{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
-                    <Td><Input aria-label={`Suggested ${r.name} ${r.platform}${r.quantity > 1 ? ` copy ${r.copy ?? 1}` : ""}`} className="w-24" inputMode="decimal" value={value(r)} placeholder="price"
-                      onChange={(e) => setEdits((x) => ({ ...x, [key(r)]: e.target.value }))} /></Td>
+                    <Td><MoneyInput aria-label={`Suggested ${r.name} ${r.platform}${r.quantity > 1 ? ` copy ${r.copy ?? 1}` : ""}`} className="w-24" value={value(r)} placeholder="price"
+                      onChange={(v) => setEdits((x) => ({ ...x, [key(r)]: v }))} /></Td>
                     <Td className="text-xs">{r.last_sold ? <>{money(r.last_sold.price, r.last_sold.currency ?? "EUR")} <span className="text-muted">{r.last_sold.source} {r.last_sold.sold_at}</span>
                       {r.last_sold.condition_unknown && <Badge tone="warn" className="ml-1">condition unknown</Badge>}</> : <span className="text-muted">—</span>}</Td>
                     <Td className="whitespace-nowrap">
