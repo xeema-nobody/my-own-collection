@@ -160,3 +160,23 @@ One grade selector (Raw | Any | PSA | BGS | CGC ... then grade 10 to 1) drives b
 
 ## Variants and official population (Steps 15-16)
 Card pages list Normal / Reverse Holo / Poké Ball / Master Ball when a price source knows them (Sources > **Find variants**); Compare sources has a variant switcher; a variant without its own price shows `≈` (base print price). Variant prices are fetched only for variants you own or wishlist. Settings > Prices > **Fetch population** reads official CGC (fetcher) and PSA (your Chrome, extension v0.3.0) pop reports; official numbers beat PriceCharting's `~` ones.
+
+## Where things are (Step 19 navigation, 2026-12-07)
+
+Top bar: **Overview · Collection · Decks · Trade · Catalog**; right side: search box (goes to `/catalog?q=`), **+ Add**, game selector, jobs pill (only while something runs), fetcher dot, **bell** (Alerts, unread count), Settings, theme. Each section shows its pages as a tab row under the bar. The old URLs still work (they redirect, keeping filters).
+
+| Looking for | Now | Was |
+|---|---|---|
+| Value, movers, data quality, daily update | Overview `/` | Dashboard `/dashboard` |
+| Singles / Slabs / Sealed / Others | Collection tabs `/collection/<kind>` | `/singles` ... |
+| Wishlist, Places | Collection tabs | `/wishlist`, `/places` |
+| Deck cards, Decks | Decks section `/decks/cards`, `/decks` | `/deck-cards`, `/decks` |
+| Card search, Sets | Catalog `/catalog`, `/catalog/sets` (a card page opens under Catalog) | `/` and `/sets` |
+| Sales numbers, sold / gifted / removed history | Trade > Sold `/trade/sold` | Settings > Data |
+| Vinted publish queue | Trade > Vinted queue `/trade/queue` | Settings > Data |
+| Reprice listed cards | Trade > Listings `/trade/listings` | `/reprice` |
+| What I bought, spent vs received | Trade > Bought, Trade > Overview | nowhere |
+| Alerts | bell icon, `/alerts` | text link |
+| Export / import / photos, price sources, daily schedule, jobs | Settings (unchanged; gear icon) | Settings |
+
+**Trade, how to read it.** *Spent* = what you paid (stacks with type Purchased / Traded and a price, owned or already sold / gifted / removed; bundle purchases once). *Received* = sold price minus fees and shipping. *Net cash* = received - spent. *Realised profit* = only sales with a known cost. *Owned at cost* = cost of cards you still have. *Unrecovered* = cost of cards gifted or removed. Pulled and gift cards are "free" and not counted; stacks with no cost are counted apart (link to fix them), never as 0. Other currencies are listed, not converted. Everything is derived from your stacks, the cost snapshot every sale keeps and bundle purchase records; a stack that merged several buys shows one average price, not each buy.

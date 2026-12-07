@@ -489,17 +489,17 @@ Why: Vinted lets a buyer offer one price for several of my publications; today e
 - [x] **18M** Docs + real-data check on throwaway Others (2 and 3 copies).
 - [ ] **18H** (optional, needs the user) selection basket across kinds, add-and-price a bundle for items not owned yet, bundle edit / undo.
 
-## Step 19 — UX, navigation, purchases, front-end structure and speed `[ ]` in progress 2026-12-07 (user request), spec in `docs/ux-navigation-and-refactor.md`
+## Step 19 — UX, navigation, purchases, front-end structure and speed `[ ]` built 2026-12-07 except 19F, page-file moves, hook rule (user request), spec in `docs/ux-navigation-and-refactor.md`
 
 No functionality changes; every old URL redirects. Decisions D1-D7 answered 2026-12-07: all defaults (Overview landing, header search box, Trade, derived purchases, no shortcuts, bell, Deck cards under Decks).
-- [ ] **19A** Foundations: `lib/money.ts` (+ `<MoneyInput>`, replaces 12 local `cents` helpers), `lib/queryKeys.ts` + `lib/invalidate.ts`, `useSelection`.
-- [ ] **19B** Navigation shell: `nav/sections.ts`, `AppShell`, `PageHeader`, section bar + tabs, bell, redirects of every legacy URL, nav tests.
-- [ ] **19C** Move pages into Collection / Decks / Catalog / Overview, split `Collection.tsx` into `components/stack/`, landing = Overview, header search box.
-- [ ] **19D** Trade: `services/purchases.py` + `/api/trade` (purchases, report), pages Overview / Sold / Bought / Listings / Queue, Sales + Sold history + Vinted queue leave Settings > Data.
-- [ ] **19E** Utility area: `+ Add` menu, `JobsPill`, bell.
-- [ ] **19F** Shared components: bundle dialog hook + table + result, `BulkBar`, `useListState`, ownership pick merge, `InlineAction`, optional `api.ts` split.
-- [ ] **19G** Performance: route-level lazy loading, adaptive job polling, test speed (debounce override, shared mock routes, fake timers, hook rule), before / after numbers.
-- [ ] **19H** Docs, full test runs, push, restart, summary.
+- [x] **19A** Foundations: `lib/money.ts` (+ `<MoneyInput>`, replaces 12 local `cents` helpers), `lib/queryKeys.ts` + `lib/invalidate.ts`, `useSelection`.
+- [x] **19B** Navigation shell: `nav/sections.ts`, `AppShell`, `PageHeader`, section bar + tabs, bell, redirects of every legacy URL, nav tests.
+- [x] **19C** Move pages into Collection / Decks / Catalog / Overview, split `Collection.tsx` into `components/stack/`, landing = Overview, header search box.
+- [x] **19D** Trade: `services/purchases.py` + `/api/trade` (purchases, report), pages Overview / Sold / Bought / Listings / Queue, Sales + Sold history + Vinted queue leave Settings > Data.
+- [x] **19E** Utility area: `+ Add` menu, `JobsPill`, bell.
+- [ ] **19F** (not built, see spec section 12) Shared components: bundle dialog hook + table + result, `BulkBar`, `useListState`, ownership pick merge, `InlineAction`, optional `api.ts` split.
+- [x] **19G** Performance: route-level lazy loading, adaptive job polling, test speed (debounce override, shared mock routes, fake timers, hook rule), before / after numbers.
+- [x] **19H** Docs, full test runs, push, restart, summary.
 - Not built by decision: purchase ledger (D4), keyboard shortcuts (D5). Serving the built app instead of Vite dev stays Step 17J.
 
 # Progress log
@@ -602,3 +602,4 @@ No functionality changes; every old URL redirects. Decisions D1-D7 answered 2026
 | 2026-12-07 | 18 | **Built** follow-up 18I-18M: published copies sold by default, `copies: [..]` on bundle items and `remove()`, `available_copies` / `ambiguous` / `closes` in the preview, exits keep `copies` + `published_on`, `net` (price - fees - shipping) on exits / bundle / report, dialog copy chips + You receive, history shows copy / published on / received, Sold list in the drawer. Real-data check on throwaway Others, all removed by id. Details and deviations: `docs/bundles.md` section 14. |
 | 2026-12-07 | 19 | Planned from the user's request (re-arrange pages and navigation without changing features, add purchases and a spent-vs-received comparison, analyse component duplication, performance and test time). Findings: 14 flat top-bar links; selling workflow split over Reprice, Settings > Data and the bulk bar; purchases have no home; money parsing duplicated 12 times; 13 uncoordinated polls; one 1.16 MB JS bundle; FE suite cost is per file import (74 files, sum 100 s, no test over 5.1 s), hook runs 394 tests when `lib/api.ts` changes. Spec, route table, purchases design, component abstractions, work plan 19A-19H and the implementation prompt: `docs/ux-navigation-and-refactor.md`. |
 | 2026-12-07 | 19   | Decisions D1-D7 answered (all defaults). Docs updated; implementation starts with 19A. |
+| 2026-12-07 | 19   | Built 19A (money, invalidation groups, useSelection), 19B (nav table, shell, redirects), 19C routes, 19D Trade (backend + 5 pages), 19E (+ Add, jobs pill, bell), 19G (lazy routes 1.16 MB -> 374 KB, adaptive polling, debounce override). Not built: 19F shared components, page-file moves, hook rule T2. Numbers in the spec section 12. |

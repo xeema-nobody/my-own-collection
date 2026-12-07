@@ -326,6 +326,36 @@ Read CLAUDE.md, then docs/ux-navigation-and-refactor.md completely (request, ana
 
 `docs/ux-navigation-and-refactor.md` (status, what was built, deviations, measured numbers), `docs/README.md` (new navigation: where each thing is, Trade pages, how to read the comparison), `docs/architecture.md` (FE structure `app/`, `hooks/`, `components/stack|bundle`, `lib/money|queryKeys|invalidate`, routes, `/api/trade`, `services/purchases.py`), `docs/decisions.md` ("Navigation and Trade", D1-D7 outcomes, why purchases are derived), `docs/roadmap.md` (Step 19 ticks, priority row, progress log), `docs/performance-and-test-stability.md` and `docs/test-speed.md` (new measurements), `docs/vinted-sell-flow.md` (new locations of the queue, sold list), `docs/bundles.md` (history now under Trade > Sold), `CLAUDE.md` (doc list, layout section: `web/src/app`, `hooks`, `components/stack`, `components/bundle`, new route map).
 
-## 12. Progress and deviations (filled while building)
+## 12. What was built, deviations, measurements (2026-12-07)
 
-- 2026-12-07: decisions D1-D7 answered (all defaults). Docs updated, build started with 19A.
+**Status: built except the items under "Not done".** Decisions D1-D7 = defaults.
+
+### Built
+| Item | Result | Commit |
+|---|---|---|
+| 19A | `lib/money.ts` (`parseEuros`, `centsToInput`) replaces the 12 local helpers; `lib/queryKeys.ts` + `lib/invalidate.ts` named groups used by the stack / listing / wishlist / job dialogs; `hooks/useSelection` used by Collection, Wishlist, DeckCards | 65afff6, 49eb523 |
+| 19B | `app/sections.ts` (one table), `AppShell` (5 sections + tab row, bell with unread badge, header search box, hamburger under 900 px), 11 legacy redirects keeping query and hash (tested one by one), Settings > Data hash redirects | 83f5ec5 |
+| 19C (routes) | New routes `/collection/*`, `/decks/cards`, `/catalog(/sets)`; Overview is the landing page; Search reads `?q=` set from the header | 83f5ec5 |
+| 19D | `services/purchases.py`, `api/trade.py` (9 tests), pages Trade Overview / Sold / Bought / Listings / Queue (5 tests); Sales, Sold history and the Vinted queue left Settings > Data | ff79131, 5edd2c5 |
+| 19E | `AddMenu` (links to where each add dialog lives), `JobsPill` (only while a job runs), bell | 63eeb29 |
+| 19G | `React.lazy` routes, `useJobs` adaptive poll, fetcher 15 s, background polling paused, debounce test override | 63eeb29, 1320609 |
+
+### Not done (deviations, and why)
+- **`git mv` of page files into `pages/collection|decks|catalog|overview` and the split of `Collection.tsx` into `components/stack/`**: routes moved, files did not. A 355-line page with 9 test files and no behaviour gain; risk without benefit for this step. Next step if wanted.
+- **19F shared components** (`useBundlePreview`/`BundleTable`/`BundleResult`, `BulkBar`, `useListState`, `OwnershipPick`/`Switch` merge, `InlineAction`, `api.ts` split, typed `CollectionRow`) and `<MoneyInput>`, `useJob`, `PageHeader` / breadcrumbs: not built.
+- **Sold list filters + pagination**: Sold keeps the existing list (30 rows); Bought has the filters and paging.
+- **Hook rule for type-only `lib/api*` changes (T2)**, fake timers in `Scan` / `CardWishlist` (T4), shared default `mockApi` routes (T3 part): not done. A commit touching `lib/api.ts` still runs about 420 tests (73 s).
+- Remaining hand-written `invalidateQueries` lists (jobs + one domain key in settings tabs, scan, alerts) were left; the stack, listing, wishlist and job groups are used where the lists overlapped.
+- `test_trade_report.py` merged into `tests/test_trade_purchases.py` (same cases).
+- Test setup changes (routes / imports only): `lib/game.test.tsx` opens `/collection/singles` and `/decks` so the tab links are visible; `pages/settings/DataTab.bundles.test.tsx` renders `pages/trade/Sold` (the sections moved).
+- Behaviour notes of 19A: invalid money input is now `null` instead of `NaN` (same JSON on the wire); comma and dot work in more forms.
+
+### Measured
+| | Before | After |
+|---|---|---|
+| Initial JS chunk (`vite build`) | 1,164,950 B | 374,000 B (recharts 368,820 B and every page load on demand) |
+| Polls on Overview, idle (code count, requests / min) | jobs 12 + fetcher 12 + alerts 1 = 25 | jobs 2 + fetcher 4 + alerts 1 = 7 (jobs 30 / min while a job runs) |
+| FE `all` | 74 files, 437 tests, wall ~55-60 s | 83 files, 484 tests, 84 s on a loaded VM (target 45 s **not met**); bundle dialog tests 11 s -> 6 s with the debounce override |
+| BE `all` | 1534 tests, 68 s | 1543 tests, 38 s |
+| Hook, commit touching `lib/api.ts` | 394 tests | 424 tests, 73 s (unchanged) |
+| Real stack (read only) | | `/api/trade/report` and `/purchases` 10 ms; `spent = owned_at_cost + exits_cost` holds (spent 595.00, owned at cost 240.00, received 12.00, 121 free cards, 0 stacks without cost) |

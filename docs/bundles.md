@@ -258,3 +258,5 @@ Read CLAUDE.md, then docs/bundles.md section 13 (follow-up from the first real u
 - Fixed on the way: the sale and purchase dialogs requested a preview with a stale `null` body right after the first total was typed.
 
 **Not done.** Placements per copy (counts only), 18H. A sale cannot be undone.
+
+**Step 19:** the bundle history (sold lines grouped as "Bundle of N") now lives under **Trade > Sold** (`/trade/sold`), not Settings > Data; purchases are listed under **Trade > Bought**.

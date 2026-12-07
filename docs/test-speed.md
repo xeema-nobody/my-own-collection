@@ -98,3 +98,6 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 ## Docs to update after the build
 
 `docs/test-speed.md` (status + measured numbers), `docs/README.md` (testing line), `docs/architecture.md` (test setup if it has a section), `docs/decisions.md` ("Test suite speed": what was measured, deviations), `docs/roadmap.md` (tick 12A-12D, progress-log line, priority queue row), `CLAUDE.md` (commands: `scripts/test.sh` modes incl. `fe`, hook setup, vitest flags).
+
+## Step 19 (2026-12-07)
+`useDebounced` reads `globalThis.__MOC_DEBOUNCE_MS__` (0 in `src/test/setup.ts`); the three bundle dialog test files went from about 11 s to 6 s. Still open: hook rule for type-only `lib/api*` changes (a change to `lib/api.ts` selects ~420 tests, 73 s), fake timers in Scan / CardWishlist tests.
