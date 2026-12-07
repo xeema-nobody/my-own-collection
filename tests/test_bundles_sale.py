@@ -207,6 +207,12 @@ async def test_report_counts_bundle_once_with_exact_total_old_exits_unchanged(db
     rep = (await sale.report(db))["sold"]
     assert rep["sales"] == 2 and rep["bundles"] == 1 and rep["cards"] == 6
     assert rep["revenue"] == 600 + 1200
+    assert rep["realised"] is None and rep["realised_known"] == 0   # no cost anywhere
+    # a bundle where one row has a known cost counts as one known sale; realised sums the known rows
+    c1, c2 = await stack(db, "5", ask=500, cost=100), await stack(db, "6", ask=500)
+    await client.post("/api/collection/bundles/sale", json=body([c1, c2], 800))
+    rep = (await sale.report(db))["sold"]
+    assert rep["sales"] == 3 and rep["bundles"] == 2 and rep["realised_known"] == 1 and rep["realised"] == 400 - 100
 
 
 async def test_normal_sale_row_gets_total_and_exits_api_shows_bundle_fields(db, client):

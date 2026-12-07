@@ -116,6 +116,9 @@ async def report(db) -> dict:
               for x in sold if x.get("currency", "EUR") == "EUR")   # exact row total when present (bundle shares)
     bundles = {x["bundle_id"] for x in sold if x.get("bundle_id")}
     known = [x["realised"] for x in sold if x.get("realised") is not None]
+    # `realised_known` counts sales, a bundle once (known when any of its rows is)
+    known_sales = sum(1 for x in sold if not x.get("bundle_id") and x.get("realised") is not None) + len(
+        {x["bundle_id"] for x in sold if x.get("bundle_id") and x.get("realised") is not None})
     days = [x["listed_days"] for x in sold if x.get("listed_days") is not None]
     return {
         "by_status": by_status,
@@ -124,6 +127,6 @@ async def report(db) -> dict:
         "sold": {"sales": sum(1 for x in sold if not x.get("bundle_id")) + len(bundles), "bundles": len(bundles), "cards": sum(x["quantity"] for x in sold), "revenue": rev,
                  "fees": sum(x.get("fees") or 0 for x in sold),
                  "shipping": sum(x.get("shipping_paid") or 0 for x in sold),
-                 "realised": sum(known) if known else None, "realised_known": len(known),
+                 "realised": sum(known) if known else None, "realised_known": known_sales,
                  "avg_days_to_sell": round(sum(days) / len(days), 1) if days else None},
     }
