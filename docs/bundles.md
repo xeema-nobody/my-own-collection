@@ -1,6 +1,6 @@
 # Bundles: sell and buy several items for one price (roadmap Step 18)
 
-**Status:** **built 2026-12-07** (18A-18G; 18H not built, needs the user's go). See section 12 for what was built and the deviations.
+**Status:** **built 2026-12-07** (18A-18G; 18H not built, needs the user's go). See section 12 for what was built and the deviations. **Follow-up planned 2026-12-07 (18I-18M, section 13):** choose which copies a bundle sells (default: the published ones), net money received, visibility on our side. Nothing of section 13 is built yet.
 **Rules that apply:** trunk-based on `main` (CLAUDE.md), tests first for the money maths and every API, run only the affected tests while working (`scripts/test.sh`, `scripts/test.sh fe <files>`), `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing price = `None` never 0.
 
 ## 1. The request (user, 2026-12-07)
@@ -149,4 +149,90 @@ Paste this into a fresh Claude Code session in the repo:
 
 ```
 Read CLAUDE.md, then docs/bundles.md (Step 18: request, worked examples, findings, decisions D1-D12, data model, API, UI, edge cases, work plan 18A-18G, acceptance, docs list). Implement Step 18 exactly as written, trunk-based on main, in this order: 18A, 18B, 18C, 18D, 18E, 18F, 18G. Skip 18H unless I ask. Tests first for the money maths and each API (the rounding rule and the worked examples in section 1.1 are the spec; the request's "17 and 8" and "60" were typos, 16 / 8 and 65 are right). One small conventional commit per item, run only the affected tests while working (scripts/test.sh <files>, scripts/test.sh fe <files>), wrap long runs in `timeout`, never `docker compose down -v`, never read or print .env, never change my real collection data (use test fixtures; if you check against the running app, only the preview endpoints and a throwaway item you create and remove yourself, after scripts/backup.sh). Reuse collection.remove and acquisition.apply_patch, do not fork them; money stays integer cents. After the last item: run `scripts/test.sh all` and `scripts/test.sh fe all` once each, update every doc in section 10, commit, `git push origin main` (I authorise this push; it deploys), restart the app container (`docker compose restart app`) and finish with a summary: what changed per item, what the user sees and where, deviations from the doc and why, anything not done, and what I must do by hand.
+```
+
+## 13. Follow-up from the first real use (planned 2026-12-07, items 18I-18M)
+
+**Status:** planned, nothing built. Rules: same as the top of this file (trunk-based on `main`, tests first, only the affected tests while working, `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing = `None`, never touch the user's real collection data).
+
+### 13.1 What the user said (2026-12-07, screenshot of the dialog with 4 Singles, 12.00 total)
+
+1. A bundle sale must sell **the copy that is published on Vinted**, not "some copy". Example: 2 copies of Cleffa, one published; selling 1 in the bundle must take the published one. On our side that copy becomes sold, is no longer part of Singles, and stays in a history. Nothing is updated on Vinted itself.
+2. If **both** copies are published (or the stack has 3 copies and 2 are sold, e.g. Zacian LV.X x3), the user must be able to **choose which copies** leave, so the photos and the listing that belong to a copy stay with the card that is really sent.
+3. **Fees and shipping** are empty here (Vinted: the buyer pays them), so the money received equals the sold price. When the sale happens somewhere that costs money, the total the user *receives* must be `sold for - (fees + shipping)`.
+
+### 13.2 Findings (checked in the code 2026-12-07)
+
+| # | Fact | Consequence |
+|---|---|---|
+| F1 | `bundles._sold_copies` and `collection.remove` take the **top** copies (highest numbers) when no `copy` is given. The dialog only has a count ("Copies"). | Cleffa x2 with copy 1 published and copy 2 not: the bundle sells copy 2. Its photos leave, the published copy 1 and its Vinted listing stay on the list although that card is gone. This is the user's worry, and it is a bug in the default. |
+| F2 | The dialog never shows which copy is published. `BundleItemIn` has a single `copy` (API only), `remove()` takes a single `copy` or a count. | No way to sell copies 1 and 3 of 3, or to pick one of two published copies. |
+| F3 | "Becomes sold" already exists in the data: the sold copy leaves the stack (`remove` shrinks it, `copies.sale_after` drops that copy's status and listings and renumbers the rest, `copies.drop` deletes its photos and turns its Vinted queue entries into `removed`), and a `collection_exits` row keeps the history (Settings > Data). | The mechanism is right once the right copy leaves. What is missing is **visibility**: the dialog does not say which copy and which listing will be closed, the history line does not say which copy (or that it was published), the result notice does not list what was closed on our side. |
+| F4 | `collection_exits.fees` / `shipping_paid` only reduce `realised` (profit). `sold.revenue` in the report and every screen show the **gross** price. | The user's "balance" idea (money received = price - fees - shipping) is not shown anywhere, so a sale on a platform that keeps money looks bigger than the cash that arrives. |
+| F5 | Listing weights come from the copies being sold (`_listing_weight(it, sold)`). | Once the copies are chosen explicitly the weight follows them for free; the preview just has to be re-run when the choice changes. |
+| F6 | Photos, listings, queue entries and sale status are per copy (`services/copies.py`, `photos.copy`); placements are counts only (`placement.trim`). | Choosing copies is safe for all per-copy data. Placements (which shelf) are counts: unplaced copies leave first, as for every removal today. Out of scope. |
+
+### 13.3 Decisions
+
+- **E1 Default = the published copies.** New pure helper `default_copies(item, n, platform)`: copies with a listing on the chosen platform first (ascending number), then copies published elsewhere (ascending), then unpublished copies from the top (as today). It returns `n` copy numbers. This is what the API uses when the client names no copies.
+- **E2 The user can name the copies.** `BundleItemIn.copies: list[int]` (1-based, unique, within the stack; length = quantity sold). `copy` stays as a one-element alias, `quantity` stays as "how many, use the default rule". `collection.remove` gets the same `copies: list[int] | None` (generalises `copy`, which stays). Validation: range, no duplicates, 422 otherwise; deck reservation guard unchanged.
+- **E3 Ambiguity is shown, not blocked.** When the stack has more published copies than `n`, the preview marks the item `ambiguous: true` and the dialog highlights "choose which copy" with the default pre-selected. The confirm is not blocked (the default is a sensible pick); one click changes it.
+- **E4 The server describes the copies.** Preview returns per item `available_copies: [{copy, published, platforms[], ask (base cents or null), photos (count)}]` and `copies` (the selected ones). The dialog only renders it (D3 stays: no logic in the FE).
+- **E5 Nothing on Vinted, everything visible on our side.** After a sale the copy's listing and photos go with it (unchanged). New: the exit row stores `copies` (numbers before the sale) and `published_on` (platforms of the leaving copies' listings); the bundle member stores `copies`; the result notice lists, per item, "copy 2 · Vinted listing closed here"; the history lines show "copy 2" and "was published on Vinted". Delist hints for other platforms stay.
+- **E6 Net money.** `net = total - fees - shipping_paid` per exit row (sold only), on the bundle record, in the preview and in the report as `sold.net` ("Received"). `total` / `revenue` stay the gross price (per-item prices and the weights keep meaning "what the buyer pays for that item"). Fees / shipping empty = 0, so net equals gross (the Vinted case). `realised` is unchanged (it already subtracts them). Old rows without `net` are computed on read (no migration). EUR rows only, like `revenue`.
+- **E7 Wording.** The dialog labels become "Buyer pays, whole bundle (EUR)", "Fees (EUR)" and "Shipping paid (EUR)", with a hint "Leave fees and shipping empty when the buyer pays them (Vinted)", and a line **You receive: EUR 10.50** = price - fees - shipping, live from the preview. The same line is added to the single "Sell / remove" form.
+- **E8 Not changed.** Share maths, rounding rule, purchase bundles, the own-row guard, the 100-item limit, D9 (no undo of a sale), 18H (cross-kind basket) stay as they are.
+
+### 13.4 Data model and API changes (all optional fields, no migration)
+
+```
+collection_exits   + copies: [int]        # copy numbers that left (before renumbering); missing = unknown (old rows)
+                   + published_on: [str]  # platforms the leaving copies were listed on
+                   + net: int             # total - fees - shipping_paid (sold rows); missing = computed on read
+collection_bundles + net: int             # total - fees - shipping_paid
+                   members[].copies: [int]
+BundleItemIn       + copies: list[int] | None   (copy stays = [copy]; quantity = count with the default rule)
+RemoveIn           + copies: list[int] | None   (copy stays)
+POST /bundles/sale/preview  item += copies, available_copies[], ambiguous, published_on, closes[]  ; response += net, fees_total, shipping_total
+POST /bundles/sale          record += net ; result += closed[{name, copies, platforms}]
+GET  /collection/exits      row += copies, published_on, net
+GET  /collection/sales/report  sold += net
+GET  /collection/exits?card_id=  (optional filter, for a per-stack "Sold" history; see 18L)
+```
+
+### 13.5 UI
+
+- **Sell as bundle dialog.** For a stack with 2 or more copies the "Copies" input becomes a **row of copy chips** (toggle buttons, one per copy): `#1 Vinted 4.00 . 3 photos` (published) or `#2 not published`. The selected chips are the copies sold; the weight, final price and realised follow. The default selection is E1; an `ambiguous` item gets a warning line "2 copies are published: choose the one that is sold". A stack with 1 copy has no picker. At least one chip stays selected.
+- **Money block.** Labels as in E7 and the live **You receive** line (also per item column "Realised" stays). Fees and shipping split by weight as today.
+- **Result notice.** "Sold 4 stacks together for 12.00. You receive 12.00." then per item "Cleffa copy 2: Vinted listing closed here, copy leaves Singles", the realised total and the delist hint.
+- **History (Settings > Data).** Single lines and bundle members show "copy 2" and "was published on Vinted"; a bundle line shows "received" next to "sold". The Sales section shows **Received** next to Sold, fees + shipping and Realised.
+- **Single Sell / remove form.** Same "You receive" line when a price is typed.
+- Everything uses the UI kit and theme tokens (no raw colours, no native selects).
+
+### 13.6 Edge cases (each needs a test)
+
+Cleffa x2, copy 1 published and copy 2 not: default sells copy 1, the survivor is unpublished and becomes copy 1, copy 1's photos are gone and copy 2's photos are now copy 1; both copies published, sell 1: `ambiguous`, default = lowest published, an explicit `copies: [2]` sells copy 2 and copy 1 keeps its listing and photos; Zacian x3, sell `copies: [1, 3]`: copy 2 survives as copy 1 with its listing, photos and queue entry (`<stack>#1`); `copies` out of range / duplicate / empty list / length different from `quantity` (422); `copy` alias still works; weight = average of the chosen copies' listings (fallback to value); published on another platform only: default prefers a copy published on the chosen platform, then any published; reserved copies guard (409); fees 0.50 + shipping 1.00 on 12.00: net 10.50, per-row nets add up to the bundle net, shares unchanged, realised = share - fees - shipping - cost; fees / shipping empty: net = total; old exit rows without `net` / `copies`: report and history unchanged; report `net` sums only EUR rows; a stack of 1 copy: no picker, same result as before; photos / queue entries of the sold copy cancelled, others renumbered (assert in the API test, not only in `copies`).
+
+### 13.7 Work plan (build in this order, tests first, one small commit per item)
+
+- **18I Backend: choose copies.** `default_copies`, `BundleItemIn.copies`, `RemoveIn.copies` + `collection.remove(copies=...)` (generalises `copy`), preview `available_copies` / `ambiguous` / `published_on`, exit `copies` + `published_on`, bundle member `copies`, `closed[]` in the sale result. Tests: sections 13.6 first half (including the photo and queue renumbering through the real API).
+- **18J Backend: net money.** `net` on exits, bundle, preview, `sold.net` in the report, `exits()` output, optional `card_id` filter on `/exits`. Tests: 13.6 second half.
+- **18K FE: dialog.** Copy chips, ambiguous warning, E7 labels and hint, You receive line, richer result notice, `api.ts` types. Tests with `mockApi`: chips render from `available_copies`, toggling re-previews with the right `copies`, default selection, at least one chip stays on, net line, result notice.
+- **18L FE: history, report, single form.** Copy numbers and "was published on" in `groupExits` lines and bundle members, "received" on bundle lines, **Received** in the Sales section, You receive line in `RemoveStack`, optional "Sold" list in the stack drawer (uses `/exits?card_id=`). Tests.
+- **18M Docs and real-data check.** Update the docs of 13.8; run the flow on fresh throwaway Others items with 2 and 3 copies (published on a fake Vinted listing via the API), after `scripts/backup.sh`, then delete everything created by id through the app container (as done for 18G); never alter real stacks.
+
+### 13.8 Acceptance
+
+Cleffa-like stack (2 copies, only copy 1 published) sold in a bundle: copy 1 leaves, the remaining copy is unpublished and has no listing, the history row says copy 1 and "published on vinted". Both published: the dialog shows both chips, the chosen one leaves and the other keeps its listing and photos. A 3-copy stack with copies 1 and 3 chosen leaves copy 2 as copy 1 with its own photos and listing. Typed fees 0.50 + shipping 1.00 on 12.00: the dialog says You receive 10.50, the bundle record and the exits carry the net, the Sales section shows Received 10.50; with both empty it shows 12.00. `scripts/test.sh all` and `scripts/test.sh fe all` green, no new raw colours, no float money, old data unchanged.
+
+### 13.9 Docs to update when built
+
+`docs/bundles.md` (status + what was built + deviations of section 13), `docs/architecture.md` (exit fields `copies` / `published_on` / `net`, bundle `net`, `default_copies`, `remove(copies=)`), `docs/decisions.md` ("Bundles follow-up"), `docs/roadmap.md` (18I-18M ticks, progress log), `docs/README.md` (copy chips, You receive, Received), `docs/vinted-sell-flow.md` (which copy is sold, what happens on our side, fees / shipping empty on Vinted), `CLAUDE.md` only if the layout changes.
+
+### 13.10 Prompt for the implementation session
+
+Paste this into a fresh Claude Code session in the repo:
+
+```
+Read CLAUDE.md, then docs/bundles.md section 13 (follow-up from the first real use: choose which copies a bundle sells, default to the published copies, net money = price - fees - shipping, visibility of what is closed on our side; findings F1-F6, decisions E1-E8, data model and API changes, UI, edge cases, work plan 18I-18M, acceptance, docs list). Sections 1-12 are the already built Step 18 and stay the base (allocate, plan_sale / sell, collection.remove, BundleSale.tsx, DataTab grouping). Implement 18I, 18J, 18K, 18L, 18M exactly as written, trunk-based on main, in that order. Tests first for each item (the edge cases of 13.6 are the spec, including photos / listing / queue renumbering through the real API). One small conventional commit per item, run only the affected tests while working (scripts/test.sh <files>, scripts/test.sh fe <files>), wrap long runs in `timeout`, never `docker compose down -v`, never read or print .env, never change my real collection data (use test fixtures; for the real-stack check use only throwaway Others items you create, after scripts/backup.sh, and delete everything they created by id through the app container as in docs/bundles.md section 12). Extend collection.remove (copies=) and reuse acquisition / copies helpers, do not fork them; money stays integer cents; the FE does no money maths, it renders the preview. After the last item: run `scripts/test.sh all` and `scripts/test.sh fe all` once each, update every doc in 13.9, commit, `git push origin main` (I authorise this push; it deploys), restart the app container (`docker compose restart app`) and finish with a summary: what changed per item, what I see and where, deviations from the doc and why, anything not done, and what I must do by hand.
 ```
