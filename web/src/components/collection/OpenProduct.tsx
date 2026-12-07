@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type OpenResult, type PullIn } from "../../lib/api";
 import { errorText } from "../QueryState";
-import { Button, Combobox, Field, Input } from "../ui";
+import { ActionError, Button, Combobox, Field, InlineAction, Input } from "../ui";
 import { afterStackChange } from "../../lib/invalidate";
 
 type Staged = PullIn & { label: string };
@@ -99,9 +99,7 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
     </div>);
   if (!open) return <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>Open product</Button>;
   return (
-    <form className="space-y-3 rounded border border-line p-3" aria-label="Open product"
-      onSubmit={(e) => { e.preventDefault(); openM.mutate(); }}>
-      <div className="text-sm font-medium">Open {name}</div>
+    <InlineAction label="Open product" title={<>Open {name}</>} onSubmit={() => openM.mutate()}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={`Units opened (of ${quantity})`}><Input aria-label="Units opened" type="number" min={1} max={quantity} value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
         <Field label="Date"><Input aria-label="Date opened" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
@@ -110,10 +108,10 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
       <Field label="Extras (code card, coin, sleeves…)"><Input aria-label="Extras" maxLength={1000} value={extras} onChange={(e) => setExtras(e.target.value)} /></Field>
       <Field label="Note (optional)"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       {n >= quantity && <p className="text-xs text-warn">This opens the whole stack.</p>}
-      {openM.error && <p role="alert" className="text-sm text-danger">{errorText(openM.error)}</p>}
+      <ActionError error={openM.error && errorText(openM.error)} />
       <div className="flex gap-2">
         <Button type="submit" disabled={openM.isPending}>Mark opened{n > 1 ? ` (${n})` : ""}</Button>
         <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
       </div>
-    </form>);
+    </InlineAction>);
 }

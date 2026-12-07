@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, money, type ExitReason, type Platform } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { PLATFORMS } from "./platforms";
-import { Button, Field, Input, MoneyInput, SegmentedControl, Select } from "../ui";
+import { ActionError, Button, Field, InlineAction, Input, MoneyInput, SegmentedControl, Select } from "../ui";
 import { afterStackChange } from "../../lib/invalidate";
 
 const REASONS: { value: ExitReason; label: string }[] = [
@@ -46,9 +46,7 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
     </div>);
   if (!open) return <Button variant="secondary" size="sm" aria-label={copy ? `Sell / remove copy ${copy}` : undefined} onClick={() => setOpen(true)}>Sell / remove</Button>;
   return (
-    <form className="space-y-3 rounded border border-line p-3" aria-label="Remove from collection"
-      onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-      <div className="text-sm font-medium">Remove {name}</div>
+    <InlineAction label="Remove from collection" title={<>Remove {name}</>} onSubmit={() => m.mutate()}>
       <SegmentedControl label="Reason" value={reason} onChange={setReason} options={own ? REASONS.filter((r) => r.value !== "sold") : REASONS} />
       <p className="text-xs text-muted">{HINT[reason]}</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -70,12 +68,12 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
       <Field label="Note (optional)"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who / where" /></Field>
       {copy && quantity > 1 && <p className="text-xs text-muted">Only this copy leaves, with its listing and photos. The other copies stay on the list.</p>}
       {n >= quantity && <p className="text-xs text-warn">This removes the whole stack.</p>}
-      {m.error && <p role="alert" className="text-sm text-danger">{(m.error as Error).message}</p>}
+      <ActionError error={m.error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={m.isPending}>{reason === "sold" ? "Mark sold" : reason === "gifted" ? "Mark gifted" : "Remove"}{n > 1 ? ` (${n})` : ""}</Button>
         <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
       </div>
-    </form>);
+    </InlineAction>);
 }
 
 export const exitLabel = (r: ExitReason) => r === "opened" ? "Opened" : REASONS.find((x) => x.value === r)?.label ?? r;
