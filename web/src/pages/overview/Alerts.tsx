@@ -2,12 +2,12 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
-import { ago, api, money, type AlertEvent, type AlertIn, type AlertRule, type WishEntry } from "../lib/api";
-import { QueryError } from "../components/QueryState";
+import { ago, api, money, type AlertEvent, type AlertIn, type AlertRule, type WishEntry } from "../../lib/api";
+import { QueryError } from "../../components/QueryState";
 import {
   Badge, Button, Checkbox, Combobox, Drawer, EmptyState, Input, SegmentedControl, Section, Select, Skeleton,
   Table, THead, Th, Tr, Td, type ComboPage,
-} from "../components/ui";
+} from "../../components/ui";
 
 const OPS = { above: "goes above", below: "drops below", up_pct: "rises by", down_pct: "falls by" } as const;
 const OP_OPTIONS = Object.entries(OPS).map(([value, label]) => ({ value, label }));

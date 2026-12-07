@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { mockApi, renderPage } from "../test/utils";
 import App from "../App";
-import Alerts from "./Alerts";
+import Alerts from "./overview/Alerts";
 import Collection from "./Collection";
-import Dashboard from "./Dashboard";
+import Dashboard from "./overview/Dashboard";
 import Settings from "./Settings";
 
 const down = { status: 503, body: { detail: "db down" } };
