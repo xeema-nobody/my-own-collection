@@ -8,7 +8,7 @@ import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";
 import { useGame } from "../../lib/game";
 import { errorText } from "../QueryState";
-import { Button, Combobox, Drawer, Field, Input, Select } from "../ui";
+import { Button, Combobox, Drawer, Field, Input, MoneyInput, Select } from "../ui";
 
 const LANGS = ["en", "ja"].map((l) => ({ value: l, label: l === "en" ? "English" : "Japanese" }));
 
@@ -69,7 +69,7 @@ export default function AddSealed({ open, onClose, onAdded }: { open: boolean; o
           <Field label="Variant / contents (optional)"><Input aria-label="Edition" maxLength={80} value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="Eevee promo, random promo, Costco…" /></Field>
           <Field label="Quantity"><Input aria-label="Quantity" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
         </div>
-        {priced && <Field label="Price per unit (€, optional)"><Input aria-label="Price per unit (€)" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="no price yet" /></Field>}
+        {priced && <MoneyInput label="Price per unit (€, optional)" aria-label="Price per unit (€)" value={price} onChange={setPrice} placeholder="no price yet" />}
         <p className="text-xs text-muted">Same type and set but different contents (promo card, retailer)? Give each its own variant: they become separate stacks with their own price.</p>
         <AcquiredForm hideSubmit initial={{ type: "purchased", price: null, currency: "EUR", date: null, source: null }} qty={parseInt(qty, 10) || 1} onChange={setAcq} />
         {err && <p role="alert" className="text-sm text-danger">{err}</p>}
