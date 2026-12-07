@@ -1,0 +1,104 @@
+// collection API (Step 20C): types and calls of this domain; composed into `api` by ../api.ts.
+import { ApiError, BASE, getApiGame, post, qs, req } from "./http";
+import type { BulkRemoveResult, CollectionExit, CollectionTotals, ExitReason, FacetValue, Listing, Platform, SaleStatus, StackSale } from "./types";
+
+export type PullIn = { card_id: string; condition?: string; language?: string; variant?: string | null; quantity: number };
+export type PullOut = PullIn & { stack_id: string; type_conflict?: boolean };
+export type OpenProductIn = { quantity: number; date?: string | null; note?: string | null; extras?: string | null; pulled?: PullIn[] };
+export type OpenResult = { opening_id: string; opened: number; left: number; stack_deleted: boolean; pulled: PullOut[] };
+export type OpeningRow = { id: string; card_id: string; name: string; date: string; units: number; cost: number | null; pulls_value: number | null;
+  net: number | null; roi: number | null; kept_value: number | null; vs_kept: number | null; pulled_copies: number; priced_copies: number;
+  unpriced: number; hits: number; hit_rate: number | null; best_hit: { card_id: string; name: string | null; value: number } | null };
+export type OpeningProduct = { card_id: string; name: string | null;
+  opened: { units: number; cost: number; cost_unknown: number; pulls_value: number; net: number | null };
+  kept: { units: number; value: number; cost: number }; sold: { units: number; proceeds: number; realised: number } };
+export type OpeningReport = { openings: OpeningRow[]; products: OpeningProduct[]; hit_threshold: number;
+  totals: { openings: number; units: number; cost: number | null; pulls_value: number | null; net: number | null; roi: number | null;
+    hit_rate: number | null; vs_kept: number | null; excluded_unknown_cost: number } };
+/** Status of one copy; a stack without per-copy data counts as one status for copy 1. */
+export const copyStatus = (s: StackSale | null | undefined, copy: number): SaleStatus => s?.copies ? s.copies[String(copy)] ?? "none" : copy === 1 ? s?.status ?? "none" : "none";
+export type RemoveExtra = { copy?: number | null; reason?: ExitReason; price?: number | null; currency?: string; note?: string | null;
+  platform?: Platform | null; fees?: number | null; shipping_paid?: number | null };
+
+export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other" | "bundle" | "commander_deck" | "prerelease_kit";
+export type SealedIn = { ownership?: "own" | "selling"; place_id?: string | null; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; unit_price?: number | null };
+export type OtherIn = { name: string; unit_price?: number | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; ownership?: "own" | "selling"; place_id?: string | null };
+export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
+
+export type AcqType = "purchased" | "pulled" | "traded" | "gift" | "other";
+/** Cost + how a stack was acquired. `price` = cents PER COPY (null = unknown, 0 = free). */
+export type Acquired = { type?: AcqType | null; price?: number | null; currency?: string; date?: string | null; source?: string | null };
+/** Partial edit: only keys present are applied, null clears. */
+export type AcquiredPatch = Acquired;
+export type AcqEdit = { id: string; action: "edit" | "bulk" | "merge" | "import" | "restore"; at: string; before: Acquired | null; after: Acquired | null };
+/** One grade of the grading projection (Singles). Cents per copy, base currency; null = no graded price (never the raw price). */
+export type GradeCell = { value: number; net: number | null; estimated: boolean; thin: boolean; sample_size: number | null;
+  price_kind: string | null; source: string | null; grade_key_used: string | null; match: string };
+/** Population (Step 13, information only): copies graded at each grade by this grader; null = unknown, 0 = a real zero. */
+export type GradePop = { "8": number | null; "9": number | null; "10": number | null; total: number | null; as_of: string | null;
+  /** Step 15: where the numbers come from. `official` = the grader's own report (cgc, psa ...), else the PriceCharting copy.
+   *  `top` = Pristine / Perfect / Black Label counts, tooltip only, never part of the "10". */
+  source?: string | null; official?: boolean; top?: Record<string, number> | null; url?: string | null };
+export type GradeUpside = { company: string; fee: number; raw_unit: number | null; grades: Record<"8" | "9" | "10", GradeCell | null>;
+  best_net: number | null; worth: boolean; pop?: GradePop };
+export type GradingDefaults = { company: string; fee: number; min_net: number };
+export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals; grading?: GradingDefaults };
+export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];
+  conditions: FacetValue[]; graders: FacetValue[]; grades: FacetValue[]; platforms: FacetValue[]; sale_statuses: FacetValue[] };
+export type OwnershipMoveResult = { to: "own" | "selling"; moved: number; failed: number; copies: number;
+  results: { id: string; ok: boolean; moved?: number; stack_id?: string; error?: string }[] };
+// ---- missing cards / owned check (Step 10C) ----
+export type OwnWhere = { source: "collection" | "deck"; id: string; quantity: number; grader: string | null; grade: string | null; places: { place_id: string; path: string; quantity: number }[]; unplaced: number };
+export type CompletionSet = { set_id: string; name: string | null; release_date: string | null; official_total: number | null; language: string; base_total: number; base_owned: number; secret_total: number; secret_owned: number; copies: number };
+export type CompletionCard = { id: string; name: string; number: string; rarity: string | null; images: any; kind: "base" | "secret"; owned: boolean; copies: number; where: OwnWhere[] };
+export type CompletionDetail = { set_id: string; name: string | null; official_total: number | null; scope: string; show: string; total: number; owned: number; cards: CompletionCard[] };
+export type PresetScope = "collection" | "wishlist";
+export type Preset = { id: string; name: string; scope: PresetScope; query: Record<string, string> };
+
+export const collectionApi = {
+  addSale: (id: string, b: unknown) => req<any>(`/api/cards/${encodeURIComponent(id)}/sales`, post(b)),
+  ownedItems: (cardId: string) => req<any>("/api/collection" + qs({ card_id: cardId })),
+  collection: (p: Record<string, unknown>) => req<CollectionPage>("/api/collection" + qs(p)),
+  collectionFacets: (kind?: string, ownership?: string) => req<CollectionFacets>("/api/collection/facets" + qs({ kind, ownership })),
+  moveOwnership: (kind: "collection" | "deck", moves: { id: string; quantity?: number }[], to: "own" | "selling") =>
+    req<OwnershipMoveResult>(kind === "deck" ? "/api/deck-cards/move-ownership" : "/api/collection/move-ownership", post({ moves, to })),
+  completionSets: (language?: string) => req<CompletionSet[]>("/api/completion/sets" + qs({ language })),
+  completionSet: (id: string, p: { scope?: string; show?: string; language?: string } = {}) => req<CompletionDetail>(`/api/completion/sets/${encodeURIComponent(id)}` + qs(p)),
+  presets: (scope: PresetScope) => req<Preset[]>("/api/collection/presets" + qs({ scope })),
+  savePreset: (b: { name: string; scope: PresetScope; query: Record<string, string> }) => req<Preset>("/api/collection/presets", post(b)),
+  deletePreset: (id: string) => req<void>(`/api/collection/presets/${id}`, { method: "DELETE" }),
+  exportCollectionUrl: (format: "json" | "csv") => `${BASE}/api/collection/export${qs({ format, game: getApiGame() })}`,
+  importCollection: async (file: File, format: "json" | "csv", mode: "set" | "add") => {
+    const r = await fetch(`${BASE}/api/collection/import${qs({ format, mode })}`, { method: "POST", body: file, headers: { "X-Moc-Game": getApiGame() } });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new ApiError(typeof body.detail === "string" ? body.detail : r.statusText, r.status);
+    return body as { created: number; updated: number; errors: { row: number; error: string }[] };
+  },
+  patchStack: (id: string, b: { acquired?: AcquiredPatch; notes?: string | null }) =>
+    req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+  bulkAcquired: (ids: string[], acquired: AcquiredPatch) =>
+    req<{ updated: number; unchanged: number; missing: string[] }>("/api/collection/bulk-acquired", post({ ids, acquired })),
+  stackHistory: (id: string) => req<AcqEdit[]>(`/api/collection/${id}/history`),
+  restoreEdit: (id: string, editId: string) => req<any>(`/api/collection/${id}/history/${editId}/restore`, { method: "POST" }),
+  collectionSummary: () => req<any>("/api/collection/summary"),
+  addToCollection: (b: unknown) => req<any>("/api/collection", post(b)),
+  removeFromCollection: (id: string, quantity = 1, extra: RemoveExtra = {}) =>
+    req<{ deleted: boolean; quantity: number; removed: number; realised?: number | null; delist?: string[] }>(`/api/collection/${id}/remove`, post({ quantity, ...extra })),
+  openProduct: (id: string, b: OpenProductIn) => req<OpenResult>(`/api/collection/${id}/open`, post(b)),
+  openingsReport: () => req<OpeningReport>("/api/openings/report"),
+  addOpeningPulls: (openingId: string, pulled: PullIn[]) => req<{ opening_id: string; pulled: PullOut[] }>(`/api/openings/${openingId}/pulls`, post({ pulled })),
+  bulkRemoveStacks: (ids: string[], reason: ExitReason, note?: string | null) =>
+    req<BulkRemoveResult>("/api/collection/bulk-remove", post({ ids, reason, note: note || null })),
+  setSale: (id: string, b: { status: SaleStatus; listings: Listing[]; copy?: number }) => req<{ id: string; sale: StackSale }>(`/api/collection/${id}/sale`, { method: "PUT", body: JSON.stringify(b) }),
+  collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
+  collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),
+  deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
+  history: (days: number) => req<any[]>(`/api/dashboard/history?days=${days}`),
+  breakdown: (by: string) => req<any[]>(`/api/dashboard/breakdown?by=${by}`),
+  movers: (days = 7) => req<any>(`/api/dashboard/movers?days=${days}`),
+  sealedTypes: () => req<{ value: SealedType; label: string }[]>("/api/sealed/types"),
+  addSealed: (b: SealedIn) => req<any>("/api/sealed", post(b)),
+  addOther: (b: OtherIn) => req<any>("/api/others", post(b)),
+  otherEntries: (q?: string) => req<{ id: string; name: string; manual_price: number | null }[]>("/api/others" + qs({ q })),
+  setUnitPrice: (id: string, unit_price: number) => req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify({ unit_price }) }),
+};
