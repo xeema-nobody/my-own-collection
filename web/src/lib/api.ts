@@ -114,9 +114,28 @@ export type RemoveExtra = { copy?: number | null; reason?: ExitReason; price?: n
   platform?: Platform | null; fees?: number | null; shipping_paid?: number | null };
 export type SalesReport = { by_status: Record<string, { stacks: number; cards: number }>; listed_value: number;
   platforms: Record<string, { stacks: number; cards: number; value: number }>;
-  sold: { sales: number; cards: number; revenue: number; fees: number; shipping: number; realised: number | null; realised_known: number; avg_days_to_sell: number | null } };
+  sold: { sales: number; bundles?: number; cards: number; revenue: number; fees: number; shipping: number; realised: number | null; realised_known: number; avg_days_to_sell: number | null } };
 export type BulkRemoveResult = { removed: number; copies?: number; failed: number; results: { id: string; ok: boolean; removed?: number; error?: string }[] };
-export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; card: { name: string; number: string; set: string; image: string | null } | null };
+export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; total?: number | null; bundle_id?: string | null; bundle_share?: number | null; card: { name: string; number: string; set: string; image: string | null } | null };
+
+/** Step 18 bundles: money in cents, the shares come from the server (the client does no money maths). */
+export type WeightSource = "listing" | "value" | "manual" | "missing";
+export type BundleItemIn = { id: string; quantity?: number; copy?: number; weight?: number };
+export type BundleSaleBody = { items: BundleItemIn[]; total: number; fees?: number | null; shipping_paid?: number | null; platform?: Platform | null;
+  currency?: string; date?: string | null; note?: string | null };
+export type BundlePurchaseBody = { items: BundleItemIn[]; total: number; currency?: string; date?: string | null; source?: string | null; note?: string | null };
+export type BundleError = { id: string; name: string | null; code: number; msg: string };
+export type BundlePreviewItem = { id: string; card_id?: string; name: string | null; quantity: number; stack_quantity?: number; image?: string | null;
+  weight: number | null; weight_source: WeightSource; weight_total?: number; share?: number; per_copy?: number; fees?: number | null; shipping_paid?: number | null;
+  realised?: number | null; rounding?: number; replaces?: number | null; replaces_currency?: string | null; delist?: string[]; errors: { code: number; msg: string }[] };
+export type BundlePreview = { kind: "sale" | "purchase"; items: BundlePreviewItem[]; total: number; currency: string; date: string;
+  reference_total: number | null; adjustment: number | null; adjustment_pct: number | null; equal_split?: boolean; realised?: number | null;
+  rounding?: number | null; replaces?: number; delist?: string[]; errors: BundleError[]; ok: boolean };
+export type BundleMember = { stack_id: string; card_id: string; name: string; quantity: number; weight: number | null; weight_source: WeightSource; share: number;
+  per_copy: number; fees?: number | null; shipping_paid?: number | null; exit_id?: string | null; replaced?: number | null };
+export type BundleRecord = { id: string; kind: "sale" | "purchase"; status: "ok" | "partial"; total: number; currency: string; date: string; reference_total: number | null;
+  adjustment: number | null; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; source?: string | null; note?: string | null;
+  members: BundleMember[]; created_at: string; realised?: number | null; delist?: string[] };
 
 export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other" | "bundle" | "commander_deck" | "prerelease_kit";
 export type AvailableSet = { id: string; name: string; series: string | null; release_date: string | null; total: number | null; code: string | null; imported: number };
@@ -387,6 +406,11 @@ export const api = {
   publishAct: (id: string, act: "cancel" | "retry" | "release") => req<PublishEntry>(`/api/publish/queue/${id}/${act}`, { method: "POST" }),
   photosZipUrl: (id: string, copy?: number) => `${BASE}/api/collection/${id}/photos.zip${qs({ copy })}`,
   salesReport: () => req<SalesReport>("/api/collection/sales/report"),
+  bundleSalePreview: (b: BundleSaleBody) => req<BundlePreview>("/api/collection/bundles/sale/preview", post(b)),
+  bundleSale: (b: BundleSaleBody) => req<BundleRecord>("/api/collection/bundles/sale", post(b)),
+  bundlePurchasePreview: (b: BundlePurchaseBody) => req<BundlePreview>("/api/collection/bundles/purchase/preview", post(b)),
+  bundlePurchase: (b: BundlePurchaseBody) => req<BundleRecord>("/api/collection/bundles/purchase", post(b)),
+  bundles: (kind?: "sale" | "purchase") => req<BundleRecord[]>(`/api/collection/bundles${qs({ kind })}`),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
   history: (days: number) => req<any[]>(`/api/dashboard/history?days=${days}`),

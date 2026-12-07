@@ -27,6 +27,7 @@ import { BUILTIN_PRESETS, COLLECTION_DEFAULTS, DEFAULT_DESC, PRESET_KEYS, active
 import { BestNet, GRADE_KEYS, GradeCellView, GradingLines } from "../components/collection/GradingColumns";
 import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
+import BundleSale from "../components/collection/BundleSale";
 import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
 import ListingPackDrawer from "../components/collection/ListingPackDrawer";
 import RemoveStack from "../components/collection/RemoveStack";
@@ -176,6 +177,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const anyOwnPicked = pickedIds.some((id) => info.current.get(id)?.ownership === "own");
   const pickedCopies = pickedIds.reduce((n, id) => n + (info.current.get(id)?.quantity ?? 0), 0);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [bundleSaleOpen, setBundleSaleOpen] = useState(false);
   const [packOpen, setPackOpen] = useState(false);
   const [packIds, setPackIds] = useState<string[]>([]);
   const fetchPicked = useMutation({ mutationFn: () => api.fetchPrices({ cards: pickedCards }),
@@ -270,6 +272,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
         <BulkMoveOwnership kind="collection" ids={pickedIds} onDone={() => setPicked(new Set())} />
         <BulkMoveToPlace source="collection" onDone={() => setPicked(new Set())}
           rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id }))} />
+        {picked.size >= 2 && !anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => setBundleSaleOpen(true)}>Sell as bundle</Button>}
         <Button size="sm" variant="secondary" onClick={() => setRemoveOpen(true)}>Remove</Button>
         <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
         {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows at the top of the page.</span>}
@@ -328,6 +331,8 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
       <BulkRemoveDrawer kind="stacks" ids={pickedIds} copies={pickedCopies} open={removeOpen} onClose={() => setRemoveOpen(false)}
         onDone={() => setPicked(new Set())}
         onChanged={() => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["exits"] }); }} />
+      {bundleSaleOpen && <BundleSale open rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id }))}
+        onClose={() => setBundleSaleOpen(false)} onDone={() => setPicked(new Set())} />}
       <ListingPackDrawer ids={packIds} open={packOpen} onClose={() => setPackOpen(false)} />
       <Drawer open={bulkOpen} onClose={() => { setBulkOpen(false); if (bulk.isSuccess) setPicked(new Set()); }} title={`Edit cost & type · ${picked.size} stack${picked.size === 1 ? "" : "s"}`}>
         <AcquiredForm bulk busy={bulk.isPending} submitLabel={`Apply to ${picked.size}`} onSubmit={(p) => bulk.mutate(p)} />
