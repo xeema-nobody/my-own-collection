@@ -127,6 +127,8 @@ export type SalesReport = { by_status: Record<string, { stacks: number; cards: n
   platforms: Record<string, { stacks: number; cards: number; value: number }>;
   sold: { sales: number; bundles?: number; cards: number; revenue: number; net?: number; fees: number; shipping: number; realised: number | null; realised_known: number; avg_days_to_sell: number | null } };
 export type BulkRemoveResult = { removed: number; copies?: number; failed: number; results: { id: string; ok: boolean; removed?: number; error?: string }[] };
+export type TradeSoldParams = { since?: string; until?: string; platform?: string; reason?: string; kind?: string; q?: string; limit?: number; offset?: number };
+export type TradeSold = { items: CollectionExit[]; total_lines: number; totals: { cards: number; received: number; realised_known: number; currency_other: Record<string, number> } };
 export type CollectionExit = { id: string; card_id: string; quantity: number; reason: ExitReason; price: number | null; currency: string; date: string; note: string | null; created_at: string; platform?: Platform | null; fees?: number | null; shipping_paid?: number | null; realised?: number | null; listed_days?: number | null; delist?: string[]; opening_id?: string | null; total?: number | null; net?: number | null; copies?: number[] | null; published_on?: string[] | null; bundle_id?: string | null; bundle_share?: number | null; card: { name: string; number: string; set: string; image: string | null } | null };
 
 /** Step 18 bundles: money in cents, the shares come from the server (the client does no money maths). */
@@ -428,6 +430,7 @@ export const api = {
   bundlePurchasePreview: (b: BundlePurchaseBody) => req<BundlePreview>("/api/collection/bundles/purchase/preview", post(b)),
   bundlePurchase: (b: BundlePurchaseBody) => req<BundleRecord>("/api/collection/bundles/purchase", post(b)),
   bundles: (kind?: "sale" | "purchase") => req<BundleRecord[]>(`/api/collection/bundles${qs({ kind })}`),
+  tradeSold: (p: TradeSoldParams) => req<TradeSold>(`/api/trade/sold${qs(p)}`),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),

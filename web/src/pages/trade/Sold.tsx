@@ -1,8 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, money, type BundleRecord, type CollectionExit } from "../../lib/api";
 import { exitDetail, exitNet, exitTotal, groupExits } from "../../lib/exits";
 import { exitLabel } from "../../components/collection/RemoveStack";
-import { Section } from "../../components/ui";
+import { PLATFORMS } from "../../components/collection/platforms";
+import { QueryError } from "../../components/QueryState";
+import { Input, Pagination, Section, Select } from "../../components/ui";
+import { usePeriod } from "./period";
 
 export function SalesSection() {
   const q = useQuery({ queryKey: ["sales", "report"], queryFn: api.salesReport });
@@ -26,20 +30,45 @@ export function SalesSection() {
     </Section>);
 }
 
+const REASONS = [{ value: "sold", label: "Sold" }, { value: "gifted", label: "Gifted" }, { value: "removed", label: "Removed" }];
+const KINDS = [{ value: "single", label: "Singles" }, { value: "slab", label: "Slabs" }, { value: "sealed", label: "Sealed" }, { value: "other", label: "Others" }];
+
+/** The history with period, reason, platform, kind and name filters, paged by line on the server (a bundle sale is one line). */
 export function ExitsSection() {
-  const q = useQuery({ queryKey: ["exits"], queryFn: api.collectionExits });
+  const { since, until, control } = usePeriod();
+  const [reason, setReason] = useState(""); const [platform, setPlatform] = useState(""); const [kind, setKind] = useState("");
+  const [q, setQ] = useState(""); const [page, setPage] = useState(1); const [size, setSize] = useState(25);
+  const params = { since, until, reason, platform, kind, q, limit: size, offset: (page - 1) * size };
+  const res = useQuery({ queryKey: ["exits", "sold", params], queryFn: () => api.tradeSold(params), placeholderData: keepPreviousData });
   const b = useQuery({ queryKey: ["bundles", "sale"], queryFn: () => api.bundles("sale") });
-  const lines = groupExits(q.data ?? [], b.data ?? []);
+  const d = res.data;
+  const lines = groupExits(d?.items ?? [], b.data ?? []);
+  const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
+  const filtered = !!(since || until || reason || platform || kind || q);
   return (
     <Section title="Sold, gifted and removed">
-      {lines.length === 0 ? <p className="text-sm text-muted">Nothing yet. Use "Sell / remove" in a stack's details.</p> : (
+      <div className="mb-3 space-y-2">
+        {control}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-36"><Select aria-label="Reason" value={reason} onChange={reset(setReason)} allLabel="Any reason" options={REASONS} /></div>
+          <div className="w-40"><Select aria-label="Platform" value={platform} onChange={reset(setPlatform)} allLabel="Any platform" options={PLATFORMS} /></div>
+          <div className="w-36"><Select aria-label="Kind" value={kind} onChange={reset(setKind)} allLabel="All kinds" options={KINDS} /></div>
+          <Input aria-label="Search sold" placeholder="Search name" className="w-44" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
+        </div>
+      </div>
+      <QueryError q={res} label="Sold history" />
+      {d && lines.length === 0 ? <p className="text-sm text-muted">{filtered ? "No sales match these filters." : "Nothing yet. Use \"Sell / remove\" in a stack's details."}</p> : d && (<>
         <ul className="divide-y divide-line text-sm">
-          {lines.slice(0, 30).map((l) => l.kind === "exit" ? (
+          {lines.map((l) => l.kind === "exit" ? (
             <li key={l.exit.id} className="flex items-baseline justify-between gap-3 py-1.5">
               <span>{l.exit.card?.name ?? l.exit.card_id} <span className="text-muted">{l.exit.card?.set} · ×{l.exit.quantity}{l.exit.note ? ` · ${l.exit.note}` : ""}{exitDetail(l.exit) ? ` · ${exitDetail(l.exit)}` : ""}</span></span>
               <span className="num shrink-0 text-muted">{exitLabel(l.exit.reason)}{l.exit.price != null ? ` ${money(l.exit.price, l.exit.currency)}/ea` : ""}{l.exit.platform ? ` · ${l.exit.platform}` : ""}{l.exit.realised != null ? ` · realised ${money(l.exit.realised, l.exit.currency)}` : ""} · {l.exit.date}</span>
             </li>) : <BundleLine key={l.id} rows={l.rows} record={l.record} />)}
-        </ul>)}
+        </ul>
+        <p className="mt-2 text-sm text-muted num">{d.total_lines} line{d.total_lines === 1 ? "" : "s"} · {d.totals.cards} card{d.totals.cards === 1 ? "" : "s"} · received {money(d.totals.received)}
+          {d.totals.realised_known !== 0 ? ` · realised ${money(d.totals.realised_known)}` : ""}{Object.entries(d.totals.currency_other).map(([c, v]) => ` · ${money(v, c)}`).join("")}</p>
+        <Pagination page={page} pageSize={size} total={d.total_lines} onPage={setPage} onPageSize={(n) => { setSize(n); setPage(1); }} />
+      </>)}
     </Section>);
 }
 
