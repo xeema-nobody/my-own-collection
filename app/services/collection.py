@@ -262,6 +262,21 @@ def realised(acquired: dict | None, qty: int, price: int | None, currency: str,
     return gross - (fees or 0) - (shipping or 0) - a["price"] * qty
 
 
+def net_of(total: int | None, fees: int | None, shipping: int | None) -> int | None:
+    """Money received for a sale row: price - fees - shipping (empty fees / shipping = 0). None when the price is unknown."""
+    return None if total is None else total - (fees or 0) - (shipping or 0)
+
+
+def exit_net(x: dict) -> int | None:
+    """`net` of an exit row; old rows (no stored `net`) are computed on read from total / price x quantity."""
+    if x.get("reason") != "sold":
+        return None
+    if x.get("net") is not None:
+        return x["net"]
+    gross = x["total"] if x.get("total") is not None else (None if x.get("price") is None else x["price"] * x["quantity"])
+    return net_of(gross, x.get("fees"), x.get("shipping_paid"))
+
+
 async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", price: int | None = None,
                   currency: str = "EUR", date=None, note: str | None = None, platform: str | None = None,
                   fees: int | None = None, shipping_paid: int | None = None, opening_id: str | None = None,
@@ -325,6 +340,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid, total) if sold else None,
         "listed_days": listed_days, "opening_id": opening_id,
         "copies": sorted(removed), "published_on": published_on,
+        "net": net_of(total, fees, shipping_paid) if sold else None,
         # other platforms still listing a stack that is now gone: the user must delist there
         "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold else []})
     try:
@@ -369,9 +385,9 @@ async def remove_many(db, ids: list[str], reason: str = "removed", note: str | N
             "failed": sum(not r["ok"] for r in results), "results": results}
 
 
-async def exits(db, limit: int = 100) -> list[dict]:
-    """Recent exits with a card label, newest first."""
-    rows = [r async for r in db.collection_exits.find(gf()).sort("created_at", -1).limit(limit)]
+async def exits(db, limit: int = 100, card_id: str | None = None) -> list[dict]:
+    """Recent exits with a card label, newest first. `card_id` keeps one card's history (the stack drawer's Sold list)."""
+    rows = [r async for r in db.collection_exits.find(gf(**({"card_id": card_id} if card_id else {}))).sort("created_at", -1).limit(limit)]
     cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": list({r["card_id"] for r in rows})}},
                                                        {"name": 1, "number": 1, "set.name": 1, "images": 1})}
     out = []
@@ -381,7 +397,7 @@ async def exits(db, limit: int = 100) -> list[dict]:
             "card_id", "quantity", "reason", "price", "currency", "date", "note", "condition", "grading", "acquired",
             "platform", "fees", "shipping_paid", "realised", "listed_days", "delist", "opening_id",
             "total", "bundle_id", "bundle_share", "copies", "published_on")},
-            "created_at": r["created_at"].isoformat(),
+            "net": exit_net(r), "created_at": r["created_at"].isoformat(),
             "card": {"name": c.get("name"), "number": c.get("number"), "set": (c.get("set") or {}).get("name"),
                      "image": (c.get("images") or {}).get("small")} if c else None})
     return out

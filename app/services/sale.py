@@ -13,7 +13,7 @@ from app.db.models import StackSaleIn
 from app.services import ownership as own
 from app.services import copies, reservation
 from app.services import valuation_cache
-from app.services.collection import in_game, oid
+from app.services.collection import exit_net, in_game, oid
 from app.services.pricing import get_rates
 
 
@@ -114,6 +114,7 @@ async def report(db) -> dict:
     sold = [x async for x in db.collection_exits.find(gf(reason="sold"))]
     rev = sum(x["total"] if x.get("total") is not None else (x.get("price") or 0) * x["quantity"]
               for x in sold if x.get("currency", "EUR") == "EUR")   # exact row total when present (bundle shares)
+    net = sum(exit_net(x) or 0 for x in sold if x.get("currency", "EUR") == "EUR")   # received = price - fees - shipping
     bundles = {x["bundle_id"] for x in sold if x.get("bundle_id")}
     known = [x["realised"] for x in sold if x.get("realised") is not None]
     # `realised_known` counts sales, a bundle once (known when any of its rows is)
@@ -124,7 +125,7 @@ async def report(db) -> dict:
         "by_status": by_status,
         "listed_value": sum(listed_base(i) for i in items),
         "platforms": platforms,
-        "sold": {"sales": sum(1 for x in sold if not x.get("bundle_id")) + len(bundles), "bundles": len(bundles), "cards": sum(x["quantity"] for x in sold), "revenue": rev,
+        "sold": {"sales": sum(1 for x in sold if not x.get("bundle_id")) + len(bundles), "bundles": len(bundles), "cards": sum(x["quantity"] for x in sold), "revenue": rev, "net": net,
                  "fees": sum(x.get("fees") or 0 for x in sold),
                  "shipping": sum(x.get("shipping_paid") or 0 for x in sold),
                  "realised": sum(known) if known else None, "realised_known": known_sales,

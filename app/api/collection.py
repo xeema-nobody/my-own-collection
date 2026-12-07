@@ -121,9 +121,9 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
 
 
 @router.get("/exits")
-async def exits(limit: int = Query(100, ge=1, le=500)):
-    """Sold / gifted / removed history, newest first."""
-    return await svc.exits(get_db(), limit)
+async def exits(limit: int = Query(100, ge=1, le=500), card_id: str | None = Query(None, max_length=100)):
+    """Sold / gifted / removed history, newest first; `card_id` = one card's history."""
+    return await svc.exits(get_db(), limit, card_id)
 
 
 @router.get("/sales/report")

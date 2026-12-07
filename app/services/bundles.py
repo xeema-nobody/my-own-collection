@@ -194,13 +194,15 @@ async def plan_sale(db, body: BundleSaleIn) -> dict:
                 r.update(weight_total=w, share=sh, per_copy=per_copy(sh, r["quantity"]), fees=f, shipping_paid=s,
                          fraction=round((w or 1) / denom, 6) if sum(alloc) else round(1 / len(alloc), 6))
                 cost = r["cost"]
-                r["realised"] = None if cost is None else sh - (f or 0) - (s or 0) - cost * r["quantity"]
+                r["net"] = coll.net_of(sh, f, s)
+                r["realised"] = None if cost is None else r["net"] - cost * r["quantity"]
     reference = sum(r["weight"] * r["quantity"] for r in rows) if len(ok_rows) == len(rows) else None
     errors = [{"id": r["id"], "name": r.get("name"), **e} for r in rows for e in r["errors"]]
     known = [r["realised"] for r in rows if r.get("realised") is not None]
     return {"kind": "sale", "items": rows, "total": body.total, "currency": body.currency, "platform": body.platform,
             "date": (body.date or datetime.now(timezone.utc).date()).isoformat(), "note": body.note,
-            "fees": body.fees, "shipping_paid": body.shipping_paid,
+            "fees": body.fees, "shipping_paid": body.shipping_paid, "fees_total": body.fees or 0,
+            "shipping_total": body.shipping_paid or 0, "net": coll.net_of(body.total, body.fees, body.shipping_paid),
             "reference_total": reference, "adjustment": None if reference is None else reference - body.total,
             "adjustment_pct": round((reference - body.total) / reference * 100, 1) if reference else None,
             "equal_split": equal, "realised": sum(known) if known else None, "realised_known": len(known),
@@ -251,8 +253,8 @@ async def sell(db, body: BundleSaleIn) -> dict:
                         "shipping_paid": r["shipping_paid"], "exit_id": str(ex["_id"]) if ex else None})
     rec = {"_id": bid, "game": current(), "kind": "sale", "status": status, "total": body.total, "currency": body.currency,
            "date": plan["date"], "reference_total": plan["reference_total"], "adjustment": plan["adjustment"],
-           "platform": body.platform, "fees": body.fees, "shipping_paid": body.shipping_paid, "note": body.note,
-           "members": members, "created_at": now}
+           "platform": body.platform, "fees": body.fees, "shipping_paid": body.shipping_paid, "net": plan["net"],
+           "note": body.note, "members": members, "created_at": now}
     if failure:
         rec["error"] = failure
     await db.collection_bundles.insert_one(rec)
