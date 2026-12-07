@@ -33,21 +33,9 @@ if [ -n "$web" ]; then
     echo "pre-commit: WARNING web checks run on the working tree; these staged files also have unstaged changes:" >&2
     echo "$partial" | sed 's/^/  /' >&2
   fi
-  # tests to run: staged test files + the tests that import a staged module directly or through one of its direct importers
-  # (two levels, not the whole transitive closure: `vitest related` on lib/colors.ts pulled 332 tests, ~66 s; two levels = 4).
-  # tsc below covers type breakage everywhere. A module imported by half the app (lib/api.ts) still selects many tests.
-  imp() { grep -rlE "from ['\"][^'\"]*/($1)(\.tsx?)?['\"]" web/src --include='*.ts' --include='*.tsx' || true; }
-  tests=""
-  for f in $web; do
-    case "$f" in
-      *.test.ts|*.test.tsx) tests="$tests $f" ;;
-      *)
-        alt=$(basename "${f%.*}")
-        for g in $(imp "$alt" | grep -v '\.test\.' || true); do alt="$alt|$(basename "${g%.*}")"; done
-        tests="$tests $(imp "$alt" | grep '\.test\.' | tr '\n' ' ' || true)" ;;
-    esac
-  done
-  tests=$(echo $tests | tr ' ' '\n' | grep . | sed 's|^web/||' | sort -u | tr '\n' ' ' || true)
+  # tests to run: scripts/hook-web-tests.sh (staged test files, two-level importers, narrower for type-only lib/api changes, Step 20A).
+  # tsc below covers type breakage everywhere and is never skipped.
+  tests=$(scripts/hook-web-tests.sh | sed 's|^web/||' | sort -u | tr '\n' ' ' || true)
   web_hash=$({ git rev-parse HEAD 2>/dev/null; git ls-files -s -- $web; echo "$tests"; } | moc_hash)
   if moc_green_hit web "$web_hash"; then
     echo "pre-commit: web checks already green for this content" >&2
