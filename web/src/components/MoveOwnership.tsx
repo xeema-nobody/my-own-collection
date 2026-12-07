@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type OwnershipMoveResult } from "../lib/api";
 import { OWNERSHIP_LABEL, opposite, type Ownership } from "../lib/ownership";
-import { Button, Stepper } from "./ui";
+import { ActionError, Button, InlineAction, Stepper } from "./ui";
 import { afterStackChange } from "../lib/invalidate";
 
 export type OwnershipKind = "collection" | "deck";
@@ -24,9 +24,8 @@ export function MoveOwnership({ kind, id, quantity, ownership, name, onDone }: {
   const m = useMove(kind, (r) => { if (!r.failed) onDone?.(); });
   const err = (m.error as Error | null)?.message ?? firstError(m.data);
   return (
-    <form className="space-y-2 rounded border border-line p-3 text-sm" aria-label={`Move to ${OWNERSHIP_LABEL[to]}`}
-      onSubmit={(e) => { e.preventDefault(); m.mutate({ moves: [{ id, quantity: n }], to }); }}>
-      <div className="font-medium">Move {name} to {OWNERSHIP_LABEL[to]}</div>
+    <InlineAction compact label={`Move to ${OWNERSHIP_LABEL[to]}`} title={<>Move {name} to {OWNERSHIP_LABEL[to]}</>}
+      onSubmit={() => m.mutate({ moves: [{ id, quantity: n }], to })}>
       <p className="text-xs text-muted">{to === "own"
         ? "These copies leave the selling stock and cannot be listed, published or packed until you move them back."
         : "These copies join the selling stock and count in its value."}</p>
@@ -34,8 +33,8 @@ export function MoveOwnership({ kind, id, quantity, ownership, name, onDone }: {
         {quantity > 1 && <Stepper label="copies to move" value={n} min={1} max={quantity} onChange={setN} />}
         <Button type="submit" size="sm" variant="secondary" disabled={m.isPending}>Move {quantity > 1 ? n : ""} to {OWNERSHIP_LABEL[to]}</Button>
       </div>
-      {err && <p role="alert" className="text-danger">{err}</p>}
-    </form>);
+      <ActionError compact error={err} />
+    </InlineAction>);
 }
 
 /** Bulk bar buttons: move every picked stack (whole stacks) to Own or to Selling. */
