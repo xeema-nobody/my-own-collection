@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Laptop, ScanLine, Undo2 } from "lucide-react";
-import { useGame } from "../lib/game";
-import { api, type PhotoKind, type ScanCard, type ScanIdentify } from "../lib/api";
-import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadMorePhotos, loadSavePhoto, saveChoice, saveDeckCopies, saveMode, saveMorePhotos, saveSavePhoto, type ScanMode } from "../lib/scan";
-import CameraCapture from "../components/scan/CameraCapture";
-import CandidatePicker from "../components/scan/CandidatePicker";
-import AddSheet from "../components/scan/AddSheet";
-import DeckAddSheet from "../components/scan/DeckAddSheet";
-import SlabResult from "../components/scan/SlabResult";
-import JaImportPrompt from "../components/scan/JaImportPrompt";
-import { Button, Input } from "../components/ui";
+import { useGame } from "../../lib/game";
+import { api, type PhotoKind, type ScanCard, type ScanIdentify } from "../../lib/api";
+import { EXTRA_SHOTS, friendlyScanError, loadChoice, loadMode, loadMorePhotos, loadSavePhoto, saveChoice, saveDeckCopies, saveMode, saveMorePhotos, saveSavePhoto, type ScanMode } from "../../lib/scan";
+import CameraCapture from "../../components/scan/CameraCapture";
+import CandidatePicker from "../../components/scan/CandidatePicker";
+import AddSheet from "../../components/scan/AddSheet";
+import DeckAddSheet from "../../components/scan/DeckAddSheet";
+import SlabResult from "../../components/scan/SlabResult";
+import JaImportPrompt from "../../components/scan/JaImportPrompt";
+import { Button, Input } from "../../components/ui";
 
 type Step = "camera" | "pick" | "details" | "done" | "review" | "extra";
 type Row = { eventId: string; label: string; condition: string | null; quantity: number };

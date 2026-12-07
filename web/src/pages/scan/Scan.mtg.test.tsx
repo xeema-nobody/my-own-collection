@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
-import { GameProvider } from "../lib/game";
-import { setApiGame } from "../lib/api";
+import { mockApi, renderPage } from "../../test/utils";
+import { GameProvider } from "../../lib/game";
+import { setApiGame } from "../../lib/api";
 import Scan from "./Scan";
 
-vi.mock("../lib/scan", async (orig) => ({ ...(await orig<typeof import("../lib/scan")>()), resizePhoto: vi.fn(async (b: Blob) => b) }));
+vi.mock("../../lib/scan", async (orig) => ({ ...(await orig<typeof import("../../lib/scan")>()), resizePhoto: vi.fn(async (b: Blob) => b) }));
 
 const BOTH = { games: [{ id: "pokemon", label: "Pokémon", slabs: true }, { id: "mtg", label: "Magic: The Gathering", slabs: false }] };
 const GAMES_API = { default: "pokemon", games: [{ id: "pokemon", label: "Pokémon", decks: true }, { id: "mtg", label: "Magic: The Gathering", decks: true }], planned: [] };

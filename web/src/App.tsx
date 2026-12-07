@@ -14,7 +14,7 @@ const DeckCards = lazy(() => import("./pages/decks/DeckCards"));
 const Decks = lazy(() => import("./pages/decks/Decks"));
 const Alerts = lazy(() => import("./pages/overview/Alerts"));
 import NotFound from "./pages/NotFound";
-const Scan = lazy(() => import("./pages/Scan"));
+const Scan = lazy(() => import("./pages/scan/Scan"));
 import ScanToast from "./components/scan/ScanToast";
 import ErrorBoundary from "./components/ErrorBoundary";
 const Reprice = lazy(() => import("./pages/trade/Reprice"));

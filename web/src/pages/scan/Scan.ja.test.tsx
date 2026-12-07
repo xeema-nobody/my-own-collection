@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import Scan from "./Scan";
 
-vi.mock("../lib/scan", async (orig) => ({ ...(await orig<typeof import("../lib/scan")>()), resizePhoto: vi.fn(async (b: Blob) => b) }));
+vi.mock("../../lib/scan", async (orig) => ({ ...(await orig<typeof import("../../lib/scan")>()), resizePhoto: vi.fn(async (b: Blob) => b) }));
 
 const S9 = { id: "S9", name: "スターバース", total: 127, printed_total: 100, imported: 0, reason: "set code, printed total" };
 const jaCard = { id: "pokemon-ja:S9-103", name: "Charizard V", number: "103", printed_total: 100, set: { id: "S9", name: "スターバース" }, year: 2021, rarity: "SR",

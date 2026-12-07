@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import Scan from "./Scan";
 
-vi.mock("../lib/scan", async (orig) => ({ ...(await orig<typeof import("../lib/scan")>()), resizePhoto: vi.fn(async (b: Blob) => b) }));
+vi.mock("../../lib/scan", async (orig) => ({ ...(await orig<typeof import("../../lib/scan")>()), resizePhoto: vi.fn(async (b: Blob) => b) }));
 
 const card = { id: "pokemon:base1-4", name: "Charizard", number: "4", printed_total: 102, set: { id: "base1", name: "Base" }, year: 1999,
   rarity: "Rare Holo", image: null, variants: ["holofoil"], price: 41846, language: "en", edition_note: null, owned_qty: 0, owned: [] };
