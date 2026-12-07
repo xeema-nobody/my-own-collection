@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PackItem, type PackStrategy, type VintedCondition, type VintedParcel } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
-import { Button, Drawer, Field, Input, Select, Skeleton } from "../ui";
+import { Button, Drawer, Field, Input, MoneyInput, Select, Skeleton } from "../ui";
 import { afterListingChange } from "../../lib/invalidate";
 
 type Edit = { title?: string; description?: string; price?: string; condition?: VintedCondition; parcel?: VintedParcel };
@@ -94,9 +94,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
                 <textarea aria-label={`Description ${n + 1}`} rows={6} value={desc} onChange={(ev) => set(p.item_id, { description: ev.target.value })}
                   className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-sm text-fg" />
               </Field>
-              <Field label={`Asking price (${p.currency}) per copy`}>
-                <Input aria-label={`Price ${n + 1}`} inputMode="decimal" value={e.price ?? euros(p.price)} placeholder="no price" onChange={(ev) => set(p.item_id, { price: ev.target.value })} />
-              </Field>
+              <MoneyInput label={`Asking price (${p.currency}) per copy`} aria-label={`Price ${n + 1}`} value={e.price ?? euros(p.price)} placeholder="no price" onChange={(v) => set(p.item_id, { price: v })} />
               {platform === "vinted" && p.market_price != null && p.market_price !== priceOf(p) && (
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted">Market suggests {money(p.market_price, p.currency)}
                   <Button size="sm" variant="ghost" onClick={() => set(p.item_id, { price: euros(p.market_price!) })}>Use market price</Button></p>)}
