@@ -1,6 +1,6 @@
 # Bundles: sell and buy several items for one price (roadmap Step 18)
 
-**Status:** planned 2026-12-07 (user request). Nothing built yet.
+**Status:** **built 2026-12-07** (18A-18G; 18H not built, needs the user's go). See section 12 for what was built and the deviations.
 **Rules that apply:** trunk-based on `main` (CLAUDE.md), tests first for the money maths and every API, run only the affected tests while working (`scripts/test.sh`, `scripts/test.sh fe <files>`), `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing price = `None` never 0.
 
 ## 1. The request (user, 2026-12-07)
@@ -117,6 +117,31 @@ The two worked examples of 1.1 come out to the cent in the API and on screen; a 
 ## 10. Docs to update when built
 
 `docs/bundles.md` (status + what was built + deviations), `docs/architecture.md` (collections `collection_bundles`, exit `total` / `bundle_id`, acquired `bundle_id`, the allocation rule), `docs/decisions.md` ("Bundles"), `docs/roadmap.md` (Step 18 ticks, priority row, progress log), `docs/README.md` (usage: Sell as bundle, Bundle purchase, where the history is), `docs/vinted-sell-flow.md` (a Vinted bundle offer: how to record it), `CLAUDE.md` (doc list line, new service / collection in the layout if needed).
+
+## 12. Built (2026-12-07)
+
+| Item | What |
+|---|---|
+| 18A | `app/services/bundles.py`: `allocate` (floor, then the missing cents to the biggest remainders, ties to the first; all-zero weights = equal split), `split_fees`, `per_copy` (half up). Models `BundleItemIn`, `BundleSaleIn`, `BundlePurchaseIn` in `app/db/models.py`. Indexes `collection_bundles (game, created_at desc)` and `collection_exits.bundle_id` (sparse). `tests/test_bundles_alloc.py` (worked examples, ties, zero weights, 10^15 cents, hypothesis properties). |
+| 18B | `plan_sale` / `preview_sale` / `sell` in the same service; router `app/api/bundles.py` (`/api/collection/bundles/...`, mounted before the collection router so `/bundles` is not read as an item id). `collection.remove` takes `bundle_id`, `total`, `bundle_share`; `realised()` takes the exact `total`; exit rows of sales always carry `total` (price x qty when not given); `exits()` returns `total`, `bundle_id`, `bundle_share`. `sale.report()`: revenue from `total`, `sold.sales` counts a bundle once, new `sold.bundles`, `realised_known` counts sales. `tests/test_bundles_sale.py`. |
+| 18C | `plan_purchase` / `preview_purchase` / `buy`; cost written through `acquisition.apply_patch(action="bundle")`. `Acquired.bundle_id` and `FIELDS` got `bundle_id`. `tests/test_bundles_purchase.py`. |
+| 18D | `web/src/components/collection/BundleSale.tsx` (Modal), button **Sell as bundle** on the bulk bar (>= 2 picked, hidden when an own row is picked), `api.ts` types and calls, `bundleUtil.ts` (euros to cents, debounce). `Collection.bundle-sale.test.tsx`. |
+| 18E | `BundlePurchase.tsx`, button **Bundle purchase** (>= 2 picked, own rows allowed), **Fetch missing prices** (cards, existing bulk fetch), inline unit price for Others and manual sealed (`api.setUnitPrice`), **Bundle** badge in the drawer cost section. `Collection.bundle-purchase.test.tsx`. |
+| 18F | Settings > Data > Sold history groups a bundle into one line that opens the members (`lib/exits.ts` `groupExits`); Sales section shows "(incl. N bundles)". `DataTab.bundles.test.tsx`. The dashboard has no sales-count card, so nothing changed there. |
+| 18G | Docs of section 10; a real-data check on three throwaway Others items (see below). |
+
+**Real-data check (after `scripts/backup.sh`).** Three throwaway Others (25.00 x1, 20.00 x2, 20.00 x1) on the running app: purchase preview and purchase for 50.00 (shares 14.71 / 23.53 / 11.76 = 50.00, costs 14.71 / 11.77 / 11.76 per copy, P/L on the Others list used them, `bundle_id` set), sale preview and sale of 3 stacks (one copy of the 2-copy stack) for 40.00 with 0.90 fees (15.38 / 12.31 / 12.31 = 40.00, realised 0.86 = sum of the rows, Sales report: 1 sale, 1 bundle, revenue 40.00). Everything the check created (3 catalog entries, stacks, 4 exits, 3 edits, 2 bundle records) was then deleted by id; the report went back to 0 sales.
+
+**Deviations from this document.**
+- Validation answers per item in the preview (`errors[]` with a `code`); the confirm returns the highest non-409 code, or 409 when every error is 409. Own rows give 422 (the plain `remove` guard says 409); a missing stack gives 409 (deleted between preview and confirm) also in the preview.
+- A partial failure while applying raises HTTP 500 after writing the `partial` record (the doc left the status of the response open).
+- Weight source for a purchase is `value` (our price, also a manual price) or `manual` (typed in the dialog); a typed weight is a bundle-only number, it does not change the catalog price (the inline unit price box does, on purpose).
+- A hand-typed cost edit (`AcquiredPatch` with a price or currency) clears `acquired.bundle_id`, so the Bundle badge only shows while the cost is still the bundle's split. Not in the spec; added because the badge would lie otherwise.
+- `realised_known` in the Sales report counts sales (a bundle once, known when any of its rows has a cost), because it is compared with `sold.sales` in Settings.
+- `manualSealed` in the existing drawer reads `card.tcg`, which the list rows do not carry; the bundle dialog uses the active game instead (sealed in a game other than Pokémon = manual price).
+- The sale dialog lets you lower the copies of a stack (quantity) but not pick a single copy number; `copy` works on the API.
+
+**Not done.** 18H (basket across kinds, add-and-price a bundle for items not owned yet, undo / edit of a bundle). A sale cannot be undone (D9). Bundle purchase has no history list of its own (the records are in `GET /api/collection/bundles?kind=purchase`; each stack shows its change in the edit history).
 
 ## 11. Prompt for the implementation session
 
