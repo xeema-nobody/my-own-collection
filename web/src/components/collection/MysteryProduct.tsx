@@ -5,7 +5,7 @@ import { parseEuros } from "../../lib/money";
 import { errorText } from "../QueryState";
 import PhotosPanel from "./PhotosPanel";
 import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "./PublishQueue";
-import { Badge, Button, Drawer, Field, Input } from "../ui";
+import { Badge, Button, Drawer, Field, Input, MoneyInput } from "../ui";
 import { afterListingChange, afterStackChange } from "../../lib/invalidate";
 
 const euros = (c: number) => (c / 100).toFixed(2);
@@ -90,7 +90,7 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
             <Field label="Description"><textarea aria-label="Product description" rows={7} disabled={!editable} maxLength={2000} value={desc} onChange={(e) => setDesc(e.target.value)}
               className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-sm text-fg" /></Field>
             <div className="flex flex-wrap items-end gap-3">
-              <Field label="Price (€)"><Input aria-label="Product price" className="w-28" value={price} disabled={!editable} onChange={(e) => setPrice(e.target.value)} /></Field>
+              <MoneyInput label="Price (€)" aria-label="Product price" className="w-28" value={price} disabled={!editable} onChange={setPrice} />
               {editable && <Button size="sm" variant="ghost" disabled={redraft.isPending} onClick={() => redraft.mutate()}>Redraft text from the contents</Button>}
             </div>
           </section>
