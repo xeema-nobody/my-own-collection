@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, money } from "../lib/api";
-import { QueryError } from "../components/QueryState";
-import DeckEditor from "../components/deck/DeckEditor";
-import SellDecks from "../components/deck/SellDecks";
-import ProposeDecks from "../components/deck/ProposeDecks";
+import { api, money } from "../../lib/api";
+import { QueryError } from "../../components/QueryState";
+import DeckEditor from "../../components/deck/DeckEditor";
+import SellDecks from "../../components/deck/SellDecks";
+import ProposeDecks from "../../components/deck/ProposeDecks";
 import MtgDecks from "./MtgDecks";
-import { useGame } from "../lib/game";
-import { Badge, Button, EmptyState, Input, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
+import { useGame } from "../../lib/game";
+import { Badge, Button, EmptyState, Input, Skeleton, Table, THead, Td, Th, Tr } from "../../components/ui";
 
 /** Decks built from the Deck cards inventory (cards are reserved to a deck, never moved). Rules: docs/pokemon-deck-rules.md. */
 export default function Decks() {

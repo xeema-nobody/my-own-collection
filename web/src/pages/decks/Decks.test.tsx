@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import Decks from "./Decks";
 
 const head = { id: "d1", name: "Fire starter", level: "beginner", power: "casual", theme: "Fire", notes: null, energy: { Fire: 12 }, allow_missing: false,

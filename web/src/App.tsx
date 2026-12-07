@@ -10,15 +10,15 @@ const Places = lazy(() => import("./pages/Places"));
 const Sets = lazy(() => import("./pages/catalog/Sets"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
-const DeckCards = lazy(() => import("./pages/DeckCards"));
-const Decks = lazy(() => import("./pages/Decks"));
+const DeckCards = lazy(() => import("./pages/decks/DeckCards"));
+const Decks = lazy(() => import("./pages/decks/Decks"));
 const Alerts = lazy(() => import("./pages/overview/Alerts"));
 import NotFound from "./pages/NotFound";
 const Scan = lazy(() => import("./pages/Scan"));
 import ScanToast from "./components/scan/ScanToast";
 import ErrorBoundary from "./components/ErrorBoundary";
 const Reprice = lazy(() => import("./pages/Reprice"));
-const DecksSoon = lazy(() => import("./pages/DecksSoon"));
+const DecksSoon = lazy(() => import("./pages/decks/DecksSoon"));
 import { useGame } from "./lib/game";
 
 const TradeOverview = lazy(() => import("./pages/trade/Overview"));

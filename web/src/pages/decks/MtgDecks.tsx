@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, money } from "../lib/api";
-import { QueryError } from "../components/QueryState";
-import MtgDeckEditor from "../components/mtg/MtgDeckEditor";
-import MtgPropose from "../components/mtg/MtgPropose";
-import { Badge, Button, EmptyState, Input, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
+import { api, money } from "../../lib/api";
+import { QueryError } from "../../components/QueryState";
+import MtgDeckEditor from "../../components/mtg/MtgDeckEditor";
+import MtgPropose from "../../components/mtg/MtgPropose";
+import { Badge, Button, EmptyState, Input, Skeleton, Table, THead, Td, Th, Tr } from "../../components/ui";
 
 /** Commander decks built from the Deck cards inventory (cards are reserved to a deck, never moved). Rules: docs/mtg-deck-rules.md. */
 export default function MtgDecks() {

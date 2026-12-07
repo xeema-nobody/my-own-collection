@@ -1,5 +1,5 @@
-import { Card } from "../components/ui";
-import { useGame } from "../lib/game";
+import { Card } from "../../components/ui";
+import { useGame } from "../../lib/game";
 
 /** Decks page of a game that has Deck cards but no deck builder yet (MTG until Step 9d). */
 export default function DecksSoon() {

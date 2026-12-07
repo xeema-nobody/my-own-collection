@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import DeckCards from "./DeckCards";
 
 const row = (id: string, over: object = {}) => ({ id, card_id: `pokemon:a-${id}`, quantity: 3, language: "en", variant: null, condition: null,

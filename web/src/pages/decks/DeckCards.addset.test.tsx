@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import DeckCards from "./DeckCards";
-import { defaultVariant } from "../components/deck/AddFromSet";
+import { defaultVariant } from "../../components/deck/AddFromSet";
 
 const card = (n: number, over: object = {}) => ({ id: `pokemon:vv-${n}`, name: `Card ${n}`, number: String(n), rarity: "Common", language: "en", variants: [], images: {}, ...over });
 const setup = () => mockApi({

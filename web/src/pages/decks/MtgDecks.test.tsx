@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
-import { mockApi, renderPage } from "../test/utils";
-import { GameProvider } from "../lib/game";
+import { mockApi, renderPage } from "../../test/utils";
+import { GameProvider } from "../../lib/game";
 import Decks from "./Decks";
 
 const head = { id: "d1", name: "Vamps", power: "mid", theme: null, notes: null, commanders: [{ stack_id: "c1", name: "Edgar Markov", image: null }], identity: ["R", "W", "B"],
