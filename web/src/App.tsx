@@ -1,13 +1,13 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Skeleton } from "./components/ui";
-const Search = lazy(() => import("./pages/Search"));
-const CardDetail = lazy(() => import("./pages/CardDetail"));
+const Search = lazy(() => import("./pages/catalog/Search"));
+const CardDetail = lazy(() => import("./pages/catalog/CardDetail"));
 const Collection = lazy(() => import("./pages/Collection"));
 import LegacyCollection from "./pages/LegacyCollection";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Places = lazy(() => import("./pages/Places"));
-const Sets = lazy(() => import("./pages/Sets"));
+const Sets = lazy(() => import("./pages/catalog/Sets"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
 const DeckCards = lazy(() => import("./pages/DeckCards"));

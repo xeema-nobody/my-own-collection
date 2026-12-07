@@ -1,20 +1,20 @@
-import { QueryError } from "../components/QueryState";
+import { QueryError } from "../../components/QueryState";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import PriceChart from "../components/PriceChart";
-import PriceMatrix from "../components/PriceMatrix";
-import CardFetch from "../components/CardFetch";
-import CatalogPrice from "../components/CatalogPrice";
-import SourceStatus from "../components/SourceStatus";
-import SalesList from "../components/SalesList";
-import { CompareCopies } from "../components/SourceCompare";
-import CardCollection from "../components/CardCollection";
-import CardWishlist from "../components/CardWishlist";
-import { Badge, SegmentedControl, Section } from "../components/ui";
-import { variantLabel } from "../lib/variants";
-import { usePriceGrade } from "../lib/priceGrade";
+import { api } from "../../lib/api";
+import PriceChart from "../../components/PriceChart";
+import PriceMatrix from "../../components/PriceMatrix";
+import CardFetch from "../../components/CardFetch";
+import CatalogPrice from "../../components/CatalogPrice";
+import SourceStatus from "../../components/SourceStatus";
+import SalesList from "../../components/SalesList";
+import { CompareCopies } from "../../components/SourceCompare";
+import CardCollection from "../../components/CardCollection";
+import CardWishlist from "../../components/CardWishlist";
+import { Badge, SegmentedControl, Section } from "../../components/ui";
+import { variantLabel } from "../../lib/variants";
+import { usePriceGrade } from "../../lib/priceGrade";
 
 
 export default function CardDetail() {

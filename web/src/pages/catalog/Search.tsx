@@ -1,12 +1,12 @@
-import { QueryError } from "../components/QueryState";
+import { QueryError } from "../../components/QueryState";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Heart, Search as SearchIcon, X } from "lucide-react";
-import { api, money } from "../lib/api";
-import { useGame } from "../lib/game";
-import { Badge, Button, Card, Chip, Combobox, cx, EmptyState, Field, Input, Select, Skeleton } from "../components/ui";
-import { activeFilters, SORT_OPTIONS, withoutKeys } from "../lib/searchFilters";
+import { api, money } from "../../lib/api";
+import { useGame } from "../../lib/game";
+import { Badge, Button, Card, Chip, Combobox, cx, EmptyState, Field, Input, Select, Skeleton } from "../../components/ui";
+import { activeFilters, SORT_OPTIONS, withoutKeys } from "../../lib/searchFilters";
 
 export default function Search() {
   const { game } = useGame();

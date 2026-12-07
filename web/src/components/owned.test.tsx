@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../test/utils";
 import OwnedBadge from "./OwnedBadge";
-import Sets from "../pages/Sets";
+import Sets from "../pages/catalog/Sets";
 
 const W = (o: object = {}) => ({ source: "collection" as const, id: "1", quantity: 1, grader: null, grade: null, places: [{ place_id: "k1", path: "Big box / Binder 1", quantity: 1 }], unplaced: 0, ...o });
 

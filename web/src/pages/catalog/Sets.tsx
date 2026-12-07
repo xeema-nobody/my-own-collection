@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, type CompletionCard, type CompletionSet } from "../lib/api";
-import { QueryError } from "../components/QueryState";
-import { useGame } from "../lib/game";
-import { Badge, Button, Card, Checkbox, EmptyState, Input, SegmentedControl, Skeleton, Table, THead, Td, Th, Tr } from "../components/ui";
+import { api, type CompletionCard, type CompletionSet } from "../../lib/api";
+import { QueryError } from "../../components/QueryState";
+import { useGame } from "../../lib/game";
+import { Badge, Button, Card, Checkbox, EmptyState, Input, SegmentedControl, Skeleton, Table, THead, Td, Th, Tr } from "../../components/ui";
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
