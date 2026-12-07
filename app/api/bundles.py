@@ -18,6 +18,17 @@ async def sale(body: BundleSaleIn):
     return await svc.sell(get_db(), body)
 
 
+@router.post("/purchase/preview")
+async def purchase_preview(body: BundlePurchaseIn):
+    """Reference value, shares, per-copy cost and what it replaces. Writes nothing."""
+    return await svc.preview_purchase(get_db(), body)
+
+
+@router.post("/purchase", status_code=201)
+async def purchase(body: BundlePurchaseIn):
+    return await svc.buy(get_db(), body)
+
+
 @router.get("")
 async def bundles(kind: str | None = Query(None, pattern="^(sale|purchase)$"), limit: int = Query(50, ge=1, le=500)):
     return await svc.list_bundles(get_db(), kind, limit)

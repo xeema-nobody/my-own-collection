@@ -8,8 +8,9 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import HTTPException
 
-from app.db.models import BundleSaleIn
+from app.db.models import BundlePurchaseIn, BundleSaleIn
 from app.game import current, gf
+from app.services import acquisition
 from app.services import collection as coll
 from app.services import copies, reservation
 from app.services import ownership as own
@@ -221,6 +222,106 @@ async def sell(db, body: BundleSaleIn) -> dict:
         raise HTTPException(500, f"bundle stopped half way ({len(applied)} of {len(plan['items'])} sold, record {out['id']} "
                                  f"is marked partial): {failure}")
     return out
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Purchase bundle (18C): one price paid for several stacks, split by reference value into each stack's cost.
+
+async def plan_purchase(db, body: BundlePurchaseIn) -> dict:
+    ids = [i.id for i in body.items]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(422, "the same stack is in the bundle twice")
+    stacks = await _load(db, ids)
+    present_ = [s for s in stacks.values() if s]
+    cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": list({s["card_id"] for s in present_})}},
+                                                       {"name": 1, "images": 1})}
+    values = {str(v["item"]["_id"]): v for v in await coll.valuate_items(db, present_)} if present_ else {}
+    rows: list[dict] = []
+    for inp in body.items:
+        it = stacks[inp.id]
+        row: dict = {"id": inp.id, "errors": []}
+        rows.append(row)
+        if it is None:
+            row["errors"].append(_err(409, "stack not found (deleted since the selection?)"))
+            row.update(name=None, quantity=0, weight=None, weight_source="missing")
+            continue
+        card = cards.get(it["card_id"])
+        q = it["quantity"]
+        v = values[inp.id]["value"]
+        if inp.weight is not None:
+            w, src = inp.weight, "manual"
+        elif v is not None:
+            w, src = round(v / q), "value"
+        else:
+            w, src = None, "missing"
+        if w is None:
+            row["errors"].append(_err(422, "no reference price: fetch it or type one"))
+        a = it.get("acquired") or {}
+        row.update(card_id=it["card_id"], name=_label(card, it), quantity=q, weight=w, weight_source=src,
+                   image=((card or {}).get("images") or {}).get("small"), ownership=own.of(it),
+                   replaces=a.get("price") if (a.get("price") or 0) > 0 else None,
+                   replaces_currency=a.get("currency", "EUR") if (a.get("price") or 0) > 0 else None)
+    reference = adjustment = None
+    if all(r["weight"] is not None for r in rows):
+        wt = [r["weight"] * r["quantity"] for r in rows]
+        if sum(wt) == 0 and not all(r["weight_source"] == "manual" for r in rows):
+            for r in rows:
+                r["errors"].append(_err(422, "all reference prices are 0: type them"))
+        else:
+            shares = allocate(body.total, wt)
+            for r, w, sh in zip(rows, wt, shares):
+                pc = per_copy(sh, r["quantity"])
+                r.update(weight_total=w, share=sh, per_copy=pc, rounding=sh - pc * r["quantity"])
+            reference = sum(wt)
+            adjustment = reference - body.total
+    errors = [{"id": r["id"], "name": r.get("name"), **e} for r in rows for e in r["errors"]]
+    return {"kind": "purchase", "items": rows, "total": body.total, "currency": body.currency,
+            "date": (body.date or datetime.now(timezone.utc).date()).isoformat(), "source": body.source, "note": body.note,
+            "reference_total": reference, "adjustment": adjustment,
+            "adjustment_pct": round(adjustment / reference * 100, 1) if reference else None,
+            "rounding": sum(r.get("rounding", 0) for r in rows) if reference is not None else None,
+            "replaces": sum(1 for r in rows if r.get("replaces") is not None),
+            "errors": errors, "ok": not errors}
+
+
+async def preview_purchase(db, body: BundlePurchaseIn) -> dict:
+    return await plan_purchase(db, body)
+
+
+async def buy(db, body: BundlePurchaseIn) -> dict:
+    """Validate first, then write each stack's cost through `acquisition.apply_patch` (logged, restorable) and the
+    bundle record. The per-copy cost is `round(share / quantity)`; the exact share stays in the record."""
+    plan = await plan_purchase(db, body)
+    if not plan["ok"]:
+        _raise(plan)
+    bid = ObjectId()
+    members, applied, status, failure = [], [], "ok", None
+    for r in plan["items"]:
+        try:
+            patch = {"type": "purchased", "price": r["per_copy"], "currency": body.currency, "date": plan["date"],
+                     "bundle_id": str(bid)}
+            if body.source is not None:
+                patch["source"] = body.source
+            done = await acquisition.apply_patch(db, ObjectId(r["id"]), patch, action="bundle")
+            if done is None:
+                raise HTTPException(409, "stack not found")
+        except Exception as e:   # noqa: BLE001 - recorded, then reported
+            status, failure = "partial", f"{r['name']}: {getattr(e, 'detail', e)}"
+            break
+        applied.append(r["id"])
+        members.append({"stack_id": r["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
+                        "weight": r["weight"], "weight_source": r["weight_source"], "share": r["share"],
+                        "per_copy": r["per_copy"], "replaced": r["replaces"]})
+    rec = {"_id": bid, "game": current(), "kind": "purchase", "status": status, "total": body.total, "currency": body.currency,
+           "date": plan["date"], "reference_total": plan["reference_total"], "adjustment": plan["adjustment"],
+           "source": body.source, "note": body.note, "members": members, "created_at": datetime.now(timezone.utc)}
+    if failure:
+        rec["error"] = failure
+    await db.collection_bundles.insert_one(rec)
+    if failure:
+        raise HTTPException(500, f"bundle stopped half way ({len(applied)} of {len(plan['items'])} stacks priced, record "
+                                 f"{bid} is marked partial): {failure}")
+    return present(rec) | {"applied": applied}
 
 
 def present(rec: dict) -> dict:

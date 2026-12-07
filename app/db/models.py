@@ -37,6 +37,7 @@ class Acquired(BaseModel):
     currency: str = "EUR"
     date: dt.date | None = None
     source: str | None = None  # where it was bought
+    bundle_id: str | None = None  # set when the cost came from a bundle purchase (Step 18)
 
 
 class AcquiredPatch(BaseModel):

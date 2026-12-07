@@ -11,7 +11,7 @@ from app.services import valuation_cache
 from app.db.models import Acquired
 
 TYPES = ("purchased", "pulled", "traded", "gift", "other")
-FIELDS = ("type", "price", "currency", "date", "source")
+FIELDS = ("type", "price", "currency", "date", "source", "bundle_id")
 
 
 def norm(a: dict | None) -> dict | None:
@@ -24,7 +24,10 @@ def norm(a: dict | None) -> dict | None:
 def merge_acquired(old: dict | None, patch: dict) -> dict:
     """Apply a partial patch (only keys present) over the existing acquired doc."""
     cur = norm(old) or Acquired().model_dump(mode="json")
-    return {**cur, **{k: v for k, v in patch.items() if k in FIELDS}}
+    out = {**cur, **{k: v for k, v in patch.items() if k in FIELDS}}
+    if "bundle_id" not in patch and ("price" in patch or "currency" in patch):
+        out["bundle_id"] = None   # a hand-typed cost is no longer the bundle's split
+    return out
 
 
 def weighted_merge(old: dict | None, new: dict | None, qty_old: int, qty_new: int) -> tuple[dict | None, bool]:
