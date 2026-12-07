@@ -97,7 +97,20 @@ Order rationale: 20A first (every later commit gets cheaper), 20B closes the one
 
 ## 7. Built / measured (filled by the implementation)
 
-_(empty until built)_
+### 7.1 Measurements (this VM, shared with other work; load average 7-17 during the runs, so compare ratios, not seconds)
+
+| | Before 20A (start of Step 20) | After 20A | After 20H |
+|---|---|---|---|
+| FE `all` (`scripts/test.sh fe all`) | 83 files / 484 tests, **122 s** (load 17; 1 flaky failure in `Collection.grading` under that load, passes alone); Step 19 recorded 84 s | 84 files / 487 tests, **83 s** (load 7), 0 failures | _(filled at the end)_ |
+| 10 slowest files before | Collection.grading 12.6 s, Scan 9.2 s, pages 6.0 s, Collection.list 5.2 s, bundle-copies 4.7 s, DeckCards 3.7 s, Collection.kinds 3.6 s, ListingPackDrawer 3.6 s, Reprice 3.3 s, bundle-purchase 3.1 s | | |
+| 10 slowest files after 20A | | Collection.list 3.3 s, pages 3.2 s, Collection.kinds 3.1 s, Collection.grading 2.9 s, nav 2.6 s, bundle-copies 2.6 s, DeckCards 2.2 s, Collection.cost 2.1 s, bundle-purchase 2.1 s, AddSealed 2.1 s | |
+| `Scan.test.tsx` / `CardWishlist.test.tsx` | 9.2 s / 6 s (real 3 s wait; `userEvent.type` delay) | 1.4 s / 0.6 s | |
+| Longest single test | 3.9 s (Worth grading preset) | below 3 s | |
+| Hook, commit with a type-only change in `lib/api.ts` | 70 test files selected (about 420 tests, 73 s) | **0 or few test files + tsc, 20 s** (a type no test mentions; a type some tests mention runs only those) | |
+| `vite build` initial JS chunk | 377.65 kB (gzip 121.30 kB) | unchanged (no runtime change) | |
+
+Target FE `all` <= 55 s **not met** on this VM (83 s at load 7): 84 files each import the whole app (import 30 s + environment 48 s of CPU time over 2 workers), the fake timers and the `userEvent` delay only removed the two outliers. The hook target (<= 40 s for a type-only `api` commit) is met.
+
 
 ## 8. Prompt for the implementation session
 
