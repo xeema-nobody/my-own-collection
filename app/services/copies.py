@@ -48,6 +48,35 @@ def listings_of(item: dict, copy: int) -> list[dict]:
     return [l for l in listings_all(item) if l["copy"] == copy]
 
 
+def published_platforms(item: dict) -> dict[int, list[str]]:
+    """{copy: sorted platforms of its listings} for the published (listed) copies only."""
+    st = copy_statuses(item)
+    return {c: sorted({l["platform"] for l in listings_of(item, c)}) for c, s in st.items() if s == "listed"}
+
+
+def default_copies(item: dict, n: int, platform: str | None = None) -> list[int]:
+    """The `n` copies a sale takes when the caller names none: copies published on `platform` first (ascending), then
+    copies published elsewhere (ascending), then unpublished copies from the top. Sorted, never more than the stack has."""
+    qty = item.get("quantity") or 1
+    n = max(0, min(n, qty))
+    pub = published_platforms(item)
+    first = [c for c in sorted(pub) if platform and platform in pub[c]]
+    second = [c for c in sorted(pub) if c not in first]
+    rest = [c for c in range(qty, 0, -1) if c not in pub]
+    return sorted((first + second + rest)[:n])
+
+
+def check_copies(wanted: list[int], qty: int) -> str | None:
+    """Error text for a list of copy numbers to take out of a stack of `qty` copies, or None."""
+    if not wanted:
+        return "copies must name at least one copy"
+    if len(set(wanted)) != len(wanted):
+        return "copies must not repeat a copy number"
+    if any(not 1 <= c <= qty for c in wanted):
+        return f"copies must be between 1 and {qty}"
+    return None
+
+
 def build(statuses: dict[int, str], listings: list[dict], now: datetime | None = None) -> dict | None:
     """The `sale` document for these copy statuses, or None when no copy is for sale."""
     active = {str(c): s for c, s in sorted(statuses.items()) if s and s != "none"}

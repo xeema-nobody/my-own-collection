@@ -103,9 +103,9 @@ async def test_partial_quantity_and_copy_level(db, client):
                             json=body([{"id": a, "copy": 2}, {"id": b, "quantity": 1}], 600))).json()
     assert pv["ok"] and pv["items"][0]["weight"] == 200 and pv["items"][0]["quantity"] == 1   # that copy's own listing
     assert [r["share"] for r in pv["items"]] == [171, 429]
-    # top two copies of a: average of their listings (300 + 400) / 2
+    # no copies named: the published copies first (all four are), lowest numbers: average of 100 and 200
     pv2 = (await client.post("/api/collection/bundles/sale/preview", json=body([{"id": a, "quantity": 2}], 100))).json()
-    assert pv2["items"][0]["weight"] == 350 and pv2["items"][0]["quantity"] == 2
+    assert pv2["items"][0]["weight"] == 150 and pv2["items"][0]["quantity"] == 2
     r = await client.post("/api/collection/bundles/sale", json=body([{"id": a, "copy": 2}, {"id": b, "quantity": 1}], 600))
     assert r.status_code == 201
     left = await db.collection_items.find_one({"card_id": "pokemon:a-1"})

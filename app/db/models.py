@@ -146,6 +146,13 @@ class RemoveIn(BaseModel):
     fees: int | None = Field(default=None, ge=0, description="cents, whole sale, sold only")
     shipping_paid: int | None = Field(default=None, ge=0, description="cents, whole sale, sold only")
     copy_no: int | None = Field(default=None, ge=1, alias="copy", description="remove exactly this copy (then quantity must be 1); none = the top copies")
+    copies: list[int] | None = Field(default=None, description="remove exactly these copy numbers (1-based, unique, within the stack; quantity, when sent, must equal their count)")
+
+    @model_validator(mode="after")
+    def _copies_match(self):
+        if self.copies is not None and "quantity" in self.model_fields_set and self.quantity != len(self.copies):
+            raise ValueError("quantity must equal the number of copies")
+        return self
 
 
 class BundleItemIn(BaseModel):
@@ -155,6 +162,7 @@ class BundleItemIn(BaseModel):
     id: str
     quantity: int | None = Field(default=None, ge=1)
     copy_no: int | None = Field(default=None, ge=1, alias="copy")
+    copies: list[int] | None = Field(default=None, description="sale: the exact copy numbers sold (1-based); none = the published copies first")
     weight: int | None = Field(default=None, ge=0, description="cents per copy")
 
 

@@ -64,20 +64,29 @@ async def _load(db, ids: list[str]) -> dict[str, dict | None]:
     return {i: found.get(i) for i in ids}
 
 
-def _sold_copies(it: dict, quantity: int | None, copy: int | None) -> tuple[set[int], str | None]:
-    """The copy numbers a sale takes (same rule as collection.remove) or an error text."""
+def _sold_copies(it: dict, inp, platform: str | None) -> tuple[list[int], str | None]:
+    """The copy numbers a sale takes (sorted) or an error text. Named `copies` win; `copy` is a one-copy alias; with
+    neither, `copies.default_copies` picks the published copies first (docs/bundles.md E1)."""
     q = it["quantity"]
-    if copy is not None:
-        if not 1 <= copy <= q:
-            return set(), f"copy must be between 1 and {q}"
-        if quantity not in (None, 1):
-            return set(), "a single copy is sold one at a time: quantity must be 1"
-        return {copy}, None
-    n = min(quantity or q, q)
-    return set(range(q - n + 1, q + 1)), None
+    if inp.copies is not None:
+        if inp.copy_no is not None:
+            return [], "give copy or copies, not both"
+        if (e := copies.check_copies(inp.copies, q)):
+            return [], e
+        if inp.quantity not in (None, len(inp.copies)):
+            return [], f"quantity ({inp.quantity}) must equal the number of copies ({len(inp.copies)})"
+        return sorted(inp.copies), None
+    if inp.copy_no is not None:
+        if not 1 <= inp.copy_no <= q:
+            return [], f"copy must be between 1 and {q}"
+        if inp.quantity not in (None, 1):
+            return [], "a single copy is sold one at a time: quantity must be 1"
+        return [inp.copy_no], None
+    n = min(inp.quantity or q, q)
+    return copies.default_copies(it, n, platform), None
 
 
-def _listing_weight(it: dict, sold: set[int]) -> int | None:
+def _listing_weight(it: dict, sold: list[int]) -> int | None:
     """Asking price per copy of the copies being sold: each copy's lowest listing, averaged over the listed ones."""
     per = []
     for c in sorted(sold):
@@ -89,6 +98,29 @@ def _listing_weight(it: dict, sold: set[int]) -> int | None:
 
 def _label(card: dict | None, it: dict) -> str:
     return (card or {}).get("name") or it["card_id"]
+
+
+async def _photo_counts(db, ids: list[str]) -> dict[str, dict[int, int]]:
+    """{stack_id: {copy: photos}} (a photo without a copy number is copy 1)."""
+    out: dict[str, dict[int, int]] = {}
+    if not ids:
+        return out
+    async for p in db.photos.find({"stack_id": {"$in": ids}}, {"stack_id": 1, "copy": 1}):
+        d = out.setdefault(p["stack_id"], {})
+        c = p.get("copy") or 1
+        d[c] = d.get(c, 0) + 1
+    return out
+
+
+def _copy_info(it: dict, photos: dict[int, int]) -> list[dict]:
+    """What the dialog shows per copy: published?, platforms, lowest asking price (base cents), photos."""
+    pub = copies.published_platforms(it)
+    out = []
+    for c in range(1, it["quantity"] + 1):
+        asks = [l["asking_base"] for l in copies.listings_of(it, c) if l.get("asking_base") is not None]
+        out.append({"copy": c, "published": c in pub, "platforms": pub.get(c, []),
+                    "ask": min(asks) if asks and c in pub else None, "photos": photos.get(c, 0)})
+    return out
 
 
 async def plan_sale(db, body: BundleSaleIn) -> dict:
@@ -103,6 +135,7 @@ async def plan_sale(db, body: BundleSaleIn) -> dict:
     present = [s for s in stacks.values() if s]
     values = {str(v["item"]["_id"]): v for v in await coll.valuate_items(db, present)} if present else {}
     held = await reservation.reserved_map(db)
+    photos = await _photo_counts(db, [i for i, s_ in stacks.items() if s_])
     rows: list[dict] = []
     for inp in body.items:
         it = stacks[inp.id]
@@ -110,13 +143,18 @@ async def plan_sale(db, body: BundleSaleIn) -> dict:
         rows.append(row)
         if it is None:
             row["errors"].append(_err(409, "stack not found (deleted since the selection?)"))
-            row.update(name=None, quantity=0, copy=None, weight=None, weight_source="missing")
+            row.update(name=None, quantity=0, copy=None, copies=[], weight=None, weight_source="missing")
             continue
         card = cards.get(it["card_id"])
-        sold, e = _sold_copies(it, inp.quantity, inp.copy_no)
+        sold, e = _sold_copies(it, inp, body.platform)
         qty = len(sold)
+        pub = copies.published_platforms(it)
+        info = _copy_info(it, photos.get(inp.id, {}))
         row.update(card_id=it["card_id"], stack_key=it.get("stack_key"), name=_label(card, it), quantity=qty, copy=inp.copy_no,
-                   stack_quantity=it["quantity"], image=((card or {}).get("images") or {}).get("small"))
+                   copies=sold, stack_quantity=it["quantity"], image=((card or {}).get("images") or {}).get("small"),
+                   available_copies=info, ambiguous=len(pub) > qty > 0,
+                   published_on=sorted({p for c in sold for p in pub.get(c, [])}),
+                   closes=[{"copy": c, "platforms": pub[c], "photos": info[c - 1]["photos"]} for c in sold if c in pub])
         if e:
             row["errors"].append(_err(422, e))
         if own.is_own(it):
@@ -136,8 +174,7 @@ async def plan_sale(db, body: BundleSaleIn) -> dict:
         row.update(weight=w, weight_source=src)
         a = it.get("acquired") or {}
         row["cost"] = a.get("price") if (a.get("price") or 0) > 0 and a.get("currency", "EUR") == body.currency else None
-        row["delist"] = sorted({l["platform"] for c in sold for l in copies.listings_of(it, c)
-                                if copies.copy_statuses(it).get(c) == "listed" and l["platform"] != body.platform})
+        row["delist"] = sorted({p for c in sold for p in pub.get(c, []) if p != body.platform})
     ok_rows = [r for r in rows if r["weight"] is not None]
     equal = False
     if len(ok_rows) == len(rows):
@@ -189,26 +226,28 @@ async def sell(db, body: BundleSaleIn) -> dict:
         _raise(plan)
     bid = ObjectId()
     now = datetime.now(timezone.utc)
-    members, delist, applied, realised = [], set(), [], []
+    members, delist, applied, realised, closed = [], set(), [], [], []
     status, failure = "ok", None
     for r, inp in zip(plan["items"], body.items):
         try:
             res = await coll.remove(
                 db, r["id"], quantity=r["quantity"], reason="sold", price=r["per_copy"], currency=body.currency,
                 date=body.date, note=body.note, platform=body.platform, fees=r["fees"], shipping_paid=r["shipping_paid"],
-                copy=inp.copy_no, bundle_id=str(bid), total=r["share"], bundle_share=r["fraction"])
+                copies=r["copies"], bundle_id=str(bid), total=r["share"], bundle_share=r["fraction"])
         except Exception as e:   # noqa: BLE001 - recorded, then reported
             status, failure = "partial", f"{r['name']}: {getattr(e, 'detail', e)}"
             break
         ex = await db.collection_exits.find_one({"bundle_id": str(bid), "stack_key": r["stack_key"]}, {"_id": 1},
                                                 sort=[("created_at", -1)])
         applied.append(r["id"])
+        if r["closes"]:
+            closed.append({"name": r["name"], "copies": [c["copy"] for c in r["closes"]], "platforms": r["published_on"]})
         delist.update(res["delist"])
         if res["realised"] is not None:
             realised.append(res["realised"])
         members.append({"stack_id": r["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
-                        "copy": inp.copy_no, "weight": r["weight"], "weight_source": r["weight_source"],
-                        "share": r["share"], "per_copy": r["per_copy"], "fees": r["fees"],
+                        "copy": inp.copy_no, "copies": r["copies"], "weight": r["weight"],
+                        "weight_source": r["weight_source"], "share": r["share"], "per_copy": r["per_copy"], "fees": r["fees"],
                         "shipping_paid": r["shipping_paid"], "exit_id": str(ex["_id"]) if ex else None})
     rec = {"_id": bid, "game": current(), "kind": "sale", "status": status, "total": body.total, "currency": body.currency,
            "date": plan["date"], "reference_total": plan["reference_total"], "adjustment": plan["adjustment"],
@@ -217,7 +256,8 @@ async def sell(db, body: BundleSaleIn) -> dict:
     if failure:
         rec["error"] = failure
     await db.collection_bundles.insert_one(rec)
-    out = present(rec) | {"realised": sum(realised) if realised else None, "delist": sorted(delist), "applied": applied}
+    out = present(rec) | {"realised": sum(realised) if realised else None, "delist": sorted(delist), "applied": applied,
+                                   "closed": closed}
     if failure:
         raise HTTPException(500, f"bundle stopped half way ({len(applied)} of {len(plan['items'])} sold, record {out['id']} "
                                  f"is marked partial): {failure}")
