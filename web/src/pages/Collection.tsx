@@ -17,7 +17,7 @@ import PresetBar from "../components/collection/PresetBar";
 import { FetchedCell, Value, detail, whyEstimated } from "../components/collection/parts";
 import { useListState } from "../hooks/useListState";
 import { useStoredState } from "../lib/storedState";
-import OwnershipSwitch from "../components/OwnershipSwitch";
+import { OwnershipSwitch } from "../components/OwnershipControl";
 import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
 import { BulkMoveToPlace } from "../components/MoveToPlace";
 import PlaceChips from "../components/PlaceChips";

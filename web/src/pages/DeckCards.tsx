@@ -7,7 +7,7 @@ import { QueryError } from "../components/QueryState";
 import ScanSession from "../components/scan/ScanSession";
 import PhoneLink from "../components/scan/PhoneLink";
 import AddFromSet from "../components/deck/AddFromSet";
-import OwnershipSwitch from "../components/OwnershipSwitch";
+import { OwnershipSwitch } from "../components/OwnershipControl";
 import { BulkMoveOwnership, MoveOwnership } from "../components/MoveOwnership";
 import type { OwnershipScope } from "../lib/ownership";
 import { BulkMoveToPlace } from "../components/MoveToPlace";

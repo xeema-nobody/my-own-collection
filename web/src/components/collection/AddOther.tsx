@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type AcquiredPatch } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import AcquiredForm from "../AcquiredForm";
-import OwnershipPick from "../OwnershipPick";
+import { OwnershipPick } from "../OwnershipControl";
 import PlacePicker from "../PlacePicker";
 import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";

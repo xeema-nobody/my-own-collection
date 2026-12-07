@@ -3,7 +3,7 @@ import { money, type Acquired, type ScanCard, type ScanSlab } from "../../lib/ap
 import { CONDITIONS, CONDITION_HELP, GRADERS, LANGUAGES, parseSlabGrade, type Choice } from "../../lib/scan";
 import AcquiredForm from "../AcquiredForm";
 import { variantLabel } from "../../lib/variants";
-import OwnershipPick from "../OwnershipPick";
+import { OwnershipPick } from "../OwnershipControl";
 import { useOwnership, type Ownership } from "../../lib/ownership";
 import { Badge, Button, Field, Input, Select, Stepper } from "../ui";
 

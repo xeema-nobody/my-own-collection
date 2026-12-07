@@ -3,8 +3,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../test/utils";
 import { loadOwnership, saveOwnership, useOwnership } from "../lib/ownership";
-import OwnershipPick from "./OwnershipPick";
-import OwnershipSwitch from "./OwnershipSwitch";
+import { OwnershipPick } from "./OwnershipControl";
+import { OwnershipSwitch } from "./OwnershipControl";
 import { BulkMoveOwnership, MoveOwnership } from "./MoveOwnership";
 
 beforeEach(() => localStorage.clear());

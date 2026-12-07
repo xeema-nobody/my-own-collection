@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { money, type ScanCard } from "../../lib/api";
 import { LANGUAGES, loadDeckCopies } from "../../lib/scan";
-import OwnershipPick from "../OwnershipPick";
+import { OwnershipPick } from "../OwnershipControl";
 import { variantLabel } from "../../lib/variants";
 import { useOwnership, type Ownership } from "../../lib/ownership";
 import { Badge, Button, Field, Select, Stepper } from "../ui";

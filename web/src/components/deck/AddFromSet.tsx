@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type DeckBulkItem } from "../../lib/api";
 import { QueryError } from "../QueryState";
-import OwnershipPick from "../OwnershipPick";
+import { OwnershipPick } from "../OwnershipControl";
 import PlacePicker from "../PlacePicker";
 import { usePlacePick } from "../../lib/place";
 import { useOwnership } from "../../lib/ownership";

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import { api, money } from "../lib/api";
 import { requestPriceFetch } from "../lib/autoFetch";
-import OwnershipPick from "./OwnershipPick";
+import { OwnershipPick } from "./OwnershipControl";
 import PlacePicker from "./PlacePicker";
 import { usePlacePick } from "../lib/place";
 import { useOwnership } from "../lib/ownership";

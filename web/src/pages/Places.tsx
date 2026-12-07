@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { api, money, PLACE_TYPES, type PlaceNode, type PlaceType } from "../lib/api";
 import { placeOptions } from "../lib/place";
 import { errorText, QueryError } from "../components/QueryState";
-import OwnershipSwitch from "../components/OwnershipSwitch";
+import { OwnershipSwitch } from "../components/OwnershipControl";
 import type { OwnershipScope } from "../lib/ownership";
 import { Badge, Button, Card, EmptyState, Field, Input, Section, SegmentedControl, Select, Skeleton, Table, THead, Td, Th, Tr, cx } from "../components/ui";
 import { afterStackChange } from "../lib/invalidate";
