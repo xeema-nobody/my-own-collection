@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { money, type BundlePreview, type BundlePreviewItem } from "../../lib/api";
-import { Badge, Button, Input, Table, THead, Th } from "../ui";
+import { Badge, Button, MoneyInput, Table, THead, Th } from "../ui";
 
 export const SOURCE_LABEL: Record<string, string> = { listing: "Listed", value: "Our price", manual: "Typed", missing: "No price" };
 
@@ -14,7 +14,7 @@ export function WeightInput({ label, width, value, placeholder, source, onChange
   label: string; width: string; value: string; placeholder: string; source?: BundlePreviewItem["weight_source"]; onChange: (v: string) => void;
 }) {
   return <div className="flex items-center justify-end gap-2">
-    <div className={width}><Input aria-label={label} className="text-right" inputMode="decimal" value={value} placeholder={source === "missing" ? placeholder : ""} onChange={(e) => onChange(e.target.value)} /></div>
+    <div className={width}><MoneyInput aria-label={label} className="text-right" value={value} placeholder={source === "missing" ? placeholder : ""} onChange={onChange} /></div>
     {source && <Badge tone={source === "missing" ? "warn" : source === "manual" ? "accent" : "neutral"}>{SOURCE_LABEL[source]}</Badge>}
   </div>;
 }

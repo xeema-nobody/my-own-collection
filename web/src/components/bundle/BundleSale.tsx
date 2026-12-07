@@ -3,7 +3,7 @@ import { api, money, type AvailableCopy, type BundleItemIn, type BundleSaleBody,
 import { PLATFORMS } from "../collection/platforms";
 import { useBundleDialog } from "../../hooks/useBundlePreview";
 import { centsToInput, parseEuros } from "../../lib/money";
-import { Field, Input, Modal, Select, Td, Tr } from "../ui";
+import { Field, Input, MoneyInput, Modal, Select, Td, Tr } from "../ui";
 import { Adjustment, BundleFooter, BundleTable, PreviewError, WeightInput } from "./BundleTable";
 import { BundleResult } from "./BundleResult";
 
@@ -84,10 +84,10 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
           return <li key={m.stack_id}>{m.name}{multi && ` ${m.copies!.length === 1 ? "copy" : "copies"} ${m.copies!.join(", ")}`}
             {closed ? `: ${closed.platforms.map(cap).join(" + ")} listing closed here, ${multi ? "copy leaves" : "card leaves"} the collection` : multi ? ": copy leaves the collection" : ""} ({money(m.share)})</li>; })} /> : <div className="space-y-4 text-sm">
         <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Field label="Buyer pays, whole bundle (EUR)"><Input aria-label="Bundle total" inputMode="decimal" value={total} onChange={(e) => { setTotalTyped(true); setTotal(e.target.value); }} placeholder="12.00" /></Field>
+          <MoneyInput label="Buyer pays, whole bundle (EUR)" aria-label="Bundle total" value={total} onChange={(v) => { setTotalTyped(true); setTotal(v); }} placeholder="12.00" />
           <Field label="Platform"><Select aria-label="Platform" value={platform} onChange={(v) => setPlatform((v || "vinted") as Platform)} options={PLATFORMS} /></Field>
-          <Field label="Fees (EUR)"><Input aria-label="Fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} /></Field>
-          <Field label="Shipping paid (EUR)"><Input aria-label="Shipping paid" inputMode="decimal" value={ship} onChange={(e) => setShip(e.target.value)} /></Field>
+          <MoneyInput label="Fees (EUR)" aria-label="Fees" value={fees} onChange={setFees} />
+          <MoneyInput label="Shipping paid (EUR)" aria-label="Shipping paid" value={ship} onChange={setShip} />
           <Field label="Date"><Input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Note"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="offer 10, counter 12" /></Field>
         </div>

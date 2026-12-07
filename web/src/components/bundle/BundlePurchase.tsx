@@ -4,7 +4,7 @@ import { api, money, type BundleItemIn, type BundlePurchaseBody } from "../../li
 import { usePriceFetchJob } from "../../lib/fetchJob";
 import { useBundleDialog } from "../../hooks/useBundlePreview";
 import { centsToInput, parseEuros } from "../../lib/money";
-import { Button, Field, Input, Modal, Td, Tr } from "../ui";
+import { Button, Field, Input, MoneyInput, Modal, Td, Tr } from "../ui";
 import { Adjustment, BundleFooter, BundleTable, PreviewError, WeightInput } from "./BundleTable";
 import { BundleResult } from "./BundleResult";
 
@@ -48,7 +48,7 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
       {result ? <BundleResult message={<>Cost set on {result.members.length} stacks from one payment of {money(result.total)}. Each change is in the stack's edit history (action "bundle") and can be restored.</>}
         members={result.members.map((m) => <li key={m.stack_id}>{m.name}: {money(m.per_copy)} per copy</li>)} /> : <div className="space-y-4 text-sm">
         <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Paid for the bundle (EUR)"><Input aria-label="Paid for the bundle" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="50.00" /></Field>
+          <MoneyInput label="Paid for the bundle (EUR)" aria-label="Paid for the bundle" value={total} onChange={setTotal} placeholder="50.00" />
           <Field label="Date"><Input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Bought from"><Input aria-label="Source" maxLength={100} value={source} onChange={(e) => setSource(e.target.value)} placeholder="Vinted, shop, friend" /></Field>
           <Field label="Note"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
@@ -68,8 +68,8 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
               <Td num>{r.quantity}</Td>
               <Td num><WeightInput label={`Reference price of ${r.name}`} width="w-24" value={w} placeholder="no price" source={x?.weight_source} onChange={(v) => setWeights({ ...weights, [r.id]: v })} />
                 {x?.weight_source === "missing" && r.manual && <div className="mt-1 flex items-center justify-end gap-2">
-                  <Input aria-label={`Unit price of ${r.name}`} className="w-24 text-right" inputMode="decimal" value={unit[r.id] ?? ""} placeholder="unit price"
-                    onChange={(e) => setUnit({ ...unit, [r.id]: e.target.value })} />
+                  <MoneyInput aria-label={`Unit price of ${r.name}`} className="w-24 text-right" value={unit[r.id] ?? ""} placeholder="unit price"
+                    onChange={(v) => setUnit({ ...unit, [r.id]: v })} />
                   <Button size="sm" variant="secondary" disabled={parseEuros(unit[r.id] ?? "") === null || saveUnit.isPending}
                     aria-label={`Save price of ${r.name}`} onClick={() => saveUnit.mutate({ id: r.id, c: parseEuros(unit[r.id] ?? "")! })}>Save price</Button></div>}
               </Td>
