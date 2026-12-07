@@ -4,11 +4,13 @@ import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
 import { alertsApi } from "./api/alerts";
 import { bundlesApi } from "./api/bundles";
+import { photosApi } from "./api/photos";
 import { placesApi } from "./api/places";
 import { tradeApi } from "./api/trade";
 import { wishlistApi } from "./api/wishlist";
 export * from "./api/alerts";
 export * from "./api/bundles";
+export * from "./api/photos";
 export * from "./api/places";
 export * from "./api/trade";
 export * from "./api/types";
@@ -112,7 +114,6 @@ export type JaImportStatus = { state: "idle" | "running" | "done" | "partial" | 
 export type ScanCert = { cert: CertInfo; cards: ScanCard[]; how_exact: "exact" | "likely" | "possible" | "none"; needs_confirm: boolean; cached: boolean; report_url: string | null; warnings?: { code: string; text: string }[] };
 export type ScanIdentify = { text: string; confidence: "high" | "medium" | "low" | "none"; names: string[]; total: number; cards: ScanCard[]; read?: ScanRead | null; exact?: boolean; slab?: ScanSlab | null; detected?: boolean; cert?: ScanCert | null };
 export type ScanSearch = { total: number; page: number; cards: ScanCard[] };
-export const photoUrl = (id: string, size: "full" | "thumb" = "full") => `${BASE}/api/photos/${id}?size=${size}`;
 export type ScanAdded = { label: string; stack: { id: string; quantity: number; type_conflict?: boolean; duplicate?: boolean }; event: ScanEvent };
 export type ScanEvent = { id: string; at: string; kind?: "add" | "undo"; card_id: string; label: string; quantity_added: number; quantity_after: number; type_conflict: boolean;
   condition?: string | null; language?: string | null; grading?: unknown; session_id?: string | null; undoes?: string | null };
@@ -246,6 +247,7 @@ export const api = {
   ...wishlistApi,
   ...placesApi,
   ...alertsApi,
+  ...photosApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -308,7 +310,6 @@ export const api = {
   publishRemoveVinted: (itemId: string) => req<{ item_id: string; removed_entries: number; dropped_listings: number }>(`/api/publish/stack/${encodeURIComponent(itemId)}/remove`, { method: "POST" }),
   publishMarkPublished: (id: string, url: string) => req<PublishEntry>(`/api/publish/queue/${id}/result`, post({ state: "published", url })),
   publishAct: (id: string, act: "cancel" | "retry" | "release") => req<PublishEntry>(`/api/publish/queue/${id}/${act}`, { method: "POST" }),
-  photosZipUrl: (id: string, copy?: number) => `${BASE}/api/collection/${id}/photos.zip${qs({ copy })}`,
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
@@ -370,15 +371,8 @@ export const api = {
   jaImport: (set: string) => req<{ started: boolean; set: string }>("/api/scan/ja/import" + qs({ set }), { method: "POST" }),
   jaImportStatus: () => req<JaImportStatus>("/api/scan/ja/import"),
   scanLookup: (number: string, set?: string) => req<ScanIdentify>("/api/scan/lookup" + qs({ number, set: set || undefined })),
-  photos: (stackId: string) => req<Photo[]>(`/api/collection/${stackId}/photos`),
-  uploadPhoto: (stackId: string, photo: Blob, kind: PhotoKind = "other", copy?: number) =>
-    req<Photo>(`/api/collection/${stackId}/photos` + qs({ kind, copy }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
   scanPhoto: (stackId: string, photo: Blob, kind: PhotoKind = "other") =>
     req<Photo>("/api/scan/photo" + qs({ stack_id: stackId, kind }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
-  patchPhoto: (id: string, b: { kind?: PhotoKind; cover?: boolean; position?: number }) =>
-    req<Photo>(`/api/photos/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
-  deletePhoto: (id: string) => req<void>(`/api/photos/${id}`, { method: "DELETE" }),
-  photoStats: () => req<{ count: number; bytes: number }>("/api/photos/stats"),
   scanUndo: (eventId: string) => req<ScanUndone>("/api/scan/undo", post({ event_id: eventId })),
   scanAddDeck: (b: { card_id: string; variant: string | null; language: string; quantity: number; ownership?: "own" | "selling" }, sessionId?: string | null) =>
     req<ScanAdded>("/api/scan/add-deck" + qs({ session_id: sessionId }), post(b)),
