@@ -9,7 +9,6 @@ import { api, getApiGame, setApiGame } from "./api";
 
 const ONE = { default: "pokemon", games: [{ id: "pokemon", label: "Pokémon", decks: true }] };
 const TWO = { default: "pokemon", games: [{ id: "pokemon", label: "Pokémon", decks: true }, { id: "fake", label: "Fake game", decks: false }] };
-const base = { "/api/alerts/unread-count": { count: 0 }, "/api/admin/fetcher-status": { up: false } };
 
 function Probe() {
   const { game, setGame } = useGame();
@@ -65,14 +64,14 @@ describe("GameProvider", () => {
 
 describe("nav", () => {
   it("hides the selector with one game and shows Decks", async () => {
-    mockApi({ ...base, "/api/games": ONE });
+    mockApi({ "/api/games": ONE });
     renderPage(<GameProvider><App /></GameProvider>);
     expect(await screen.findByRole("link", { name: "Decks" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Game" })).not.toBeInTheDocument();
   });
   it("shows the selector with two games and hides the Pokémon-only items for a game without decks", async () => {
     localStorage.setItem("moc.game", "fake");
-    mockApi({ ...base, "/api/games": TWO });
+    mockApi({ "/api/games": TWO });
     renderPage(<GameProvider><App /></GameProvider>, "/collection/singles");
     expect(await screen.findByRole("combobox", { name: "Game" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("link", { name: "Decks" })).not.toBeInTheDocument());
@@ -81,7 +80,7 @@ describe("nav", () => {
   });
   it("a direct deck URL is not found in a game without decks", async () => {
     localStorage.setItem("moc.game", "fake");
-    mockApi({ ...base, "/api/games": TWO });
+    mockApi({ "/api/games": TWO });
     renderPage(<GameProvider><App /></GameProvider>, "/decks");
     await waitFor(() => expect(within(document.body).queryByRole("heading", { name: /not found/i }) ?? screen.queryByText(/not found/i)).toBeTruthy());
   });
@@ -95,7 +94,7 @@ const MTG = {
 
 describe("selector with planned games", () => {
   it("shows the selector for one enabled game when others are planned, and lists them as soon", async () => {
-    mockApi({ ...base, "/api/games": { default: "pokemon", games: [{ id: "pokemon", label: "Pokémon", decks: true, deck_cards: true }], planned: MTG.planned } });
+    mockApi({ "/api/games": { default: "pokemon", games: [{ id: "pokemon", label: "Pokémon", decks: true, deck_cards: true }], planned: MTG.planned } });
     renderPage(<GameProvider><App /></GameProvider>);
     await userEvent.click(await screen.findByRole("combobox", { name: "Game" }));
     const soon = await screen.findByRole("option", { name: /Yu-Gi-Oh!.*soon/i });
@@ -108,14 +107,14 @@ describe("selector with planned games", () => {
 describe("a game with deck cards but no deck builder (MTG)", () => {
   it("shows Deck cards and a Decks link", async () => {
     localStorage.setItem("moc.game", "mtg");
-    mockApi({ ...base, "/api/games": MTG });
+    mockApi({ "/api/games": MTG });
     renderPage(<GameProvider><App /></GameProvider>, "/decks");
     expect(await screen.findByRole("link", { name: "Deck cards" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Decks" })).toBeInTheDocument();
   });
   it("Decks shows a coming-soon page, not the deck builder", async () => {
     localStorage.setItem("moc.game", "mtg");
-    mockApi({ ...base, "/api/games": MTG });
+    mockApi({ "/api/games": MTG });
     renderPage(<GameProvider><App /></GameProvider>, "/decks");
     expect(await screen.findByRole("heading", { name: /decks are coming soon/i })).toBeInTheDocument();
   });

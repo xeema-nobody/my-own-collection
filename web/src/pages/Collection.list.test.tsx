@@ -18,7 +18,7 @@ const facets = { sets: [{ value: "base1", label: "Base Set", count: 2 }], rariti
 
 const calls = (fn: ReturnType<typeof mockApi>) => fn.mock.calls.map((c) => String(c[0]));
 const setup = (extra: Record<string, unknown> = {}) => mockApi({
-  "/api/collection/summary": summary, "/api/dashboard/history": [], "/api/collection/facets": facets, "/api/collection/presets": [],
+  "/api/collection/summary": summary, "/api/collection/facets": facets, "/api/collection/presets": [],
   "/api/collection": { items: [row("s1"), row("s2")], total: 2, totals }, ...extra });
 
 beforeEach(() => localStorage.clear());

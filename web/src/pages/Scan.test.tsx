@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../test/utils";
 import Scan from "./Scan";
@@ -22,6 +22,7 @@ async function scanPhoto() {
 
 describe("Scan page", () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.useRealTimers());
 
   it("without a camera API it offers the phone's own camera, and never adds before the last tap", async () => {
     const api = mockApi({ "POST /api/scan/identify": IDENT, "POST /api/scan/add": { label: "Charizard, Base", stack: { id: "s1", quantity: 1 }, event: {} } });
@@ -141,13 +142,15 @@ describe("Scan page", () => {
   it("the phone toggle wins mid-session; only a NEW session id re-applies the laptop's mode", async () => {
     let sess = { id: "s1", created_at: "", mode: "slab" };
     mockApi({ "GET /api/scan/session": () => ({ session: sess }) });
-    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true }); // the 2.5 s session poll runs on fake time instead of a real 3 s wait
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderPage(<Scan />, "/scan");
     await waitFor(() => expect(screen.getByRole("radio", { name: "Scan slab" })).toHaveAttribute("aria-checked", "true"));
     await user.click(screen.getByRole("radio", { name: "Scan raw" }));
-    await new Promise((r) => setTimeout(r, 3000)); // at least one more poll of the same session
+    await act(() => vi.advanceTimersByTimeAsync(3000)); // at least one more poll of the same session
     expect(screen.getByRole("radio", { name: "Scan raw" })).toHaveAttribute("aria-checked", "true");
     sess = { id: "s2", created_at: "", mode: "slab" };
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     await waitFor(() => expect(screen.getByRole("radio", { name: "Scan slab" })).toHaveAttribute("aria-checked", "true"), { timeout: 5000 });
     expect(localStorage.getItem("scan.mode")).toBe("raw"); // only the user's own tap was saved
   }, 15000);
@@ -155,9 +158,11 @@ describe("Scan page", () => {
   it("a session that goes away leaves the mode as it is", async () => {
     let sess: object | null = { id: "s1", created_at: "", mode: "slab" };
     mockApi({ "GET /api/scan/session": () => ({ session: sess }) });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     renderPage(<Scan />, "/scan");
     await waitFor(() => expect(screen.getByRole("radio", { name: "Scan slab" })).toHaveAttribute("aria-checked", "true"));
     sess = null;
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     await waitFor(() => expect(screen.queryByText(/Linked to your computer/)).toBeNull(), { timeout: 5000 });
     expect(screen.getByRole("radio", { name: "Scan slab" })).toHaveAttribute("aria-checked", "true");
   }, 15000);

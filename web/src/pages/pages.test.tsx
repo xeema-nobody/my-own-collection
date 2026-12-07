@@ -23,7 +23,7 @@ describe("Collection", () => {
     expect(await screen.findByText(/Nothing here/)).toBeInTheDocument();
   });
   it("API error shows alert", async () => {
-    mockApi({ "/api/collection/summary": down, "/api/collection": down, "/api/dashboard/history": [] });
+    mockApi({ "/api/collection/summary": down, "/api/collection": down });
     renderPage(<Collection />);
     expect(await screen.findAllByRole("alert")).toHaveLength(2);
     expect(screen.getAllByText(/db down/).length).toBe(2);
@@ -33,7 +33,7 @@ describe("Collection", () => {
 describe("Dashboard", () => {
   const ok = {
     "/api/collection/summary": { ...summary, cards: 3, distinct: 2, value: 10000, cost: 8000, pl: 2000, needs_price: 1, value_by_kind: { sold: 5000 }, by_source: {} },
-    "/api/dashboard/history": [], "/api/dashboard/breakdown": [{ name: "Base Set", value: 7500 }, { name: "Jungle", value: 2500 }],
+    "/api/dashboard/breakdown": [{ name: "Base Set", value: 7500 }, { name: "Jungle", value: 2500 }],
     "/api/dashboard/movers": { up: [{ card_id: "c1", name: "Pikachu", grade_key: "raw", kind: "market", source: "x", match: "exact", from: 100, to: 150, pct: 50 }], down: [] },
     "/api/collection": { items: [{ id: "1", card_id: "c9", card: { name: "Charizard" }, condition: "NM", quantity: 1, value: 9000, price_kind: "sold" }], total: 1 },
     "/api/jobs": [],
@@ -197,7 +197,7 @@ describe("Alerts 'N new' label", () => {
 });
 
 describe("Settings", () => {
-  const routes = { "/api/admin/status": { base_currency: "EUR", scheduler_enabled: false, price_sources: [] }, "/api/sets": [], "/api/admin/jobs": [], "/api/admin/fetcher-status": { up: false } };
+  const routes = { "/api/admin/status": { base_currency: "EUR", scheduler_enabled: false, price_sources: [] }, "/api/sets": [] };
   const pick = async () => {
     await userEvent.upload(document.querySelector('input[type="file"]')!, new File(["{}"], "c.json"));
     await userEvent.click(screen.getByRole("button", { name: "Import" }));
@@ -269,7 +269,6 @@ const row = (over: object = {}) => ({ id: "s1", card_id: "pokemon:a-1", quantity
 
 describe("Collection table", () => {
   const routes = (calls: string[]) => ({ "/api/collection/summary": { ...summary, cards: 2, distinct: 1, value: 5000, cost: 3000, pl: 2000 },
-    "/api/dashboard/history": [],
     "/api/collection": (_: unknown) => { calls.push("list"); return { items: [row()], total: 120 }; } });
   it("shows P/L, paging and sends sort + page to the API", async () => {
     const calls: string[] = [];
@@ -293,7 +292,7 @@ describe("Collection table", () => {
     expect(screen.getByRole("link", { name: /Create alert/ })).toHaveAttribute("href", "/alerts?stack=s1");
   });
   it("filters with no match say so", async () => {
-    mockApi({ "/api/collection/summary": summary, "/api/dashboard/history": [], "/api/collection": { items: [], total: 0 } });
+    mockApi({ "/api/collection/summary": summary, "/api/collection": { items: [], total: 0 } });
     renderPage(<Collection kind="slabs" />, "/?grader=PSA");
     expect(await screen.findByText(/No stacks match these filters/)).toBeInTheDocument();
   });
@@ -302,7 +301,7 @@ describe("Collection table", () => {
 describe("Collection needs price", () => {
   it("banner explains uncounted slabs and offers bulk fetch", async () => {
     mockApi({ "/api/collection/summary": { ...summary, slabs: { ...(summary as any).slabs, unpriced: 1, needs_price: 1, ref_raw_value: 8248 } },
-      "/api/collection": { items: [], total: 0 }, "/api/dashboard/history": [], "/api/admin/jobs": [], "/api/admin/fetcher-status": { up: true } });
+      "/api/collection": { items: [], total: 0 }, "/api/admin/fetcher-status": { up: true } });
     renderPage(<Collection kind="slabs" />);
     expect(await screen.findByText(/not counted in Value or P\/L/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fetch missing prices" })).toBeEnabled();

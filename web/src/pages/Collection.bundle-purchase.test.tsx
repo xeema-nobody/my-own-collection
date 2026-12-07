@@ -29,7 +29,7 @@ const preview = (init?: RequestInit) => {
 };
 
 const setup = (extra: Record<string, unknown> = {}) => mockApi({
-  "/api/collection/summary": summary, "/api/dashboard/history": [], "/api/admin/jobs": [],
+  "/api/collection/summary": summary,
   "/api/collection": { items: [row("s1", "pokemon:a-1"), row("s2", "pokemon:a-2", { acquired: { type: "purchased", price: 400, currency: "EUR", bundle_id: "b0" } }),
     row("s3", "pokemon:a-3", { card: { kind: "other" } })], total: 3 },
   "POST /api/collection/bundles/purchase/preview": preview, ...extra });
