@@ -388,6 +388,11 @@ async def remove_many(db, ids: list[str], reason: str = "removed", note: str | N
 async def exits(db, limit: int = 100, card_id: str | None = None) -> list[dict]:
     """Recent exits with a card label, newest first. `card_id` keeps one card's history (the stack drawer's Sold list)."""
     rows = [r async for r in db.collection_exits.find(gf(**({"card_id": card_id} if card_id else {}))).sort("created_at", -1).limit(limit)]
+    return await exit_views(db, rows)
+
+
+async def exit_views(db, rows: list[dict]) -> list[dict]:
+    """Exit documents as API rows (card label, computed net); shared by `exits` and the Sold list (`services/sold.py`)."""
     cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": list({r["card_id"] for r in rows})}},
                                                        {"name": 1, "number": 1, "set.name": 1, "images": 1})}
     out = []
