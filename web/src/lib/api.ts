@@ -4,6 +4,7 @@ import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
 import { alertsApi } from "./api/alerts";
 import { bundlesApi } from "./api/bundles";
+import { mysteryApi } from "./api/mystery";
 import { photosApi } from "./api/photos";
 import { placesApi } from "./api/places";
 import { publishApi } from "./api/publish";
@@ -12,6 +13,7 @@ import { tradeApi } from "./api/trade";
 import { wishlistApi } from "./api/wishlist";
 export * from "./api/alerts";
 export * from "./api/bundles";
+export * from "./api/mystery";
 export * from "./api/photos";
 export * from "./api/places";
 export * from "./api/publish";
@@ -133,17 +135,6 @@ export type ListingState = "draft" | "queued" | "listed" | "sold";
 export type DeckListing = { id: string; kind: ListingKind; deck_ids: string[]; decks: { id: string; name: string | null }[]; level: DeckLevel | null; discount_pct: number;
   title: string; description: string; price: number; currency: string; category: string; parcel: "small" | "medium" | "large"; condition: string;
   state: ListingState; url: string | null; photos: number; suggestion?: Record<string, unknown> };
-export type MysteryType = "booster" | "box";
-export type MysteryState = "active" | "queued" | "listed" | "sold";
-export type MysteryPickIn = { source: "collection" | "deck"; stack_id: string; quantity: number };
-export type MysteryPickOut = MysteryPickIn & { card_id: string; name: string; unit_value: number };
-export type MysteryProposal = { picks: MysteryPickOut[]; total: number; ratio: number; reached: boolean; seed: number; pool: number; pool_copies: number; ratio_min: number; ratio_max: number };
-export type MysteryItem = { source: "collection" | "deck"; stack_id: string; card_id: string; name: string; kind: string; quantity: number; unit_value: number | null };
-export type MysteryProduct = { id: string; type: MysteryType; price: number; currency: string; state: MysteryState; include_slabs: boolean; stack_id: string; card_id: string;
-  title: string; description: string; category: string; condition: string; parcel: "small" | "medium" | "large"; url: string | null; items: MysteryItem[]; copies: number;
-  contents_value: number; unpriced_items: number; ratio: number | null; photos: number; created_at: string; updated_at: string };
-export type MysteryCandidate = { source: "collection" | "deck"; stack_id: string; card_id: string; name: string; free: number; unit_value: number };
-export type MysterySettings = { ratio_min: number; ratio_max: number };
 export type DeckSaleSettings = { factor: number; floor_beginner: number; floor_intermediate: number; floor_advanced: number };
 export type DeckExit = { id: string; listing_id: string; kind: ListingKind; title: string; price: number; fees: number | null; shipping_paid: number | null; realised: number;
   date: string; platform: string; decks: { name: string; level: DeckLevel; value: number | null; cards: { name: string; quantity: number }[] }[] };
@@ -204,6 +195,7 @@ export const api = {
   ...photosApi,
   ...publishApi,
   ...scanApi,
+  ...mysteryApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -335,24 +327,6 @@ export const api = {
   candPlaytestAct: (c: DeckProposal, state: PlaytestState, action: PlaytestAction, slot?: number) =>
     req<{ state: PlaytestState }>("/api/decks/proposals/playtest/act", post({ candidate: candBody(c), state, action, slot })),
   candPlaytestStats: (c: DeckProposal, n: number) => req<PlaytestStats>("/api/decks/proposals/playtest/stats", post({ candidate: candBody(c), n })),
-  mysterySettings: () => req<MysterySettings>("/api/mystery/settings"),
-  mysterySettingsPut: (b: MysterySettings) => req<MysterySettings>("/api/mystery/settings", { method: "PUT", body: JSON.stringify(b) }),
-  mysteryPropose: (b: { type: MysteryType; price: number; include_slabs?: boolean; seed?: number; ratio_min?: number; ratio_max?: number }) =>
-    req<MysteryProposal>("/api/mystery/propose", post(b)),
-  mysteryList: () => req<MysteryProduct[]>("/api/mystery"),
-  mysteryGet: (id: string) => req<MysteryProduct>(`/api/mystery/${id}`),
-  mysteryCreate: (b: { type: MysteryType; price: number; include_slabs?: boolean; picks: MysteryPickIn[] }) => req<MysteryProduct>("/api/mystery", post(b)),
-  mysteryPatch: (id: string, b: Partial<Pick<MysteryProduct, "title" | "description" | "price" | "category" | "parcel" | "condition" | "url">>) =>
-    req<MysteryProduct>(`/api/mystery/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
-  mysteryRedraft: (id: string) => req<MysteryProduct>(`/api/mystery/${id}/redraft`, { method: "POST" }),
-  mysteryCandidates: (id: string, q?: string) => req<MysteryCandidate[]>(`/api/mystery/${id}/candidates` + qs({ q })),
-  mysteryAddItems: (id: string, picks: MysteryPickIn[]) => req<MysteryProduct>(`/api/mystery/${id}/items`, post({ picks })),
-  mysteryRemoveItems: (id: string, picks: MysteryPickIn[]) => req<MysteryProduct>(`/api/mystery/${id}/items/remove`, post({ picks })),
-  mysteryDissolve: (id: string) => req<{ dissolved: boolean; copies: number }>(`/api/mystery/${id}/dissolve`, { method: "POST" }),
-  mysteryQueue: (id: string) => req<{ id: string; mode: string }>(`/api/mystery/${id}/queue`, { method: "POST" }),
-  mysteryPhotos: (id: string) => req<Photo[]>(`/api/mystery/${id}/photos`),
-  uploadMysteryPhoto: (id: string, photo: Blob, kind: PhotoKind = "other") =>
-    req<Photo>(`/api/mystery/${id}/photos` + qs({ kind }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),
   deckListings: () => req<DeckListing[]>("/api/deck-listings"),
   deckListingCreate: (b: { kind: ListingKind; deck_ids: string[]; level?: DeckLevel; discount_pct?: number }) => req<DeckListing>("/api/deck-listings", post(b)),
   deckListingPatch: (id: string, b: Partial<Pick<DeckListing, "title" | "description" | "price" | "discount_pct" | "category" | "parcel" | "condition" | "url">>) =>
