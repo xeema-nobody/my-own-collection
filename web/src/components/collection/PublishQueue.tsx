@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PublishEntry } from "../../lib/api";
 import { Button, Checkbox, Input, Skeleton } from "../ui";
+import { afterListingChange } from "../../lib/invalidate";
 
 export type QueueAct = "cancel" | "retry" | "release";
 const STATE_LABEL: Record<string, string> = { confirmed: "Waiting", publishing: "Publishing", published: "Published", failed: "Failed", cancelled: "Cancelled", removed: "Removed" };
@@ -12,7 +13,7 @@ const VINTED_ITEM = /^https:\/\/www\.vinted\.nl\/items\/\d+/;
 export function useMarkPublished() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id, url }: { id: string; url: string }) => api.publishMarkPublished(id, url),
-    onSuccess: () => { for (const k of ["publish-queue", "collection", "sales", "mystery", "dashboard"]) qc.invalidateQueries({ queryKey: [k] }); } });
+    onSuccess: () => { afterListingChange(qc); } });
 }
 
 export const AFTER_UPLOAD_HINT = "Upload was clicked: probably live on Vinted. Check your profile, then Mark as published. Retry creates a second listing.";

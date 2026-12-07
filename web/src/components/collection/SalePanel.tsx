@@ -6,6 +6,7 @@ import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, Select } from "../ui";
 import { AFTER_UPLOAD_HINT, MarkAsPublished, afterUpload, useMarkPublished } from "./PublishQueue";
+import { afterListingChange } from "../../lib/invalidate";
 
 export { PLATFORMS, PLATFORM_LABEL };
 export const STATUS_LABEL: Record<SaleStatus, string> = { none: "Not published", listed: "Published" };
@@ -33,7 +34,7 @@ function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: 
   const last = [...(q.data ?? [])].filter((e) => e.state !== "cancelled" && e.state !== "removed").pop();
   const rm = useMutation({
     mutationFn: () => api.publishRemoveVinted(id),
-    onSuccess: () => { setAsk(false); qc.invalidateQueries({ queryKey: ["publish-queue"] }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["sales"] }); },
+    onSuccess: () => { setAsk(false); afterListingChange(qc); },
   });
   const marked = useMarkPublished();
   const busy = !!last && (last.state === "confirmed" || last.state === "publishing");
@@ -76,7 +77,7 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
     mutationFn: () => api.setSale(id, { copy, status: rows.length ? "listed" : "none", listings: rows.map((d) => ({
       platform: d.platform, asking_price: parseEuros(d.price)!, currency: "EUR", listed_at: d.date || null, url: d.url.trim() || null,
       notes: d.notes.trim() || null, shipping: d.shipping.trim() === "" ? null : parseEuros(d.shipping) })) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["sales"] }); setEdit(false); },
+    onSuccess: () => { afterListingChange(qc); setEdit(false); },
   });
   const upd = (i: number, p: Partial<Draft>) => setRows(rows.map((r, j) => j === i ? { ...r, ...p } : r));
   const valid = rows.every((r) => r.price.trim() !== "" && (parseEuros(r.price) ?? -1) >= 0);

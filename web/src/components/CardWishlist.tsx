@@ -7,6 +7,7 @@ import { eurosToCents, wantLabel } from "../lib/wishlist";
 import { Badge, Button, Checkbox, Field, Input, SegmentedControl, Section, Select } from "./ui";
 import { GRADERS } from "./CardCollection";
 import { variantLabel } from "../lib/variants";
+import { afterWishlistChange } from "../lib/invalidate";
 
 const GRADES = ["10", "9.5", "9", "8.5", "8", "7.5", "7", "6", "5", "4", "3", "2", "1"];
 const opts = (a: string[]) => a.map((v) => ({ value: v, label: v }));
@@ -20,7 +21,7 @@ export default function CardWishlist({ card }: { card: any }) {
   const [msg, setMsg] = useState("");
   const up = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }));
   const list = useQuery({ queryKey: ["wishlist", "card", id], queryFn: () => api.wishlist(id) });
-  const inval = () => { qc.invalidateQueries({ queryKey: ["wishlist"] }); qc.invalidateQueries({ queryKey: ["alerts"] }); qc.invalidateQueries({ queryKey: ["cards"] }); };
+  const inval = () => { afterWishlistChange(qc); qc.invalidateQueries({ queryKey: ["cards"] }); };
   const add = useMutation({
     mutationFn: (target: number | null) => api.addWish({
       card_id: id, ...((f.variant || card.variants?.[0]) ? { variant: f.variant || card.variants[0] } : {}), grading: f.graded ? { company: f.company, grade: +f.grade } : null,

@@ -6,6 +6,7 @@ import { errorText } from "../QueryState";
 import PhotosPanel from "./PhotosPanel";
 import { AutoStartToggle, AUTOSTART_BLOCKED, startVintedRun, useAutoStart } from "./PublishQueue";
 import { Badge, Button, Drawer, Field, Input } from "../ui";
+import { afterListingChange, afterStackChange } from "../../lib/invalidate";
 
 const euros = (c: number) => (c / 100).toFixed(2);
 const TONE = { active: "neutral", queued: "accent", listed: "ok", sold: "neutral" } as const;
@@ -16,7 +17,7 @@ function AddItems({ p }: { p: Product }) {
   const [qty, setQty] = useState<Record<string, string>>({});
   const cand = useQuery({ queryKey: ["mystery", p.id, "candidates", q], queryFn: () => api.mysteryCandidates(p.id, q) });
   const add = useMutation({ mutationFn: (c: MysteryCandidate) => api.mysteryAddItems(p.id, [{ source: c.source, stack_id: c.stack_id, quantity: Math.max(1, Math.min(c.free, parseInt(qty[c.stack_id] ?? "1", 10) || 1)) }]),
-    onSuccess: () => { for (const k of ["mystery", "collection", "deck-cards", "places"]) qc.invalidateQueries({ queryKey: [k] }); } });
+    onSuccess: () => { afterStackChange(qc); qc.invalidateQueries({ queryKey: ["mystery"] }); } });
   return (
     <section aria-label="Add items" className="space-y-2 border-t border-line pt-3">
       <h3 className="text-sm font-semibold">Add items</h3>
@@ -57,7 +58,7 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
   const [confirmDissolve, setConfirmDissolve] = useState(false);
   const [startNow, setStartNow] = useAutoStart();
   const [blocked, setBlocked] = useState(false);
-  const done = () => { for (const k of ["mystery", "collection", "deck-cards", "places", "dashboard", "publish-queue"]) qc.invalidateQueries({ queryKey: [k] }); };
+  const done = () => { afterStackChange(qc); afterListingChange(qc); };
   const save = useMutation({ mutationFn: () => api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.mysteryRedraft(id), onSuccess: done });
   const queue = useMutation({ mutationFn: async () => { await api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }); return api.mysteryQueue(id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });

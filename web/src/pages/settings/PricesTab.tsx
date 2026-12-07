@@ -8,6 +8,7 @@ import FetchProgress from "../../components/FetchProgress";
 import BulkFetch from "../../components/BulkFetch";
 import PopFetch from "../../components/PopFetch";
 import { Badge, Button, Checkbox, Chip, Section, SegmentedControl, Table, THead, Td, Th, Tr } from "../../components/ui";
+import { afterJobChange } from "../../lib/invalidate";
 
 type Scope = "sets" | "missing";
 const SCOPE_HINT: Record<Scope, string> = {
@@ -24,7 +25,7 @@ export default function PricesTab({ status, jobs, picked }: { status: UseQueryRe
   const ids = [...picked];
   const fetchAll = useMutation({
     mutationFn: () => api.fetchPrices({ ...(scope === "missing" ? { missing: true } : { sets: ids }), sources, force }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
+    onSettled: () => afterJobChange(qc),
   });
   const fetching = !!jobs.data?.find((j: any) => j.type === "price_fetch" && j.status === "running");
   const lastFetch = jobs.data?.find((j: any) => j.type === "price_fetch");

@@ -12,6 +12,8 @@ import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
 import { usePriceFetchJob } from "../lib/fetchJob";
 import { QueryError } from "../components/QueryState";
 import { Badge, Button, Card, Checkbox, Chip, Drawer, EmptyState, Field, Input, Kpi, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
+import { afterWishlistChange } from "../lib/invalidate";
+import { useSelection } from "../hooks/useSelection";
 
 const KIND_TONE = { sold: "ok", market: "neutral", ask: "warn" } as const;
 
@@ -43,7 +45,7 @@ function EditDrawer({ w, onClose }: { w: WishEntry | null; onClose: () => void }
   }
   const save = useMutation({
     mutationFn: (b: { target_price: number | null; note: string | null; alert: boolean }) => api.patchWish(w!.id, b),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["wishlist"] }); qc.invalidateQueries({ queryKey: ["alerts"] }); onClose(); },
+    onSuccess: () => { afterWishlistChange(qc); onClose(); },
     onError: (e: Error) => setErr(e.message),
   });
   const submit = () => {
@@ -84,12 +86,11 @@ export default function Wishlist() {
   const [confirm, setConfirm] = useState<WishEntry | null>(null);
   const del = useMutation({
     mutationFn: (id: string) => api.removeWish(id),
-    onSuccess: () => { setConfirm(null); qc.invalidateQueries({ queryKey: ["wishlist"] }); qc.invalidateQueries({ queryKey: ["alerts"] }); },
+    onSuccess: () => { setConfirm(null); afterWishlistChange(qc); },
   });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { set: picked, setSet: setPicked, toggle, toggleAll } = useSelection<string>();
   const [removeOpen, setRemoveOpen] = useState(false);
   const { running } = usePriceFetchJob(() => qc.invalidateQueries({ queryKey: ["wishlist"] }));
-  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const fresh = useQuery({ queryKey: ["wishlist", "prices"], queryFn: api.wishlistPrices });
   const all = q.data ?? [];
   const rows = sortWishes(searchWishes(filterWishes(all, filter), f.q), f.sort, f.order);
@@ -97,7 +98,7 @@ export default function Wishlist() {
   const pickedIds = all.filter((w) => picked.has(w.id)).map((w) => w.id);   // ignore ids that are gone
   const pickedCards = [...new Set(all.filter((w) => picked.has(w.id)).map((w) => w.card_id))];
   const allShown = rows.length > 0 && rows.every((w) => picked.has(w.id));
-  const toggleShown = () => setPicked((p) => { const n = new Set(p); rows.forEach((w) => allShown ? n.delete(w.id) : n.add(w.id)); return n; });
+  const toggleShown = () => toggleAll(rows.map((w) => w.id));
   const fetchPicked = useMutation({ mutationFn: () => api.fetchPrices({ cards: pickedCards }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
   const sortBy = (key: string) => set(f.sort === key ? { order: dir === "desc" ? "asc" : "desc" } : { sort: key, order: "" });
@@ -189,7 +190,7 @@ export default function Wishlist() {
           </tbody>
         </Table>)}
       <BulkRemoveDrawer kind="wishes" ids={pickedIds} open={removeOpen} onClose={() => setRemoveOpen(false)} onDone={() => setPicked(new Set())}
-        onChanged={() => { qc.invalidateQueries({ queryKey: ["wishlist"] }); qc.invalidateQueries({ queryKey: ["alerts"] }); }} />
+        onChanged={() => afterWishlistChange(qc)} />
       <EditDrawer w={edit} onClose={() => setEdit(null)} />
       <Drawer open={!!confirm} onClose={() => setConfirm(null)} title="Remove from wishlist?">
         <p className="mb-4 text-sm text-muted">{confirm?.card?.name} ({confirm && wantLabel(confirm)}). Its target alert is deleted too.</p>

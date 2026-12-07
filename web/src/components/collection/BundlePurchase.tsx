@@ -5,6 +5,7 @@ import { usePriceFetchJob } from "../../lib/fetchJob";
 import { SOURCE_LABEL, useDebounced } from "./bundleUtil";
 import { centsToInput, parseEuros } from "../../lib/money";
 import { Badge, Button, Field, Input, Modal, Table, Td, Th, THead, Tr } from "../ui";
+import { afterStackChange } from "../../lib/invalidate";
 
 /** `manual`: the price is typed by the user (Others, sealed of a game without a scraped source); otherwise it is fetched. */
 export type PurchaseRow = { id: string; name: string; quantity: number; card_id?: string; manual?: boolean };
@@ -43,7 +44,7 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
   const saveUnit = useMutation({ mutationFn: ({ id, c }: { id: string; c: number }) => api.setUnitPrice(id, c), onSuccess: refresh });
   const confirm = useMutation({
     mutationFn: () => api.bundlePurchase(body!),
-    onSuccess: (r) => { setResult(r); for (const k of ["collection", "dashboard", "bundles", "stack-history"]) qc.invalidateQueries({ queryKey: [k] }); },
+    onSuccess: (r) => { setResult(r); afterStackChange(qc); qc.invalidateQueries({ queryKey: ["stack-history"] }); },
   });
   const close = () => { const done = !!result; confirm.reset(); setResult(null); onClose(); if (done) onDone(); };
   const stale = key !== JSON.stringify(body) || pv.isFetching;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { Button, Stepper } from "../ui";
+import { afterStackChange } from "../../lib/invalidate";
 
 /** Move raw copies of a stack to the Deck cards inventory (out of collection value, P/L and selling). */
 export default function MoveToDeck({ id, quantity, name, onDone }: { id: string; quantity: number; name: string; onDone?: () => void }) {
@@ -10,7 +11,7 @@ export default function MoveToDeck({ id, quantity, name, onDone }: { id: string;
   const [n, setN] = useState(quantity);
   const m = useMutation({
     mutationFn: () => api.collectionToDeck(id, n),
-    onSuccess: () => { for (const k of ["collection", "dashboard", "deck-cards"]) qc.invalidateQueries({ queryKey: [k] }); setOpen(false); onDone?.(); },
+    onSuccess: () => { afterStackChange(qc); setOpen(false); onDone?.(); },
   });
   if (!open) return <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>Move to Deck cards</Button>;
   return (

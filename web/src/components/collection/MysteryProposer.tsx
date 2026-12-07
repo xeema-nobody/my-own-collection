@@ -5,6 +5,7 @@ import { api, money, type MysteryProposal, type MysteryType } from "../../lib/ap
 import { parseEuros } from "../../lib/money";
 import { errorText } from "../QueryState";
 import { Badge, Button, Checkbox, Drawer, Field, Input, Select } from "../ui";
+import { afterStackChange } from "../../lib/invalidate";
 
 const TYPES: { value: MysteryType; label: string }[] = [{ value: "booster", label: "Booster (singles + deck cards)" }, { value: "box", label: "Box (also sealed products)" }];
 const pct = (v: string) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 1 && n <= 100 ? n : null; };
@@ -25,7 +26,7 @@ export default function MysteryProposer({ open, onClose, onCreated }: { open: bo
   const propose = useMutation({ mutationFn: (seed?: number) => api.mysteryPropose(body(seed)), onSuccess: setRes, onError: (e) => setErr(errorText(e)) });
   const accept = useMutation({
     mutationFn: () => api.mysteryCreate({ type, price: parseEuros(price, { positive: true })!, include_slabs: slabs, picks: res!.picks.map((p) => ({ source: p.source, stack_id: p.stack_id, quantity: p.quantity })) }),
-    onSuccess: (p) => { for (const k of ["collection", "mystery", "deck-cards", "places", "dashboard"]) qc.invalidateQueries({ queryKey: [k] }); setRes(null); onCreated?.(p.id); onClose(); },
+    onSuccess: (p) => { afterStackChange(qc); qc.invalidateQueries({ queryKey: ["mystery"] }); setRes(null); onCreated?.(p.id); onClose(); },
     onError: (e) => setErr(errorText(e)),
   });
   const saveRatio = useMutation({ mutationFn: () => api.mysterySettingsPut({ ratio_min: pct(lo)!, ratio_max: pct(hi)! }), onSuccess: () => qc.invalidateQueries({ queryKey: ["mystery", "settings"] }), onError: (e) => setErr(errorText(e)) });

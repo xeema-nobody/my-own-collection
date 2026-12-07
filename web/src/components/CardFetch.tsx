@@ -5,6 +5,7 @@ import { usePriceFetchJob } from "../lib/fetchJob";
 import { Button, Checkbox, Chip } from "./ui";
 import FetcherBadge from "./FetcherBadge";
 import FetchProgress from "./FetchProgress";
+import { afterJobChange } from "../lib/invalidate";
 
 export const refreshCardPrices = (qc: ReturnType<typeof useQueryClient>, id: string) =>
   ["card", "matrix", "hist", "fetch-status", "match"].forEach((k) => qc.invalidateQueries({ queryKey: [k, id] }));
@@ -22,7 +23,7 @@ export default function CardFetch({ cardId }: { cardId: string }) {
   const { running, latest } = usePriceFetchJob(() => refreshCardPrices(qc, cardId));
   const go = useMutation({
     mutationFn: () => api.fetchCardPrices(cardId, { sources, force }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
+    onSettled: () => afterJobChange(qc),
   });
   const toggle = (s: string) => setSources((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
   return (

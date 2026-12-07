@@ -15,6 +15,7 @@ import PlaceChips from "../components/PlaceChips";
 import OwnedBadge from "../components/OwnedBadge";
 import { groupOf, placeOptions, usePlaces } from "../lib/place";
 import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../components/ui";
+import { useSelection } from "../hooks/useSelection";
 
 type Sort = "added" | "value" | "unit" | "qty" | "name" | "set" | "place";
 
@@ -33,7 +34,7 @@ export default function DeckCards() {
   const [group, setGroup] = useState(false);
   const places = usePlaces();
   const rowInfo = useRef(new Map<string, { quantity: number; name: string }>());
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { set: picked, setSet: setPicked, toggle, toggleAll } = useSelection<string>();
   const [sort, setSort] = useState<Sort>("added");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -52,7 +53,7 @@ export default function DeckCards() {
   const items = list.data?.items ?? [];
   items.forEach((x: any) => rowInfo.current.set(x.id, { quantity: x.quantity, name: `${x.card?.name ?? x.card_id}` }));
   const allOnPage = items.length > 0 && items.every((x: any) => picked.has(x.id));
-  const togglePage = () => setPicked((p) => { const n = new Set(p); items.forEach((x: any) => allOnPage ? n.delete(x.id) : n.add(x.id)); return n; });
+  const togglePage = () => toggleAll(items.map((x: any) => x.id));
   const total = list.data?.total ?? 0;
   // every stack matching the current filters, past the page: fetched in pages of 200
   const pickAll = useMutation({ mutationFn: async () => {
@@ -120,7 +121,7 @@ export default function DeckCards() {
           {group && (n === 0 || groupOf(items[n - 1]) !== groupOf(i)) && <Tr className="bg-surface-2"><Td colSpan={8} className="text-xs font-semibold">{groupOf(i)}</Td></Tr>}
           <Tr className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i)}>
             <Td><span onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4" aria-label={`Select ${i.card?.name ?? i.card_id}`} checked={picked.has(i.id)}
-              onChange={() => setPicked((p) => { const n = new Set(p); n.has(i.id) ? n.delete(i.id) : n.add(i.id); return n; })} /></span></Td>
+              onChange={() => toggle(i.id)} /></span></Td>
             <Td><div className="flex items-center gap-2">{i.card?.images?.small && <img src={i.card.images.small} alt="" className="h-10 rounded" />}
               <div><div className="font-medium">{i.card?.name ?? i.card_id} {i.ownership === "own" && <Badge tone="accent">Own</Badge>}</div><div className="text-xs text-muted">{i.card?.rarity}{i.variant ? ` · ${i.variant}` : ""} · {String(i.language).toUpperCase()}</div></div></div></Td>
             <Td className="text-muted">{i.card?.set?.name} · #{i.card?.number}</Td>

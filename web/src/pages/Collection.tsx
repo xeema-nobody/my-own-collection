@@ -43,6 +43,8 @@ import AddSealed from "../components/collection/AddSealed";
 import AddOther from "../components/collection/AddOther";
 import MysteryPanel from "../components/collection/MysteryPanel";
 import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
+import { afterJobChange, afterStackChange } from "../lib/invalidate";
+import { useSelection } from "../hooks/useSelection";
 
 const COLS: { key: string; label: string; num?: boolean }[] = [
   { key: "name", label: "Card" }, { key: "set", label: "Set" }, { key: "", label: "Details" },
@@ -87,7 +89,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
   const manualSealed = i.card?.kind === "sealed" && !!i.card?.tcg && i.card.tcg !== "pokemon";
   const qc = useQueryClient();
   const fetchStack = useMutation({ mutationFn: () => api.fetchPrices({ mode: "stack", stack_id: i.id }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
+    onSettled: () => afterJobChange(qc) });
   return (
     <div className="space-y-4">
       <div className="flex gap-4">
@@ -149,7 +151,7 @@ const SUMMARY_KEY: Record<ListKind, string> = { slabs: "slabs", singles: "single
 export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const qc = useQueryClient();
   const { game } = useGame();
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { set: picked, setSet: setPicked, toggle, toggleAll } = useSelection<string>();
   const [bulkOpen, setBulkOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [sealedOpen, setSealedOpen] = useState(false);
@@ -172,7 +174,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const kindS = (f.ownership === "own" ? s?.own : s)?.[SUMMARY_KEY[kind]];
   const { running } = usePriceFetchJob(() => qc.invalidateQueries({ queryKey: ["collection"] }));
   const fetchMissing = useMutation({ mutationFn: () => api.fetchPrices({ missing: true }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
+    onSettled: () => afterJobChange(qc) });
   const bulk = useMutation({ mutationFn: (acquired: any) => api.bulkAcquired([...picked], acquired),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["stack-history"] }); } });
   // card id + copies of every picked stack, kept as they are picked so a selection can span pages
@@ -189,7 +191,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const [packOpen, setPackOpen] = useState(false);
   const [packIds, setPackIds] = useState<string[]>([]);
   const fetchPicked = useMutation({ mutationFn: () => api.fetchPrices({ cards: pickedCards }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["jobs"] }) });
+    onSettled: () => afterJobChange(qc) });
   const dirty = activeFilterCount(f) > 0;
   const dir: "asc" | "desc" = f.order ? (f.order as "asc" | "desc") : DEFAULT_DESC.includes(f.sort) ? "desc" : "asc";
   const sort = (key: string) => key && set(f.sort === key ? { order: dir === "desc" ? "asc" : "desc" } : { sort: key, order: "" });
@@ -203,8 +205,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const cur = sel ? items.find((x) => x.id === sel.id) ?? sel : null;  // refreshed row after an edit
   const allOnPage = items.length > 0 && items.every((x) => picked.has(x.id));
   items.forEach(remember);
-  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const togglePage = () => setPicked((p) => { const n = new Set(p); items.forEach((x) => allOnPage ? n.delete(x.id) : n.add(x.id)); return n; });
+  const togglePage = () => toggleAll(items.map((x) => x.id));
 
   return (
     <div className="space-y-4">
@@ -339,7 +340,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
       <Drawer open={!!sel} onClose={() => setSel(null)} title={cur?.card?.name ?? "Details"}>{cur && <Details i={cur} onGone={() => setSel(null)} onPublish={(id) => { setSel(null); setPackIds([id]); setPackOpen(true); }} />}</Drawer>
       <BulkRemoveDrawer kind="stacks" ids={pickedIds} copies={pickedCopies} open={removeOpen} onClose={() => setRemoveOpen(false)}
         onDone={() => setPicked(new Set())}
-        onChanged={() => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["exits"] }); }} />
+        onChanged={() => afterStackChange(qc)} />
       {bundleSaleOpen && <BundleSale open rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id }))}
         onClose={() => setBundleSaleOpen(false)} onDone={() => setPicked(new Set())} />}
       {bundleBuyOpen && <BundlePurchase open rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id,

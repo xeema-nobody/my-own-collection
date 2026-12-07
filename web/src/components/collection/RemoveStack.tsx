@@ -4,6 +4,7 @@ import { api, money, type ExitReason, type Platform } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { PLATFORMS } from "./platforms";
 import { Button, Field, Input, SegmentedControl, Select } from "../ui";
+import { afterStackChange } from "../../lib/invalidate";
 
 const REASONS: { value: ExitReason; label: string }[] = [
   { value: "sold", label: "Sold" }, { value: "gifted", label: "Gifted" }, { value: "removed", label: "Just remove" }];
@@ -35,8 +36,7 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
       shipping_paid: reason === "sold" ? parseEuros(ship) : null }),
     onSuccess: (r) => { const note = r.realised != null || (r.delist?.length ?? 0) > 0;
       if (note && onSold) onSold({ realised: r.realised, delist: r.delist });
-      else if (note) setDone({ realised: r.realised, delist: r.delist }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["exits"] }); setOpen(false); if (!note) onDone?.(); },
+      else if (note) setDone({ realised: r.realised, delist: r.delist }); afterStackChange(qc); setOpen(false); if (!note) onDone?.(); },
   });
   if (done) return (
     <div className="space-y-1 rounded border border-line p-3 text-sm" role="status">

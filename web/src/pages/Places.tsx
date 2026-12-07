@@ -8,6 +8,7 @@ import { errorText, QueryError } from "../components/QueryState";
 import OwnershipSwitch from "../components/OwnershipSwitch";
 import type { OwnershipScope } from "../lib/ownership";
 import { Badge, Button, Card, EmptyState, Field, Input, Section, SegmentedControl, Select, Skeleton, Table, THead, Td, Th, Tr, cx } from "../components/ui";
+import { afterStackChange } from "../lib/invalidate";
 
 type Node = PlaceNode & { kids: Node[] };
 const NONE = "none";
@@ -156,7 +157,7 @@ function Proposals() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["places", "proposals"], queryFn: api.placeProposals });
   const apply = useMutation({ mutationFn: (keys?: string[]) => api.applyPlaceProposals(keys),
-    onSuccess: () => { for (const k of ["places", "collection", "deck-cards"]) qc.invalidateQueries({ queryKey: [k] }); } });
+    onSuccess: () => { afterStackChange(qc); } });
   const items = q.data?.items ?? [];
   return (
     <div className="space-y-2 text-sm">

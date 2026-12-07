@@ -4,6 +4,7 @@ import { api, type PlaceMoveResult } from "../lib/api";
 import { usePlacePick } from "../lib/place";
 import PlacePicker from "./PlacePicker";
 import { Button, Drawer, Stepper } from "./ui";
+import { afterStackChange } from "../lib/invalidate";
 
 export type PlaceRow = { id: string; quantity: number; name: string };
 
@@ -27,7 +28,7 @@ function MoveToPlaceDrawer({ source, rows, onClose, onDone }: { source: "collect
   const move = useMutation({
     mutationFn: () => api.moveToPlace(source, rows.map((r) => ({ id: r.id, quantity: n(r) })), place || null),
     onSuccess: (r) => {
-      for (const k of ["collection", "deck-cards", "places", "dashboard"]) qc.invalidateQueries({ queryKey: [k] });
+      afterStackChange(qc);
       setRes(r);
       if (!r.failed) onDone();
     } });

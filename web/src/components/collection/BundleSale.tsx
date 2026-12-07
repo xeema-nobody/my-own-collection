@@ -5,6 +5,7 @@ import { PLATFORMS } from "./platforms";
 import { SOURCE_LABEL, useDebounced } from "./bundleUtil";
 import { centsToInput, parseEuros } from "../../lib/money";
 import { Badge, Button, Field, Input, Modal, Select, Table, Td, Th, THead, Tr } from "../ui";
+import { afterStackChange } from "../../lib/invalidate";
 
 export type BundleRow = { id: string; name: string; quantity: number };
 
@@ -79,7 +80,7 @@ export default function BundleSale({ open, rows, onClose, onDone }: { open: bool
   };
   const confirm = useMutation({
     mutationFn: () => api.bundleSale(body!),
-    onSuccess: (r) => { setResult(r); for (const k of ["collection", "dashboard", "exits", "bundles"]) qc.invalidateQueries({ queryKey: [k] }); },
+    onSuccess: (r) => { setResult(r); afterStackChange(qc); },
   });
   const close = () => { const done = !!result; confirm.reset(); setResult(null); onClose(); if (done) onDone(); };
   const stale = key !== JSON.stringify(body) || pv.isFetching;

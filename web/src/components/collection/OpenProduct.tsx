@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type OpenResult, type PullIn } from "../../lib/api";
 import { errorText } from "../QueryState";
 import { Button, Combobox, Field, Input } from "../ui";
+import { afterStackChange } from "../../lib/invalidate";
 
 type Staged = PullIn & { label: string };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -27,7 +28,7 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
   const [result, setResult] = useState<OpenResult | null>(null);
   const [added, setAdded] = useState(0);
   const n = Math.min(Math.max(parseInt(qty, 10) || 1, 1), quantity);
-  const refresh = () => ["collection", "dashboard", "exits", "openings"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+  const refresh = () => { afterStackChange(qc); qc.invalidateQueries({ queryKey: ["openings"] }); }
   const fetchCards = async (q: string, page: number) => {
     const r = await api.cards({ q, page, page_size: 20, language, set: allSets ? undefined : sets.map((x) => x.id).join(",") || undefined });
     return { options: r.items.map((c: any) => ({ value: c.id, label: `${c.name} · ${c.set?.name ?? ""} #${c.number}` })), more: r.page * r.page_size < r.total };

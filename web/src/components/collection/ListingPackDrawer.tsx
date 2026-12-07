@@ -4,6 +4,7 @@ import { api, money, type PackItem, type PackStrategy, type VintedCondition, typ
 import { parseEuros } from "../../lib/money";
 import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
 import { Button, Drawer, Field, Input, Select, Skeleton } from "../ui";
+import { afterListingChange } from "../../lib/invalidate";
 
 type Edit = { title?: string; description?: string; price?: string; condition?: VintedCondition; parcel?: VintedParcel };
 const CONDITIONS = (["New with tags", "New without tags", "Very good", "Good", "Satisfactory"] as const).map((c) => ({ value: c, label: c }));
@@ -68,7 +69,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
       }
       return done;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["sales"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); },
+    onSuccess: () => { afterListingChange(qc); },
   });
 
   return (

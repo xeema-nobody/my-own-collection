@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type OwnershipMoveResult } from "../lib/api";
 import { OWNERSHIP_LABEL, opposite, type Ownership } from "../lib/ownership";
 import { Button, Stepper } from "./ui";
+import { afterStackChange } from "../lib/invalidate";
 
 export type OwnershipKind = "collection" | "deck";
 
@@ -10,7 +11,7 @@ function useMove(kind: OwnershipKind, onDone?: (r: OwnershipMoveResult) => void)
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { moves: { id: string; quantity?: number }[]; to: Ownership }) => api.moveOwnership(kind, v.moves, v.to),
-    onSuccess: (r) => { for (const k of ["collection", "deck-cards", "dashboard", "decks", "sales"]) qc.invalidateQueries({ queryKey: [k] }); onDone?.(r); },
+    onSuccess: (r) => { afterStackChange(qc); onDone?.(r); },
   });
 }
 const firstError = (r?: OwnershipMoveResult) => r?.results.find((x) => !x.ok)?.error;
