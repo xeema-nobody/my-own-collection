@@ -42,7 +42,7 @@ import PhotosPanel from "../components/collection/PhotosPanel";
 import AddSealed from "../components/collection/AddSealed";
 import AddOther from "../components/collection/AddOther";
 import MysteryPanel from "../components/collection/MysteryPanel";
-import { Badge, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
+import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, SegmentedControl, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../components/ui";
 import { afterJobChange, afterStackChange } from "../lib/invalidate";
 import { useSelection } from "../hooks/useSelection";
 
@@ -273,8 +273,9 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
       <QueryError q={list} label="Collection" />
       {list.isLoading && <Skeleton className="h-64 w-full" />}
       {list.data && items.length === 0 && <EmptyState title="Nothing here">{dirty ? "No stacks match these filters." : sealedView ? "Add a sealed product with the button above." : otherView ? "Add an item with the button above." : "Add cards from the Search page."}</EmptyState>}
-      {picked.size > 0 && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
-        <span>{picked.size} stack{picked.size === 1 ? "" : "s"} selected</span>
+      <BulkBar count={picked.size} onClear={() => setPicked(new Set())} after={<>
+        {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows at the top of the page.</span>}
+        {fetchPicked.error && <span role="alert" className="text-danger">{fetchErrorText(fetchPicked.error)}</span>}</>}>
         <Button size="sm" onClick={() => { bulk.reset(); setBulkOpen(true); }}>Edit cost &amp; type</Button>
         <Button size="sm" variant="secondary" disabled={!!running || fetchPicked.isPending} onClick={() => fetchPicked.mutate()}>Fetch prices</Button>
         {!anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => { setPackIds(pickedIds); setPackOpen(true); }}>Listing pack</Button>}
@@ -284,10 +285,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
         {picked.size >= 2 && !anyOwnPicked && <Button size="sm" variant="secondary" onClick={() => setBundleSaleOpen(true)}>Sell as bundle</Button>}
         {picked.size >= 2 && <Button size="sm" variant="secondary" onClick={() => setBundleBuyOpen(true)}>Bundle purchase</Button>}
         <Button size="sm" variant="secondary" onClick={() => setRemoveOpen(true)}>Remove</Button>
-        <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear selection</Button>
-        {fetchPicked.isSuccess && <span className="text-muted">Fetching {fetchPicked.data.cards} card{fetchPicked.data.cards === 1 ? "" : "s"}: progress shows at the top of the page.</span>}
-        {fetchPicked.error && <span role="alert" className="text-danger">{fetchErrorText(fetchPicked.error)}</span>}
-      </div>}
+      </BulkBar>
       {items.length > 0 && <>
         {view === "grid" ? <Grid items={items} picked={picked} onToggle={toggle} onOpen={setSel} /> : <Table>
           <THead>
