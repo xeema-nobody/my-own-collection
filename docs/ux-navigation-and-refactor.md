@@ -340,7 +340,7 @@ Read CLAUDE.md, then docs/ux-navigation-and-refactor.md completely (request, ana
 | 19E | `AddMenu` (links to where each add dialog lives), `JobsPill` (only while a job runs), bell | 63eeb29 |
 | 19G | `React.lazy` routes, `useJobs` adaptive poll, fetcher 15 s, background polling paused, debounce test override | 63eeb29, 1320609 |
 
-### Not done (deviations, and why)
+### Not done (deviations, and why; **continued in Step 20, `docs/ux-followup.md`**)
 - **`git mv` of page files into `pages/collection|decks|catalog|overview` and the split of `Collection.tsx` into `components/stack/`**: routes moved, files did not. A 355-line page with 9 test files and no behaviour gain; risk without benefit for this step. Next step if wanted.
 - **19F shared components** (`useBundlePreview`/`BundleTable`/`BundleResult`, `BulkBar`, `useListState`, `OwnershipPick`/`Switch` merge, `InlineAction`, `api.ts` split, typed `CollectionRow`) and `<MoneyInput>`, `useJob`, `PageHeader` / breadcrumbs: not built.
 - **Sold list filters + pagination**: Sold keeps the existing list (30 rows); Bought has the filters and paging.
