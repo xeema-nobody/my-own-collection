@@ -1,10 +1,11 @@
 // Single API client: all backend calls go through here (Step 20C: the calls live in lib/api/<domain>.ts, this file composes `api`
 // from them and re-exports every type, so importers of lib/api do not change).
 import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
-import type { BulkRemoveResult, CollectionExit, CollectionTotals, ExitReason, FacetValue, FetchLog, Listing, Platform, SaleStatus, StackSale } from "./api/types";
+import type { BulkRemoveResult, CollectionExit, CollectionTotals, ExitReason, FacetValue, Listing, Platform, SaleStatus, StackSale } from "./api/types";
 import { adminApi } from "./api/admin";
 import { alertsApi } from "./api/alerts";
 import { bundlesApi } from "./api/bundles";
+import { catalogApi } from "./api/catalog";
 import { decksApi } from "./api/decks";
 import { mtgApi } from "./api/mtg";
 import { mysteryApi } from "./api/mystery";
@@ -17,6 +18,7 @@ import { wishlistApi } from "./api/wishlist";
 export * from "./api/admin";
 export * from "./api/alerts";
 export * from "./api/bundles";
+export * from "./api/catalog";
 export * from "./api/decks";
 export * from "./api/mtg";
 export * from "./api/mystery";
@@ -32,9 +34,6 @@ export { ApiError, setApiGame, getApiGame } from "./api/http";
 /** Scraped/upstream urls end up in href: only http(s) may become a link (blocks javascript:). */
 export const safeUrl = (u: string | null | undefined): string | undefined =>
   u && /^https?:\/\//i.test(u) ? u : undefined;
-export type GameInfo = { id: string; label: string; decks: boolean; deck_cards?: boolean; deck_kind?: "pokemon" | "commander" };
-export type PlannedGame = { id: string; label: string };
-export type GamesResponse = { default: string; games: GameInfo[]; planned?: PlannedGame[] };
 export type PullIn = { card_id: string; condition?: string; language?: string; variant?: string | null; quantity: number };
 export type PullOut = PullIn & { stack_id: string; type_conflict?: boolean };
 export type OpenProductIn = { quantity: number; date?: string | null; note?: string | null; extras?: string | null; pulled?: PullIn[] };
@@ -54,7 +53,6 @@ export type RemoveExtra = { copy?: number | null; reason?: ExitReason; price?: n
   platform?: Platform | null; fees?: number | null; shipping_paid?: number | null };
 
 export type SealedType = "booster_box" | "booster_bundle" | "etb" | "booster_pack" | "tin" | "collection_box" | "blister" | "other" | "bundle" | "commander_deck" | "prerelease_kit";
-export type AvailableSet = { id: string; name: string; series: string | null; release_date: string | null; total: number | null; code: string | null; imported: number };
 export type SealedIn = { ownership?: "own" | "selling"; place_id?: string | null; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; unit_price?: number | null };
 export type OtherIn = { name: string; unit_price?: number | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; ownership?: "own" | "selling"; place_id?: string | null };
 export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
@@ -92,11 +90,6 @@ export type Preset = { id: string; name: string; scope: PresetScope; query: Reco
 export const money = (cents: number | null | undefined, cur = "EUR") =>
   cents == null ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(cents / 100);
 
-/** Bulk refresh selections: all owned / never fetched / stale > N days / most valuable first / one stack. */
-export type FetchMode = "all" | "never" | "stale" | "valuable" | "stack";
-/** Which cards a bulk run covers; "both" = collection first, then wishlist-only cards. */
-export type FetchScope = "collection" | "wishlist" | "both";
-
 export const ago = (iso: string | null | undefined) => {
   if (!iso) return "never";
   const s = (Date.now() - new Date(iso.endsWith("Z") || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z").getTime()) / 1000;
@@ -119,25 +112,8 @@ export const api = {
   ...mtgApi,
   ...adminApi,
   ...decksApi,
-  games: () => req<GamesResponse>("/api/games"),
-  cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
-  card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
-  priceHistory: (id: string, p: { source?: string[]; kind?: string; grade_key?: string; days?: number } = {}) =>
-    req<any[]>(`/api/cards/${encodeURIComponent(id)}/prices` + qs(p)),
-  priceMatrix: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}/price-matrix`),
-  priceSources: () => req<any[]>("/api/admin/price-sources"),
+  ...catalogApi,
   addSale: (id: string, b: unknown) => req<any>(`/api/cards/${encodeURIComponent(id)}/sales`, post(b)),
-  cardCompare: (id: string, p: { company?: string; grade?: number; variant?: string } = {}) =>
-    req<any>(`/api/cards/${encodeURIComponent(id)}/compare` + qs(p)),
-  findVariants: (id: string) => req<{ variants: string[]; found: Record<string, string> }>(`/api/cards/${encodeURIComponent(id)}/find-variants`, { method: "POST" }),
-  cardMatches: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}/match`),
-  confirmMatch: (id: string, source: string, url: string) =>
-    req<any>(`/api/cards/${encodeURIComponent(id)}/match/${source}`, post({ url })),
-  clearMatch: (id: string, source: string) =>
-    req<void>(`/api/cards/${encodeURIComponent(id)}/match/${source}`, { method: "DELETE" }),
-  fetchStatus: (id: string) => req<Record<string, FetchLog | null>>(`/api/cards/${encodeURIComponent(id)}/fetch-status`),
-  sets: (withStats = false, language?: string) => req<any[]>("/api/sets" + qs({ with_stats: withStats || undefined, language })),
-  filters: () => req<any>("/api/filters"),
   ownedItems: (cardId: string) => req<any>("/api/collection" + qs({ card_id: cardId })),
   collection: (p: Record<string, unknown>) => req<CollectionPage>("/api/collection" + qs(p)),
   collectionFacets: (kind?: string, ownership?: string) => req<CollectionFacets>("/api/collection/facets" + qs({ kind, ownership })),
@@ -177,28 +153,6 @@ export const api = {
   history: (days: number) => req<any[]>(`/api/dashboard/history?days=${days}`),
   breakdown: (by: string) => req<any[]>(`/api/dashboard/breakdown?by=${by}`),
   movers: (days = 7) => req<any>(`/api/dashboard/movers?days=${days}`),
-  importCatalog: (sets?: string[], tcg?: string) => req<any>("/api/admin/catalog/import" + qs({ sets, tcg }), { method: "POST" }),
-  availableSets: (tcg: string) => req<AvailableSet[]>("/api/admin/catalog/available-sets" + qs({ tcg })),
-  jaSets: () => req<{ id: string; name: string; total: number | null; printed_total: number | null; imported: number }[]>("/api/admin/catalog/ja/sets"),
-  importJaSets: (sets: string[]) => req<any>("/api/admin/catalog/ja/import" + qs({ sets }), { method: "POST" }),
-  catalogImagesStatus: () => req<{ legacy: number; restorable: number; top_sets: { set: string; cards: number }[] }>("/api/admin/catalog/images/status"),
-  repointCatalogImages: () => req<any>("/api/admin/catalog/images/repoint", { method: "POST" }),
-  restoreCatalogImages: () => req<{ restored: number }>("/api/admin/catalog/images/restore", { method: "POST" }),
-  catalogEnrichStatus: () => req<{ missing: { deck: number; collection: number; all: number }; last: { status: string; stats: any } | null }>("/api/admin/catalog/enrich"),
-  runCatalogEnrich: (scope: "deck" | "collection" | "all") => req<{ started: boolean }>("/api/admin/catalog/enrich" + qs({ scope }), { method: "POST" }),
-  catalogAudit: (tcg?: string) => req<any>("/api/admin/catalog/audit" + qs({ tcg })),
-  retryIncompleteImports: (tcg?: string) => req<{ started: boolean; sets: string[] }>("/api/admin/catalog/import/retry-incomplete" + qs({ tcg }), { method: "POST" }),
-  refreshCardPrice: (id: string) => req<{ found: boolean; prices: number; tracked: boolean }>(`/api/cards/${encodeURIComponent(id)}/refresh-price`, { method: "POST" }),
-  refreshPrices: (scope = "tracked", sets?: string[], tcg?: string) =>
-    req<any>("/api/admin/prices/refresh" + qs({ scope, sets, tcg }), { method: "POST" }),
-  fetchPrices: (b: { cards?: string[]; sets?: string[]; owned?: boolean; missing?: boolean; wishlist?: boolean; sources?: string[]; force?: boolean;
-    mode?: FetchMode; stale_days?: number; stack_id?: string; scope?: FetchScope }) =>
-    req<{ started: boolean; cards: number }>("/api/admin/prices/fetch", post(b)),
-  fetchControl: (action: "pause" | "resume" | "cancel") =>
-    req<{ ok: boolean }>("/api/admin/prices/fetch/control", post({ action })),
-  fetchRetry: () => req<{ started: boolean; cards: number }>("/api/admin/prices/fetch/retry", { method: "POST" }),
-  fetchCardPrices: (id: string, b: { sources?: string[]; force?: boolean } = {}) =>
-    req<{ started: boolean; cards: number }>(`/api/cards/${encodeURIComponent(id)}/fetch-prices`, post(b)),
   sealedTypes: () => req<{ value: SealedType; label: string }[]>("/api/sealed/types"),
   addSealed: (b: SealedIn) => req<any>("/api/sealed", post(b)),
   addOther: (b: OtherIn) => req<any>("/api/others", post(b)),
