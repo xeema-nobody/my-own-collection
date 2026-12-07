@@ -41,14 +41,10 @@ import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Pagination,
 import { afterJobChange, afterStackChange } from "../../lib/invalidate";
 import { useSelection } from "../../hooks/useSelection";
 
-const COLS: { key: string; label: string; num?: boolean }[] = [
-  { key: "name", label: "Card" }, { key: "set", label: "Set" }, { key: "", label: "Details" },
-  { key: "qty", label: "Qty", num: true }, { key: "place", label: "Place" }, { key: "value", label: "Value", num: true },
-  { key: "cost", label: "Cost", num: true }, { key: "pl", label: "P/L", num: true },
-];
+const COLS: { key: string; label: string; num?: boolean }[] = [{ key: "name", label: "Card" }, { key: "set", label: "Set" }, { key: "", label: "Details" },
+  { key: "qty", label: "Qty", num: true }, { key: "place", label: "Place" }, { key: "value", label: "Value", num: true }, { key: "cost", label: "Cost", num: true }, { key: "pl", label: "P/L", num: true }];
 export type ListKind = "slabs" | "singles" | "sealed" | "other";
 const TITLES: Record<ListKind, string> = { slabs: "Slabs", singles: "Singles", sealed: "Sealed", other: "Others" };
-const SUMMARY_KEY: Record<ListKind, string> = { slabs: "slabs", singles: "singles", sealed: "sealed", other: "other" };
 
 /** One inventory kind (Step 10D): slabs (graded), singles (raw), sealed products or other manual items. */
 export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
@@ -74,7 +70,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const query = toApiQuery(f, kind, showGrading);
   const list = useQuery({ queryKey: ["collection", "list", query], queryFn: () => api.collection(query), placeholderData: keepPreviousData, ...cached });
   const s = sum.data;
-  const kindS = (f.ownership === "own" ? s?.own : s)?.[SUMMARY_KEY[kind]];
+  const kindS = (f.ownership === "own" ? s?.own : s)?.[kind];
   const { running } = usePriceFetchJob(() => qc.invalidateQueries({ queryKey: ["collection"] }));
   const fetchMissing = useMutation({ mutationFn: () => api.fetchPrices({ missing: true }),
     onSettled: () => afterJobChange(qc) });
