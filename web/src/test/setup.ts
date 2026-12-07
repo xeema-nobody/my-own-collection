@@ -15,3 +15,4 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
+(globalThis as { __MOC_DEBOUNCE_MS__?: number }).__MOC_DEBOUNCE_MS__ = 0;
