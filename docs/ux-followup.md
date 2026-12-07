@@ -1,6 +1,6 @@
 # Step 20: finish Step 19 (test speed, Sold filters, shared components, structure)
 
-**Status:** planned 2026-12-07 (user request: "next step / follow up"), **nothing built yet**. Follows `docs/ux-navigation-and-refactor.md` (Step 19, built; its section 12 lists what was left out and the measurements this step starts from).
+**Status:** **built 2026-12-07** (20A-20H, all commits on `main`, pushed; deviations and numbers in section 7). Planned the same day (user request: "next step / follow up"). Follows `docs/ux-navigation-and-refactor.md` (Step 19, built; its section 12 lists what was left out and the measurements this step starts from).
 **Rule of this step (same as 19):** **no functionality removed or changed**; every FE and BE test passes with unchanged assertions (only imports / routes in test setup may change; list each such test in the summary). Repo rules apply: trunk-based on `main`, tests first, only affected tests while working, `timeout` on long runs, one test command at a time, never `docker compose down -v`, never read or print `.env`, money = integer cents, missing = `None` never 0, UI kit + theme tokens only, no real-data writes (fixtures; real-stack checks are read-only GETs, `scripts/backup.sh` before anything that writes).
 
 ## 1. Why (measured at the end of Step 19, 2026-12-07)
@@ -101,16 +101,29 @@ Order rationale: 20A first (every later commit gets cheaper), 20B closes the one
 
 | | Before 20A (start of Step 20) | After 20A | After 20H |
 |---|---|---|---|
-| FE `all` (`scripts/test.sh fe all`) | 83 files / 484 tests, **122 s** (load 17; 1 flaky failure in `Collection.grading` under that load, passes alone); Step 19 recorded 84 s | 84 files / 487 tests, **83 s** (load 7), 0 failures | _(filled at the end)_ |
+| FE `all` (`scripts/test.sh fe all`) | 83 files / 484 tests, **122 s** (load 17; 1 flaky failure in `Collection.grading` under that load, passes alone); Step 19 recorded 84 s | 84 files / 487 tests, **83 s** (load 7), 0 failures | 89 files / 502 tests, **100 s** (load 5; slower than after 20A because 5 new test files and 15 more tests were added, and the VM was busier), 0 failures |
 | 10 slowest files before | Collection.grading 12.6 s, Scan 9.2 s, pages 6.0 s, Collection.list 5.2 s, bundle-copies 4.7 s, DeckCards 3.7 s, Collection.kinds 3.6 s, ListingPackDrawer 3.6 s, Reprice 3.3 s, bundle-purchase 3.1 s | | |
-| 10 slowest files after 20A | | Collection.list 3.3 s, pages 3.2 s, Collection.kinds 3.1 s, Collection.grading 2.9 s, nav 2.6 s, bundle-copies 2.6 s, DeckCards 2.2 s, Collection.cost 2.1 s, bundle-purchase 2.1 s, AddSealed 2.1 s | |
+| 10 slowest files after 20A | | Collection.list 3.3 s, pages 3.2 s, Collection.kinds 3.1 s, Collection.grading 2.9 s, nav 2.6 s, bundle-copies 2.6 s, DeckCards 2.2 s, Collection.cost 2.1 s, bundle-purchase 2.1 s, AddSealed 2.1 s | pages 5.0 s, Collection.list 4.3 s, Collection.kinds 4.1 s, bundle-purchase 3.9 s, bundle-copies 3.7 s, Collection.grading 3.6 s, AddSealed 3.0 s, DeckCards 2.4 s, DeckCards.addset 2.3 s, Collection.cost 2.3 s (same files, about 20% slower: load 5 vs 7 does not explain it alone; the suite was not re-tuned) |
 | `Scan.test.tsx` / `CardWishlist.test.tsx` | 9.2 s / 6 s (real 3 s wait; `userEvent.type` delay) | 1.4 s / 0.6 s | |
 | Longest single test | 3.9 s (Worth grading preset) | below 3 s | |
-| Hook, commit with a type-only change in `lib/api.ts` | 70 test files selected (about 420 tests, 73 s) | **0 or few test files + tsc, 20 s** (a type no test mentions; a type some tests mention runs only those) | |
-| `vite build` initial JS chunk | 377.65 kB (gzip 121.30 kB) | unchanged (no runtime change) | |
+| Hook, commit with a type-only change in `lib/api.ts` | 70 test files selected (about 420 tests, 73 s) | **0 or few test files + tsc, 20 s** (a type no test mentions; a type some tests mention runs only those) | not re-measured; the rule is unchanged, tested in `tests/test_hook_web_tests.py` |
+| `vite build` initial JS chunk | 377.65 kB (gzip 121.30 kB) | unchanged (no runtime change) | 381.60 kB (gzip 122.61 kB), +1% (breadcrumbs, `useAddFlag`, new shared components) |
 
 Target FE `all` <= 55 s **not met** on this VM (83 s at load 7): 84 files each import the whole app (import 30 s + environment 48 s of CPU time over 2 workers), the fake timers and the `userEvent` delay only removed the two outliers. The hook target (<= 40 s for a type-only `api` commit) is met.
 
+
+### 7.2 What was built (per item) and deviations
+
+- **20A** `scripts/hook-web-tests.sh` (+ `tests/test_hook_web_tests.py`), fake timers in `Scan.test`, `userEvent` delay 0 in `CardWishlist.test`, `DEFAULT_ROUTES` in `test/utils.tsx`. FE target not met (see above).
+- **20B** `GET /api/trade/sold` (`services/sold.py`, paging by line, bundle never split) + filters / paging on `/trade/sold`.
+- **20C** `lib/api.ts` is a re-export shell; domain files in `lib/api/*.ts`. **Deviation:** the http core (`BASE`, `req`, `qs`, `post`, `ApiError`, game header) lives in `lib/api/http.ts`, not in `api.ts`, to avoid circular imports. `api.shape.test` compares sorted keys.
+- **20D** `hooks/useBundlePreview.ts` (`useBundleDialog`), `components/bundle/{BundleSale,BundlePurchase,BundleTable,BundleResult}.tsx`. **Deviation:** one `useBundleDialog` hook instead of separate hook + table state; dialogs are -16% in bytes (target -25% not met).
+- **20E** `MoneyInput` (all money forms; MysteryProposer / MysteryProduct gain `inputMode=decimal`), `BulkBar`, `useListState`, `OwnershipControl`, `InlineAction`. **Deviation:** `DeckCards` keeps local state (URL-backing it would change behaviour).
+- **20F** pages in `pages/{overview,collection,decks,catalog,trade,settings,scan}/`; `Collection.tsx` 353 -> 218 lines; `components/stack/{StackDrawer,CostSection,UnitPrice,StackSection}.tsx`, `pages/collection/{CollectionKpis,FilteredTotals}.tsx`; `CollectionRow` type. The optional `CollectionPage` wrapper was not built (no code saved).
+- **20G** `app/PageHeader.tsx` is a breadcrumb only (card and deck pages; `breadcrumbs()` + `DETAIL_PAGES` in `app/sections.ts`), **no title/description/actions slot**: every page keeps its own `h1` so `getByRole("heading")` tests stay valid. `hooks/useAddFlag.ts`: `?add=sealed|other|scan` opens the real dialog and is cleared; Add menu links use it.
+- **20H** groups `afterCatalogChange`, `afterJaSetsChange`, `afterDeckDataChange`, `afterCardImagesChange`, `afterPriceFetch`, `afterScanAdd`, `afterAlertsChange` in `lib/invalidate.ts`. `ScanToast` now also refreshes `deck-cards` (one more refetch, no visible change).
+- **Outside Step 20:** Cardmarket match for reprinted cards (`HIT_RE` in `providers/price/cardmarket.py` accepts a multi-token set code such as `CEL BS 73`); tests in `tests/test_adapters.py`.
+- Test files whose setup (not assertions) changed: `Scan.test`, `CardWishlist.test`, `Collection.list.test`, `Collection.bundle-purchase.test`, `pages.test`, `game.test` (default mock lines removed), `DataTab.bundles.test` (route `/api/trade/sold`), `bundleUtil.test` -> `hooks/useDebounced.test` (moved), `ownership.test` (imports); page tests moved with their pages (imports only). No default `/api/collection/summary` mock (shapes differ per test).
 
 ## 8. Prompt for the implementation session
 

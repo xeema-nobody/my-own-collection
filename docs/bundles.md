@@ -260,3 +260,5 @@ Read CLAUDE.md, then docs/bundles.md section 13 (follow-up from the first real u
 **Not done.** Placements per copy (counts only), 18H. A sale cannot be undone.
 
 **Step 19:** the bundle history (sold lines grouped as "Bundle of N") now lives under **Trade > Sold** (`/trade/sold`), not Settings > Data; purchases are listed under **Trade > Bought**.
+
+**Step 20:** the bundle dialogs moved to `web/src/components/bundle/` (`BundleSale`, `BundlePurchase`, shared `BundleTable`, `BundleResult`) and share `hooks/useBundlePreview.ts` (`useBundleDialog`). Behaviour unchanged.

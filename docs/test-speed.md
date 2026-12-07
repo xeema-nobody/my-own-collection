@@ -101,3 +101,9 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 
 ## Step 19 (2026-12-07)
 `useDebounced` reads `globalThis.__MOC_DEBOUNCE_MS__` (0 in `src/test/setup.ts`); the three bundle dialog test files went from about 11 s to 6 s. Still open: hook rule for type-only `lib/api*` changes (a change to `lib/api.ts` selects ~420 tests, 73 s), fake timers in Scan / CardWishlist tests.
+
+## Step 20 (2026-12-07)
+
+- Hook: `scripts/hook-web-tests.sh` (tested in `tests/test_hook_web_tests.py`). A type-only diff of `lib/api.ts` / `lib/api/*.ts` runs only the tests that mention a changed type name (`tsc` always runs); a runtime diff of a domain file runs the tests mentioning its exports or `/api/<segment>` + `lib/api.test.ts`. Type-only commit: 70 files / 73 s -> 0-few files / ~20 s.
+- `Scan.test` fake timers (9.2 s -> 1.4 s), `CardWishlist.test` `userEvent` delay 0 (6 s -> 0.6 s), shared `DEFAULT_ROUTES` mock layer.
+- FE `all`: 122 s (load 17) -> 83 s after 20A -> 100 s at the end (89 files / 502 tests, load 5). Target 55 s not met: import 37 s + environment 59 s of CPU over 2 workers.

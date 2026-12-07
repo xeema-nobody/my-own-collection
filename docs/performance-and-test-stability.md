@@ -129,3 +129,7 @@ Read CLAUDE.md, then docs/performance-and-test-stability.md (Step 17: analysis, 
 
 ## Step 19 numbers (2026-12-07)
 Initial JS 1,164,950 -> 374,000 B (lazy routes). Idle polls on Overview 25 -> 7 per minute (`useJobs`: 2 s while a job runs, else 30 s, paused in a hidden tab; fetcher 15 s). Suite: BE 1543 tests 38 s; FE 484 tests 84 s on a loaded VM. See `ux-navigation-and-refactor.md` section 12.
+
+## Step 20 numbers (2026-12-07)
+
+FE `all` 122 s -> 83 s (after 20A) -> 100 s (end, 89 files / 502 tests); BE `all` 1570 passed, 4 skipped, 47 s; initial JS chunk 377.65 -> 381.60 kB; type-only `lib/api` hook commit 73 s -> ~20 s. Details: `docs/ux-followup.md` section 7.

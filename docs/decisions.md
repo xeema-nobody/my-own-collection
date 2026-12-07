@@ -750,8 +750,10 @@ Built-as-decided notes (2026-12-06): PSA public in the user's Chrome session (no
 - **Measured basis**: backend suite 68 s healthy; FE suite cost is per file (74 files, sum 100 s, slowest test 5.1 s) and the pre-commit hook selects 394 tests when `lib/api.ts` is staged; 1.16 MB single JS bundle; 13 uncoordinated polls. Spec: `docs/ux-navigation-and-refactor.md`.
 
 
-## Front-end structure follow-up (Step 20, planned 2026-12-07)
+## Front-end structure follow-up (Step 20, built 2026-12-07)
 - **Ask (user)**: a follow-up for what Step 19 left out.
 - **Decision**: finish Step 19 in the order test speed -> Sold filters (server side `/api/trade/sold`, paging by line so a bundle is never split) -> `api.ts` split with a re-export shell (importers unchanged, the hook then selects fewer tests) -> shared bundle / form / list pieces -> `git mv` into section folders and the `Collection.tsx` split -> page headers and real Add dialogs. E1-E5 defaults in `docs/ux-followup.md`.
 - **Why this order**: the FE suite (84 s) and the hook (about 420 tests when `lib/api.ts` is staged) make every later refactor commit expensive, so speed comes first; the `api.ts` split comes before the component refactors for the same reason.
 - **Rejected**: a hook rule that skips `tsc` or runs nothing for type-only diffs (type errors are the real risk there), new dependencies, changing the `api` object shape.
+
+- **Built, deviations**: http core in `lib/api/http.ts`; one `useBundleDialog` hook; `PageHeader` is a breadcrumb only (pages keep their `h1`); `DeckCards` not on `useListState`; hook type-only detection compares awk signatures of old and new file instead of filtering `git diff -U0`. FE `all` target (55 s) not met (100 s at load 5): each of the 89 files imports the whole app. Cardmarket reprint fix added the same day (multi-token set code in the hit regex).

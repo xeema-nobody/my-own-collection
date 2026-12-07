@@ -180,3 +180,7 @@ Top bar: **Overview · Collection · Decks · Trade · Catalog**; right side: se
 | Export / import / photos, price sources, daily schedule, jobs | Settings (unchanged; gear icon) | Settings |
 
 **Trade, how to read it.** *Spent* = what you paid (stacks with type Purchased / Traded and a price, owned or already sold / gifted / removed; bundle purchases once). *Received* = sold price minus fees and shipping. *Net cash* = received - spent. *Realised profit* = only sales with a known cost. *Owned at cost* = cost of cards you still have. *Unrecovered* = cost of cards gifted or removed. Pulled and gift cards are "free" and not counted; stacks with no cost are counted apart (link to fix them), never as 0. Other currencies are listed, not converted. Everything is derived from your stacks, the cost snapshot every sale keeps and bundle purchase records; a stack that merged several buys shows one average price, not each buy.
+
+## Where things are after Step 20 (2026-12-07)
+
+Trade > Sold has period, reason, platform, kind and search filters with paging. The **Add** menu opens the real dialogs (`?add=sealed|other|scan`). Card and deck pages show a breadcrumb. Page code is in `web/src/pages/<section>/`; see `docs/architecture.md`.

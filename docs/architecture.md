@@ -191,3 +191,11 @@ Local single-user, no auth. API bound to 127.0.0.1 (phone access only through th
 - `web/src/lib/`: `money.ts` (`parseEuros`, `centsToInput`: the only euros-to-cents parser), `queryKeys.ts` + `invalidate.ts` (named invalidation groups `afterStackChange`, `afterListingChange`, `afterWishlistChange`, `afterJobChange`).
 - `web/src/pages/trade/`: Overview, Sold, Bought, Queue (Listings = `Reprice`).
 - Backend: `services/purchases.py` + `api/trade.py`: `GET /api/trade/purchases` (filters kind, since, until, source, type, status, q; paging; bundle purchases grouped) and `GET /api/trade/report` (spent, received, net_cash, realised, owned_at_cost, unrecovered, by_month / kind / source / platform). Read-only, derived on read from `collection_items.acquired`, `collection_exits.acquired` (snapshot) and `collection_bundles` (kind purchase). Real data: both answer in ~10 ms.
+
+## Front-end structure after Step 20 (2026-12-07)
+
+- Pages live in `web/src/pages/{overview,collection,decks,catalog,trade,settings,scan}/` with their tests; `App.tsx` lazy-loads from there.
+- `lib/api.ts` re-exports `lib/api/<domain>.ts` and composes `api`; the http core is `lib/api/http.ts`.
+- Shared: `components/stack/` (stack drawer), `components/bundle/` (sale / purchase dialogs, table, result), `components/ui/{MoneyInput,BulkBar,InlineAction}`, `components/OwnershipControl`, `hooks/{useListState,useBundlePreview,useAddFlag,useDebounced}`, `lib/invalidate.ts` groups.
+- `app/PageHeader.tsx` = breadcrumb on card / deck pages (from `app/sections.ts`). Add menu links carry `?add=sealed|other|scan`.
+- Backend: `GET /api/trade/sold` (`services/sold.py`): period, reason, platform, kind, search, paging by line (a bundle is never split).
