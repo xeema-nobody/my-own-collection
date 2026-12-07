@@ -4,7 +4,7 @@ import { Dices } from "lucide-react";
 import { api, money, type MysteryProposal, type MysteryType } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { errorText } from "../QueryState";
-import { Badge, Button, Checkbox, Drawer, Field, Input, Select } from "../ui";
+import { Badge, Button, Checkbox, Drawer, Field, Input, MoneyInput, Select } from "../ui";
 import { afterStackChange } from "../../lib/invalidate";
 
 const TYPES: { value: MysteryType; label: string }[] = [{ value: "booster", label: "Booster (singles + deck cards)" }, { value: "box", label: "Box (also sealed products)" }];
@@ -43,7 +43,7 @@ export default function MysteryProposer({ open, onClose, onCreated }: { open: bo
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Type"><Select aria-label="Mystery type" value={type} onChange={(v) => changed(() => setType(v as MysteryType))} options={TYPES} /></Field>
-          <Field label="Price (€)"><Input aria-label="Mystery price" inputMode="decimal" value={price} onChange={(e) => changed(() => setPrice(e.target.value))} placeholder="what the buyer pays" /></Field>
+          <MoneyInput label="Price (€)" aria-label="Mystery price" value={price} onChange={(v) => changed(() => setPrice(v))} placeholder="what the buyer pays" />
         </div>
         <Checkbox label="Allow slabs (graded cards)" checked={slabs} onChange={(e) => changed(() => setSlabs(e.target.checked))} />
         <div className="flex flex-wrap items-end gap-3">
