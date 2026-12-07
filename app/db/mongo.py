@@ -73,6 +73,8 @@ async def init_indexes() -> None:
     await db.decks.create_index([("game", 1), ("updated_at", DESCENDING)])
     await db.deck_exits.create_index([("game", 1), ("created_at", DESCENDING)])
     await db.collection_exits.create_index([("game", 1), ("created_at", DESCENDING)])
+    await db.collection_bundles.create_index([("game", 1), ("created_at", DESCENDING)])   # Step 18
+    await db.collection_exits.create_index([("bundle_id", 1)], sparse=True)
     await db.openings.create_index([("game", 1), ("created_at", DESCENDING)])
     await db.alerts.create_index([("game", 1), ("enabled", 1)])
     await db.alert_events.create_index([("game", 1), ("read", 1), ("fired_at", -1)])

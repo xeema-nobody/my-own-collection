@@ -147,6 +147,39 @@ class RemoveIn(BaseModel):
     copy_no: int | None = Field(default=None, ge=1, alias="copy", description="remove exactly this copy (then quantity must be 1); none = the top copies")
 
 
+class BundleItemIn(BaseModel):
+    """One stack in a bundle. `weight` = cents per copy, overrides the default (listing / our value);
+    `quantity` / `copy_no` pick the copies of a sale (default: the whole stack)."""
+    model_config = ConfigDict(populate_by_name=True)
+    id: str
+    quantity: int | None = Field(default=None, ge=1)
+    copy_no: int | None = Field(default=None, ge=1, alias="copy")
+    weight: int | None = Field(default=None, ge=0, description="cents per copy")
+
+
+class BundleSaleIn(BaseModel):
+    """Several stacks sold together for one price (`total` cents, whole bundle). Fees / shipping are for the
+    whole bundle and are split with the same weights."""
+    items: list[BundleItemIn] = Field(min_length=1, max_length=100)
+    total: int = Field(ge=0)
+    fees: int | None = Field(default=None, ge=0)
+    shipping_paid: int | None = Field(default=None, ge=0)
+    platform: Platform | None = "vinted"
+    currency: str = "EUR"
+    date: dt.date | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class BundlePurchaseIn(BaseModel):
+    """Several stacks bought together for one price (`total` cents). Weight = reference price per copy."""
+    items: list[BundleItemIn] = Field(min_length=1, max_length=100)
+    total: int = Field(ge=0)
+    currency: str = "EUR"
+    date: dt.date | None = None
+    source: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=300)
+
+
 class PullIn(BaseModel):
     """One card pulled from an opened product (always added as acquisition 'pulled', no cost)."""
     card_id: str
