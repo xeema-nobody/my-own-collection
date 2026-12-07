@@ -1,6 +1,6 @@
 # Bundles: sell and buy several items for one price (roadmap Step 18)
 
-**Status:** **built 2026-12-07** (18A-18G; 18H not built, needs the user's go). See section 12 for what was built and the deviations. **Follow-up planned 2026-12-07 (18I-18M, section 13):** choose which copies a bundle sells (default: the published ones), net money received, visibility on our side. Nothing of section 13 is built yet.
+**Status:** **built 2026-12-07** (18A-18G; 18H not built, needs the user's go). See section 12 for what was built and the deviations. **Follow-up built 2026-12-07 (18I-18M, sections 13 and 14):** choose which copies a bundle sells (default: the published ones), net money received, visibility on our side.
 **Rules that apply:** trunk-based on `main` (CLAUDE.md), tests first for the money maths and every API, run only the affected tests while working (`scripts/test.sh`, `scripts/test.sh fe <files>`), `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing price = `None` never 0.
 
 ## 1. The request (user, 2026-12-07)
@@ -153,7 +153,7 @@ Read CLAUDE.md, then docs/bundles.md (Step 18: request, worked examples, finding
 
 ## 13. Follow-up from the first real use (planned 2026-12-07, items 18I-18M)
 
-**Status:** planned, nothing built. Rules: same as the top of this file (trunk-based on `main`, tests first, only the affected tests while working, `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing = `None`, never touch the user's real collection data).
+**Status:** built 2026-12-07 (see section 14). Rules: same as the top of this file (trunk-based on `main`, tests first, only the affected tests while working, `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing = `None`, never touch the user's real collection data).
 
 ### 13.1 What the user said (2026-12-07, screenshot of the dialog with 4 Singles, 12.00 total)
 
@@ -236,3 +236,25 @@ Paste this into a fresh Claude Code session in the repo:
 ```
 Read CLAUDE.md, then docs/bundles.md section 13 (follow-up from the first real use: choose which copies a bundle sells, default to the published copies, net money = price - fees - shipping, visibility of what is closed on our side; findings F1-F6, decisions E1-E8, data model and API changes, UI, edge cases, work plan 18I-18M, acceptance, docs list). Sections 1-12 are the already built Step 18 and stay the base (allocate, plan_sale / sell, collection.remove, BundleSale.tsx, DataTab grouping). Implement 18I, 18J, 18K, 18L, 18M exactly as written, trunk-based on main, in that order. Tests first for each item (the edge cases of 13.6 are the spec, including photos / listing / queue renumbering through the real API). One small conventional commit per item, run only the affected tests while working (scripts/test.sh <files>, scripts/test.sh fe <files>), wrap long runs in `timeout`, never `docker compose down -v`, never read or print .env, never change my real collection data (use test fixtures; for the real-stack check use only throwaway Others items you create, after scripts/backup.sh, and delete everything they created by id through the app container as in docs/bundles.md section 12). Extend collection.remove (copies=) and reuse acquisition / copies helpers, do not fork them; money stays integer cents; the FE does no money maths, it renders the preview. After the last item: run `scripts/test.sh all` and `scripts/test.sh fe all` once each, update every doc in 13.9, commit, `git push origin main` (I authorise this push; it deploys), restart the app container (`docker compose restart app`) and finish with a summary: what changed per item, what I see and where, deviations from the doc and why, anything not done, and what I must do by hand.
 ```
+
+## 14. Built: follow-up 18I-18M (2026-12-07)
+
+| Item | What |
+|---|---|
+| 18I | `copies.default_copies(item, n, platform)` (published on the platform, then published elsewhere, then unpublished from the top; sorted), `copies.published_platforms`, `copies.check_copies`. `BundleItemIn.copies` and `RemoveIn.copies` (`copy` stays an alias); `collection.remove(copies=...)`. Preview rows get `copies`, `available_copies[{copy, published, platforms, ask, photos}]`, `ambiguous`, `published_on`, `closes[]`; the sale result gets `closed[{name, copies, platforms}]`; bundle members and exit rows keep `copies` (+ `published_on` on exits). `tests/test_bundles_copies.py` (Cleffa, both published, Zacian 1+3 with photos and queue renumbering, validation, platform preference, reserved guard, remove API). |
+| 18J | `net = total - fees - shipping` on exit rows (sold), the bundle record, the preview (`net`, `fees_total`, `shipping_total`, per row `net`) and `sold.net` in the report (EUR only); old rows are computed on read (`collection.exit_net`). `GET /collection/exits?card_id=`. `tests/test_bundles_net.py`. |
+| 18K | `BundleSale.tsx`: copy chips (published / price / photos, from the preview), default = the published copies when only some are published, ambiguous warning, labels "Buyer pays, whole bundle", hint for Vinted, **You receive** line, result notice with copies and what was closed. `Collection.bundle-copies.test.tsx`. |
+| 18L | `lib/exits.ts` `exitDetail` / `exitNet`; Settings > Data lines show copy and "was published on", bundle line shows "received", Sales section shows **Received**; `RemoveStack` shows You receive; stack drawer has a **Sold** list (`SoldHistory.tsx`, `api.collectionExitsOf`). |
+| 18M | Docs; real-data check (below). |
+
+**Real-data check (after `scripts/backup.sh`).** Three throwaway Others (A 2+2 copies merged into one stack of 4 because the name was reused, B x3, C x1) with Vinted listings on A copies 1 and 2 and B copies 1 and 3. Preview of a bundle (A 1 copy, B copies 1+3, C) for 10.00 with fees 0.50 and shipping 1.00: A flagged ambiguous with default copy 1, `net` 8.50, shares 3.08 / 3.08 / 3.84. Sale with A `copies:[2]`: A kept copy 1 and its listing (copies renumbered), B's unpublished copy 2 survived as copy 1 without a listing, C left; exit rows carried `copies`, `published_on` and `net` (3.03 + 2.44 + 3.03 = 8.50); report `sold.net` 8.50; `/exits?card_id=` returned the card's row. Everything created (3 catalog entries, 2 stacks, 3 exits, 1 bundle record) was deleted by id; the report went back to 0 sales.
+
+**Deviations.**
+- The preview answers 200 with `errors[]` for bad `copies` (as for every other per-item error); the confirm answers 422. `RemoveIn` rejects `quantity` != number of copies with 422 only when `quantity` is sent.
+- `quantity` unset still means "the whole stack" in the API; the **dialog** applies E1 by pre-selecting the published copies when only some copies are published (one extra preview), instead of the server shrinking the count.
+- `closed[]` lists only items that had a published copy leaving; the dialog also names the leaving copy for unpublished multi-copy stacks from the members.
+- `RemoveStack` (single sale) computes "You receive" in the FE (it has no preview endpoint; the existing "Realised if sold" line already did the same). The bundle dialog does no money maths.
+- The existing test that expected the top two copies as default weight (all copies published) now expects the lowest two (E1: ascending among published).
+- Fixed on the way: the sale and purchase dialogs requested a preview with a stale `null` body right after the first total was typed.
+
+**Not done.** Placements per copy (counts only), 18H. A sale cannot be undone.
