@@ -15,7 +15,8 @@ from app.providers.price.resolve import find_product, safe_fetch
 
 SOURCE = "cardmarket_web"
 BASE = "https://www.cardmarket.com"
-HIT_RE = re.compile(r"^(?P<name>.*?)\s*\((?P<code>[A-Za-z0-9]+)\s+(?P<num>[0-9A-Za-z]+)\)")
+# '(OBF 125)' = set code + number; reprints add the original set's code first: '(CEL BS 73)' = Celebrations print of Base Set no. 73
+HIT_RE = re.compile(r"^(?P<name>.*?)\s*\((?P<code>[A-Za-z0-9]+(?:\s+[A-Za-z0-9]+)*?)\s+(?P<num>[0-9A-Za-z]+)\)")
 LABELS = {"From": "from", "Price Trend": "trend", "30-days average price": "avg30",
           "7-days average price": "avg7", "1-day average price": "avg1"}
 

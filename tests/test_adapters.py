@@ -419,3 +419,30 @@ def test_alt_drops_variant_slabs_for_the_base_print():
     assert tile_matches(card, base, False)
     for tag in ("Poke Ball", "Master Ball", "Reverse Holo", "Reverse"):
         assert not tile_matches(card, {**base, "title": base["title"].replace("Common", f"{tag} Pattern")}, False), tag
+
+
+def _hit(href: str, title: str) -> str:
+    return f'<a href="https://www.cardmarket.com/en/Pokemon/Products/Singles/{href}?language=1">{title}</a>'
+
+
+def test_cm_search_reprint_code_with_two_tokens_is_parsed_and_wins():
+    """'Imposter Professor Oak (CEL BS 73)' (Celebrations reprint of Base Set 73) used to be dropped: only the two Base Set
+    versions were left and neither is the card, so the user had to choose between two wrong products."""
+    html = "<html><body>" + "".join([
+        _hit("Celebrations/Imposter-Professor-Oak", "Imposter Professor Oak (CEL BS 73)"),
+        _hit("Base-Set/Imposter-Professor-Oak-V1-BS73", "Imposter Professor Oak (BS 73)"),
+        _hit("Base-Set/Imposter-Professor-Oak-V2-BS73", "Imposter Professor Oak (BS 73)"),
+        _hit("Expedition/Imposter-Professor-Oak", "Imposter Professor Oak (EXP)"),
+        _hit("Base-Set-2/Imposter-Professor-Oak", "Imposter Professor Oak (B2 102)")]) + "</body></html>"
+    cands = cardmarket.parse_search(html)
+    cel = next(c for c in cands if "/Celebrations/" in c.url)
+    assert (cel.name, cel.number, cel.set_name, cel.language) == ("Imposter Professor Oak", "73", "Celebrations", "en")
+    card = {"name": "Imposter Professor Oak", "number": "73", "language": "en", "set": {"name": "Celebrations: Classic Collection"}}
+    best, ranked = pick(card, cands)
+    assert best is not None and best.url == cel.url
+    assert [c.url for c in ranked][0] == cel.url
+
+
+def test_cm_search_single_token_codes_are_unchanged():
+    cands = cardmarket.parse_search("<html><body>" + _hit("Base-Set/Pikachu-V1-BS58", "Pikachu (BS 58)") + _hit("Obsidian-Flames/Charizard-ex", "Charizard ex (OBF 125)") + "</body></html>")
+    assert [(c.name, c.number) for c in cands] == [("Pikachu", "58"), ("Charizard ex", "125")]
