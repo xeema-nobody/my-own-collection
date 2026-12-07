@@ -64,6 +64,9 @@ export default function RemoveStack({ id, quantity, name, cost, own, onDone, cop
         <Field label="Fees, whole sale (EUR)"><Input aria-label="Fees" type="number" step="0.01" min="0" value={fees} onChange={(e) => setFees(e.target.value)} /></Field>
         <Field label="Shipping paid (EUR)"><Input aria-label="Shipping paid" type="number" step="0.01" min="0" value={ship} onChange={(e) => setShip(e.target.value)} /></Field>
       </div>}
+      {reason === "sold" && price.trim() !== "" && <p className="text-xs num" aria-label="You receive">
+        You receive: <span className="font-semibold">{money(Math.round(+price * 100) * n - (cents(fees) ?? 0) - (cents(ship) ?? 0))}</span>
+        <span className="text-muted"> (price − fees − shipping; leave fees and shipping empty when the buyer pays them)</span></p>}
       {reason === "sold" && price.trim() !== "" && cost != null && cost > 0 && <p className="text-xs text-muted num">
         Realised if sold: {money(Math.round(+price * 100) * n - (cents(fees) ?? 0) - (cents(ship) ?? 0) - Math.round(cost / quantity) * n)}</p>}
       <Field label="Note (optional)"><Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who / where" /></Field>

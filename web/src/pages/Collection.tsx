@@ -28,6 +28,7 @@ import { BestNet, GRADE_KEYS, GradeCellView, GradingLines } from "../components/
 import ValueChart from "../components/ValueChart";
 import { usePriceFetchJob } from "../lib/fetchJob";
 import BundleSale from "../components/collection/BundleSale";
+import SoldHistory from "../components/collection/SoldHistory";
 import BundlePurchase from "../components/collection/BundlePurchase";
 import { useGame } from "../lib/game";
 import BulkRemoveDrawer from "../components/BulkRemoveDrawer";
@@ -118,6 +119,7 @@ function Details({ i, onGone, onPublish }: { i: any; onGone?: () => void; onPubl
         setId={i.card?.set?.ref_id} setName={i.card?.set?.name} language={i.language ?? "en"} onDone={onGone} />}
       {!i.grading && i.card?.kind !== "sealed" && (i.sale?.status ?? "none") === "none" && <MoveToDeck id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} onDone={onGone} />}
       <MoveOwnership kind="collection" id={i.id} quantity={i.quantity} ownership={i.ownership ?? "selling"} name={i.card?.name ?? "card"} onDone={onGone} />
+      <SoldHistory cardId={i.card_id} />
       <RemoveStack id={i.id} quantity={i.quantity} name={i.card?.name ?? "card"} cost={i.cost} own={i.ownership === "own"} onDone={onGone} />
       <SourceCompare row={i} />
     </div>);

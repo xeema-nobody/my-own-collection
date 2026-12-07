@@ -29,3 +29,17 @@ it("gifted hides the price and warns on whole stack", async () => {
   expect(screen.queryByLabelText("Sale price")).toBeNull();
   expect(screen.getByText(/whole stack/)).toBeTruthy();
 });
+
+it("shows what you receive: price x copies - fees - shipping, only when a price is typed", async () => {
+  wrap(<RemoveStack id="s1" quantity={2} name="Mew" />);
+  await userEvent.click(screen.getByRole("button", { name: "Sell / remove" }));
+  expect(screen.queryByText(/You receive/)).toBeNull();
+  await userEvent.type(screen.getByLabelText("Sale price"), "6");
+  expect(screen.getByLabelText("You receive").textContent).toMatch(/€6\.00/);
+  await userEvent.type(screen.getByLabelText("Fees"), "0.5");
+  await userEvent.type(screen.getByLabelText("Shipping paid"), "1");
+  expect(screen.getByLabelText("You receive").textContent).toMatch(/€4\.50/);
+  await userEvent.clear(screen.getByLabelText("Copies"));
+  await userEvent.type(screen.getByLabelText("Copies"), "2");
+  expect(screen.getByLabelText("You receive").textContent).toMatch(/€10\.50/);   // 2 x 6.00 - 0.50 - 1.00
+});

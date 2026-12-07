@@ -416,6 +416,7 @@ export const api = {
   bundlePurchase: (b: BundlePurchaseBody) => req<BundleRecord>("/api/collection/bundles/purchase", post(b)),
   bundles: (kind?: "sale" | "purchase") => req<BundleRecord[]>(`/api/collection/bundles${qs({ kind })}`),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
+  collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),
   deleteItem: (id: string) => req<void>(`/api/collection/${id}`, { method: "DELETE" }),
   history: (days: number) => req<any[]>(`/api/dashboard/history?days=${days}`),
   breakdown: (by: string) => req<any[]>(`/api/dashboard/breakdown?by=${by}`),

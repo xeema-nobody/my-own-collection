@@ -18,5 +18,17 @@ export function groupExits(rows: CollectionExit[], bundles: BundleRecord[] = [])
   return out;
 }
 
+/** Which copy left and where it was published ("copy 2 · was published on vinted"); empty for old rows that carry neither. */
+export function exitDetail(x: CollectionExit): string {
+  const parts: string[] = [];
+  const c = x.copies ?? [];
+  if (c.length > 0) parts.push(`${c.length === 1 ? "copy" : "copies"} ${c.join(", ")}`);
+  if ((x.published_on ?? []).length > 0) parts.push(`was published on ${x.published_on!.join(" + ")}`);
+  return parts.join(" · ");
+}
+
+/** Money received for a sold row (price - fees - shipping): the stored `net` (the server computes it for old rows too). */
+export const exitNet = (x: CollectionExit): number | null => x.reason === "sold" ? x.net ?? null : null;
+
 /** Money of an exit row: the exact row total when there is one, else price x quantity. */
 export const exitTotal = (x: CollectionExit): number | null => x.total ?? (x.price != null ? x.price * x.quantity : null);
