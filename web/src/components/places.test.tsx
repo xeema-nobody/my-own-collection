@@ -8,7 +8,7 @@ import type { PlaceType } from "../lib/api";
 import PlaceChips from "./PlaceChips";
 import PlacePicker from "./PlacePicker";
 import { BulkMoveToPlace } from "./MoveToPlace";
-import Places from "../pages/Places";
+import Places from "../pages/collection/Places";
 
 beforeEach(() => localStorage.clear());
 

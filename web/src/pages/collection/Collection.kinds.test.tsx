@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import Collection, { type ListKind } from "./Collection";
 import LegacyCollection from "./LegacyCollection";
 import { Route, Routes, useLocation } from "react-router-dom";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import Collection from "./Collection";
 
 const summary = { cards: 3, distinct: 2, value: 9000, cost: 3000, pl: 2000, pl_ex_pulled: 1000, cost_missing: 1, cost_basis_cost: 3000,

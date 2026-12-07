@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, renderPage } from "../test/utils";
+import { mockApi, renderPage } from "../../test/utils";
 import Wishlist from "./Wishlist";
 
 const entry = (o: object = {}) => ({

@@ -5,7 +5,7 @@ import { Route, Routes } from "react-router-dom";
 import { mockApi, renderPage } from "../test/utils";
 import App from "../App";
 import Alerts from "./overview/Alerts";
-import Collection from "./Collection";
+import Collection from "./collection/Collection";
 import Dashboard from "./overview/Dashboard";
 import Settings from "./settings/Settings";
 
