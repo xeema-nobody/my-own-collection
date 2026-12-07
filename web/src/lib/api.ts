@@ -2,6 +2,7 @@
 // from them and re-exports every type, so importers of lib/api do not change).
 import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
+import { adminApi } from "./api/admin";
 import { alertsApi } from "./api/alerts";
 import { bundlesApi } from "./api/bundles";
 import { mtgApi } from "./api/mtg";
@@ -12,6 +13,7 @@ import { publishApi } from "./api/publish";
 import { scanApi } from "./api/scan";
 import { tradeApi } from "./api/trade";
 import { wishlistApi } from "./api/wishlist";
+export * from "./api/admin";
 export * from "./api/alerts";
 export * from "./api/bundles";
 export * from "./api/mtg";
@@ -54,23 +56,6 @@ export type AvailableSet = { id: string; name: string; series: string | null; re
 export type SealedIn = { ownership?: "own" | "selling"; place_id?: string | null; set_id: string; type: SealedType; language: string; edition?: string | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; unit_price?: number | null };
 export type OtherIn = { name: string; unit_price?: number | null; quantity: number; acquired?: AcquiredPatch | null; notes?: string | null; ownership?: "own" | "selling"; place_id?: string | null };
 export type SealedSummary = { stacks: number; units: number; value: number; cost: number; unpriced: number; cost_missing: number };
-export type FetcherStatus = { up: boolean; browser?: string; sites?: Record<string, string>; last_error?: string | null; detail?: string };
-/** Step 14A: latest `daily_update` job fields (absent before the first run) + age / due. */
-export type DailyUpdateState = {
-  id?: string; status?: "running" | "ok" | "partial" | "error" | "interrupted"; started_at?: string; finished_at?: string | null;
-  stats?: { phase: string | null; summary: string | null; phases: { name: string; status: string; detail: string }[] };
-  last_success: string | null; age_h: number | null; due: boolean;
-};
-/** Step 15C: `pop_fetch` job (fields absent before the first run). */
-export type PopFetchState = {
-  id?: string; status?: "running" | "ok" | "partial" | "error" | "interrupted" | "cancelled"; started_at?: string; finished_at?: string | null;
-  error?: string | null; control?: string | null;
-  stats?: { grader: string; sets_total: number; sets_done: number; current: string | null; cards_updated: number; unmatched_n: number;
-    unmatched: { set: string; id: string; name: string | null; number: string | null; reason: string }[];
-    needs_confirm: { set_id: string; name: string; candidates: { name: string; url: string }[] }[]; errors: string[]; summary: string | null;
-    /** extension route: pages waiting / done in the queue */ via?: "extension"; queue?: Record<string, number> };
-} | null;
-export type PopGrader = { grader: string; via: "fetcher" | "extension"; label: string };
 
 export type AcqType = "purchased" | "pulled" | "traded" | "gift" | "other";
 /** Cost + how a stack was acquired. `price` = cents PER COPY (null = unknown, 0 = free). */
@@ -151,10 +136,6 @@ export type FetchMode = "all" | "never" | "stale" | "valuable" | "stack";
 /** Which cards a bulk run covers; "both" = collection first, then wishlist-only cards. */
 export type FetchScope = "collection" | "wishlist" | "both";
 
-export const FETCHER_START_CMD = "cd fetcher && .venv/bin/python -m fetcher";
-/** Scraped price sources (fetched on demand through the host fetcher). Mirrors `SCRAPED` in app/providers/price. */
-export const SCRAPED_SOURCES = ["pricecharting", "cardmarket_web", "altxyz"] as const;
-
 export const ago = (iso: string | null | undefined) => {
   if (!iso) return "never";
   const s = (Date.now() - new Date(iso.endsWith("Z") || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z").getTime()) / 1000;
@@ -175,6 +156,7 @@ export const api = {
   ...scanApi,
   ...mysteryApi,
   ...mtgApi,
+  ...adminApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -192,7 +174,6 @@ export const api = {
   clearMatch: (id: string, source: string) =>
     req<void>(`/api/cards/${encodeURIComponent(id)}/match/${source}`, { method: "DELETE" }),
   fetchStatus: (id: string) => req<Record<string, FetchLog | null>>(`/api/cards/${encodeURIComponent(id)}/fetch-status`),
-  fetcherStatus: () => req<FetcherStatus>("/api/admin/fetcher-status"),
   sets: (withStats = false, language?: string) => req<any[]>("/api/sets" + qs({ with_stats: withStats || undefined, language })),
   filters: () => req<any>("/api/filters"),
   ownedItems: (cardId: string) => req<any>("/api/collection" + qs({ card_id: cardId })),
@@ -234,8 +215,6 @@ export const api = {
   history: (days: number) => req<any[]>(`/api/dashboard/history?days=${days}`),
   breakdown: (by: string) => req<any[]>(`/api/dashboard/breakdown?by=${by}`),
   movers: (days = 7) => req<any>(`/api/dashboard/movers?days=${days}`),
-  jobs: () => req<any[]>("/api/admin/jobs"),
-  status: () => req<any>("/api/admin/status"),
   importCatalog: (sets?: string[], tcg?: string) => req<any>("/api/admin/catalog/import" + qs({ sets, tcg }), { method: "POST" }),
   availableSets: (tcg: string) => req<AvailableSet[]>("/api/admin/catalog/available-sets" + qs({ tcg })),
   jaSets: () => req<{ id: string; name: string; total: number | null; printed_total: number | null; imported: number }[]>("/api/admin/catalog/ja/sets"),
@@ -263,17 +242,6 @@ export const api = {
   addOther: (b: OtherIn) => req<any>("/api/others", post(b)),
   otherEntries: (q?: string) => req<{ id: string; name: string; manual_price: number | null }[]>("/api/others" + qs({ q })),
   setUnitPrice: (id: string, unit_price: number) => req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify({ unit_price }) }),
-  dailyUpdate: () => req<{ started: boolean }>("/api/admin/daily-update", { method: "POST" }),
-  popGraders: () => req<PopGrader[]>("/api/admin/pop-graders"),
-  popFetch: (b: { grader: string; scope: "owned" | "sets"; set_ids?: string[] }) =>
-    req<{ started: boolean; open_url?: string | null; items?: number }>("/api/admin/pop-fetch", { method: "POST", body: JSON.stringify(b) }),
-  popFetchCurrent: () => req<PopFetchState>("/api/admin/pop-fetch/current"),
-  popFetchControl: (action: "pause" | "resume" | "cancel") =>
-    req<{ ok: boolean }>("/api/admin/pop-fetch/control", { method: "POST", body: JSON.stringify({ action }) }),
-  popSetConfirm: (b: { grader: string; set_id: string; url: string }) =>
-    req<{ url: string; confirmed: boolean }>("/api/admin/pop-sets", { method: "POST", body: JSON.stringify(b) }),
-  dailyUpdateCurrent: () => req<DailyUpdateState>("/api/admin/daily-update/current"),
-  snapshot: () => req<any>("/api/admin/snapshot", { method: "POST" }),
   deckCards: (p: Record<string, unknown>) => req<DeckCardsPage>("/api/deck-cards" + qs(p)),
   deckCardsFacets: (ownership?: string) => req<DeckCardsFacets>("/api/deck-cards/facets" + qs({ ownership })),
   deckCardsCalculatePrices: (onlyMissing = true) => req<{ started: boolean }>("/api/deck-cards/prices" + qs({ only_missing: onlyMissing }), { method: "POST" }),
