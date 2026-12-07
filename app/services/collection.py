@@ -252,23 +252,27 @@ async def needs_price_card_ids(db) -> list[str]:
 
 
 def realised(acquired: dict | None, qty: int, price: int | None, currency: str,
-             fees: int | None, shipping: int | None) -> int | None:
-    """Profit of a sale in cents: price x qty - fees - shipping - cost. None (never 0) when the sale price or the
-    cost is unknown, or the cost is in another currency than the sale (no rate applied here)."""
+             fees: int | None, shipping: int | None, total: int | None = None) -> int | None:
+    """Profit of a sale in cents: price x qty (or the exact `total` of the row) - fees - shipping - cost. None (never 0)
+    when the sale price or the cost is unknown, or the cost is in another currency than the sale (no rate applied here)."""
     a = acquired or {}
-    if price is None or (a.get("price") or 0) <= 0 or a.get("currency", "EUR") != currency:
+    if (price is None and total is None) or (a.get("price") or 0) <= 0 or a.get("currency", "EUR") != currency:
         return None
-    return price * qty - (fees or 0) - (shipping or 0) - a["price"] * qty
+    gross = total if total is not None else price * qty
+    return gross - (fees or 0) - (shipping or 0) - a["price"] * qty
 
 
 async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", price: int | None = None,
                   currency: str = "EUR", date=None, note: str | None = None, platform: str | None = None,
                   fees: int | None = None, shipping_paid: int | None = None, opening_id: str | None = None,
-                  copy: int | None = None) -> dict:
+                  copy: int | None = None, bundle_id: str | None = None, total: int | None = None,
+                  bundle_share: float | None = None) -> dict:
     """Take copies out of a stack (sold / gifted / removed). Always logs a `collection_exits` row with the
     stack snapshot (cost basis included) so nothing leaves silently; asking for more than owned removes all.
     `copy` removes exactly that copy (quantity must be 1): its listing, photos and queue entries go with it and the
-    copies above renumber. Without it the top copies leave first."""
+    copies above renumber. Without it the top copies leave first.
+    `total` = the exact money of the whole row (a bundle share that does not divide by the quantity); without it a
+    sold row's total is price x quantity. `bundle_id` / `bundle_share` mark a row of a bundle sale (Step 18)."""
     it = await db.collection_items.find_one({"_id": oid(item_id)})
     if not it:
         raise HTTPException(404, "item not found")
@@ -296,15 +300,18 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         starts = [l["listed_at"] for l in listings if l.get("listed_at") and (not platform or l["platform"] == platform)]
         if starts:
             listed_days = max((datetime.fromisoformat(day) - datetime.fromisoformat(min(starts))).days, 0)
+    if sold and total is None and price is not None:
+        total = price * qty
     await db.collection_exits.insert_one({
         "game": current(), "card_id": it["card_id"], "stack_key": it.get("stack_key"), "variant": it.get("variant"),
         "language": it.get("language"), "condition": it.get("condition"), "grading": it.get("grading"),
         "acquired": it.get("acquired"), "quantity": qty, "reason": reason,
         "price": price if sold else None, "currency": currency,
+        "total": total if sold else None, "bundle_id": bundle_id, "bundle_share": bundle_share,
         "date": day, "note": note, "created_at": now,
         "platform": platform if sold else None, "fees": fees if sold else None,
         "shipping_paid": shipping_paid if sold else None,
-        "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid) if sold else None,
+        "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid, total) if sold else None,
         "listed_days": listed_days, "opening_id": opening_id,
         # other platforms still listing a stack that is now gone: the user must delist there
         "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold else []})
@@ -329,7 +336,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
     finally:
         valuation_cache.bump()
     return {"deleted": left <= 0, "quantity": max(left, 0), "removed": qty,
-            "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid) if sold else None,
+            "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid, total) if sold else None,
             "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold else []}
 
 
@@ -360,7 +367,8 @@ async def exits(db, limit: int = 100) -> list[dict]:
         c = cards.get(r["card_id"]) or {}
         out.append({"id": str(r.pop("_id")), **{k: r.get(k) for k in (
             "card_id", "quantity", "reason", "price", "currency", "date", "note", "condition", "grading", "acquired",
-            "platform", "fees", "shipping_paid", "realised", "listed_days", "delist", "opening_id")},
+            "platform", "fees", "shipping_paid", "realised", "listed_days", "delist", "opening_id",
+            "total", "bundle_id", "bundle_share")},
             "created_at": r["created_at"].isoformat(),
             "card": {"name": c.get("name"), "number": c.get("number"), "set": (c.get("set") or {}).get("name"),
                      "image": (c.get("images") or {}).get("small")} if c else None})

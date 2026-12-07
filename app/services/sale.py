@@ -112,14 +112,16 @@ async def report(db) -> dict:
             p["cards"] += len({l["copy"] for l in mine})
             p["value"] += sum(l.get("asking_base") or 0 for l in mine)
     sold = [x async for x in db.collection_exits.find(gf(reason="sold"))]
-    rev = sum((x.get("price") or 0) * x["quantity"] for x in sold if x.get("currency", "EUR") == "EUR")
+    rev = sum(x["total"] if x.get("total") is not None else (x.get("price") or 0) * x["quantity"]
+              for x in sold if x.get("currency", "EUR") == "EUR")   # exact row total when present (bundle shares)
+    bundles = {x["bundle_id"] for x in sold if x.get("bundle_id")}
     known = [x["realised"] for x in sold if x.get("realised") is not None]
     days = [x["listed_days"] for x in sold if x.get("listed_days") is not None]
     return {
         "by_status": by_status,
         "listed_value": sum(listed_base(i) for i in items),
         "platforms": platforms,
-        "sold": {"sales": len(sold), "cards": sum(x["quantity"] for x in sold), "revenue": rev,
+        "sold": {"sales": sum(1 for x in sold if not x.get("bundle_id")) + len(bundles), "bundles": len(bundles), "cards": sum(x["quantity"] for x in sold), "revenue": rev,
                  "fees": sum(x.get("fees") or 0 for x in sold),
                  "shipping": sum(x.get("shipping_paid") or 0 for x in sold),
                  "realised": sum(known) if known else None, "realised_known": len(known),

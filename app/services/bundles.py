@@ -2,6 +2,17 @@
 
 Money = integer cents. The split is server-side and exact: shares always add up to the typed total.
 """
+from datetime import datetime, timezone
+
+from bson import ObjectId
+from bson.errors import InvalidId
+from fastapi import HTTPException
+
+from app.db.models import BundleSaleIn
+from app.game import current, gf
+from app.services import collection as coll
+from app.services import copies, reservation
+from app.services import ownership as own
 
 
 def allocate(total: int, weights: list[int]) -> list[int]:
@@ -30,3 +41,205 @@ def split_fees(amount: int | None, weights: list[int]) -> list[int | None]:
 def per_copy(share: int, quantity: int) -> int:
     """Per-copy cents of a stack share, half up (the exact share is kept elsewhere)."""
     return (2 * share + quantity) // (2 * quantity)
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Sale bundle (18B). Preview and confirm run the same plan, so the dialog shows exactly what is written.
+
+
+def _err(code: int, msg: str) -> dict:
+    return {"code": code, "msg": msg}
+
+
+async def _load(db, ids: list[str]) -> dict[str, dict | None]:
+    """Stack docs by id; a malformed or unknown id maps to None."""
+    oids = {}
+    for i in ids:
+        try:
+            oids[i] = ObjectId(i)
+        except (InvalidId, TypeError):
+            oids[i] = None
+    found = {str(d["_id"]): d async for d in db.collection_items.find({"_id": {"$in": [o for o in oids.values() if o]}})}
+    return {i: found.get(i) for i in ids}
+
+
+def _sold_copies(it: dict, quantity: int | None, copy: int | None) -> tuple[set[int], str | None]:
+    """The copy numbers a sale takes (same rule as collection.remove) or an error text."""
+    q = it["quantity"]
+    if copy is not None:
+        if not 1 <= copy <= q:
+            return set(), f"copy must be between 1 and {q}"
+        if quantity not in (None, 1):
+            return set(), "a single copy is sold one at a time: quantity must be 1"
+        return {copy}, None
+    n = min(quantity or q, q)
+    return set(range(q - n + 1, q + 1)), None
+
+
+def _listing_weight(it: dict, sold: set[int]) -> int | None:
+    """Asking price per copy of the copies being sold: each copy's lowest listing, averaged over the listed ones."""
+    per = []
+    for c in sorted(sold):
+        asks = [l["asking_base"] for l in copies.listings_of(it, c) if l.get("asking_base") is not None]
+        if asks and copies.copy_statuses(it).get(c) == "listed":
+            per.append(min(asks))
+    return round(sum(per) / len(per)) if per else None
+
+
+def _label(card: dict | None, it: dict) -> str:
+    return (card or {}).get("name") or it["card_id"]
+
+
+async def plan_sale(db, body: BundleSaleIn) -> dict:
+    """Everything a sale needs, nothing written: per-item weight / share / price / realised, the totals and the
+    errors (per item) that would stop the confirm."""
+    ids = [i.id for i in body.items]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(422, "the same stack is in the bundle twice")
+    stacks = await _load(db, ids)
+    cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": list({s["card_id"] for s in stacks.values() if s})}},
+                                                       {"name": 1, "number": 1, "set.name": 1, "images": 1, "kind": 1})}
+    present = [s for s in stacks.values() if s]
+    values = {str(v["item"]["_id"]): v for v in await coll.valuate_items(db, present)} if present else {}
+    held = await reservation.reserved_map(db)
+    rows: list[dict] = []
+    for inp in body.items:
+        it = stacks[inp.id]
+        row: dict = {"id": inp.id, "errors": []}
+        rows.append(row)
+        if it is None:
+            row["errors"].append(_err(409, "stack not found (deleted since the selection?)"))
+            row.update(name=None, quantity=0, copy=None, weight=None, weight_source="missing")
+            continue
+        card = cards.get(it["card_id"])
+        sold, e = _sold_copies(it, inp.quantity, inp.copy_no)
+        qty = len(sold)
+        row.update(card_id=it["card_id"], stack_key=it.get("stack_key"), name=_label(card, it), quantity=qty, copy=inp.copy_no,
+                   stack_quantity=it["quantity"], image=((card or {}).get("images") or {}).get("small"))
+        if e:
+            row["errors"].append(_err(422, e))
+        if own.is_own(it):
+            row["errors"].append(_err(422, "an own card cannot be sold: move it to Selling first"))
+        if not e and held.get(inp.id, 0) > it["quantity"] - qty:
+            n = held[inp.id]
+            row["errors"].append(_err(409, f"{n} cop{'y is' if n == 1 else 'ies are'} reserved by decks: take them out of the deck first"))
+        if inp.weight is not None:
+            w, src = inp.weight, "manual"
+        elif (lw := _listing_weight(it, sold)) is not None:
+            w, src = lw, "listing"
+        else:
+            v = values[inp.id]["value"]
+            w, src = (round(v / it["quantity"]), "value") if v is not None else (None, "missing")
+        if w is None:
+            row["errors"].append(_err(422, "no listing price or value: type a weight"))
+        row.update(weight=w, weight_source=src)
+        a = it.get("acquired") or {}
+        row["cost"] = a.get("price") if (a.get("price") or 0) > 0 and a.get("currency", "EUR") == body.currency else None
+        row["delist"] = sorted({l["platform"] for c in sold for l in copies.listings_of(it, c)
+                                if copies.copy_statuses(it).get(c) == "listed" and l["platform"] != body.platform})
+    ok_rows = [r for r in rows if r["weight"] is not None]
+    equal = False
+    if len(ok_rows) == len(rows):
+        wt = [r["weight"] * r["quantity"] for r in rows]
+        if sum(wt) == 0:
+            if all(r["weight_source"] == "manual" for r in rows):
+                equal = True
+            else:
+                for r in rows:
+                    r["errors"].append(_err(422, "all weights are 0: type the weights"))
+        if not any(r["errors"] for r in rows):
+            alloc = [max(w, 0) for w in wt]
+            shares = allocate(body.total, alloc)
+            fees, ship = split_fees(body.fees, alloc), split_fees(body.shipping_paid, alloc)
+            denom = sum(alloc) or len(alloc)
+            for r, sh, f, s, w in zip(rows, shares, fees, ship, alloc):
+                r.update(weight_total=w, share=sh, per_copy=per_copy(sh, r["quantity"]), fees=f, shipping_paid=s,
+                         fraction=round((w or 1) / denom, 6) if sum(alloc) else round(1 / len(alloc), 6))
+                cost = r["cost"]
+                r["realised"] = None if cost is None else sh - (f or 0) - (s or 0) - cost * r["quantity"]
+    reference = sum(r["weight"] * r["quantity"] for r in rows) if len(ok_rows) == len(rows) else None
+    errors = [{"id": r["id"], "name": r.get("name"), **e} for r in rows for e in r["errors"]]
+    known = [r["realised"] for r in rows if r.get("realised") is not None]
+    return {"kind": "sale", "items": rows, "total": body.total, "currency": body.currency, "platform": body.platform,
+            "date": (body.date or datetime.now(timezone.utc).date()).isoformat(), "note": body.note,
+            "fees": body.fees, "shipping_paid": body.shipping_paid,
+            "reference_total": reference, "adjustment": None if reference is None else reference - body.total,
+            "adjustment_pct": round((reference - body.total) / reference * 100, 1) if reference else None,
+            "equal_split": equal, "realised": sum(known) if known else None, "realised_known": len(known),
+            "delist": sorted({p for r in rows for p in r.get("delist", [])}),
+            "errors": errors, "ok": not errors}
+
+
+async def preview_sale(db, body: BundleSaleIn) -> dict:
+    return await plan_sale(db, body)
+
+
+def _raise(plan: dict) -> None:
+    errs = plan["errors"]
+    code = max((e["code"] for e in errs if e["code"] != 409), default=409) if any(e["code"] != 409 for e in errs) else 409
+    raise HTTPException(code, "; ".join(f"{e.get('name') or e['id']}: {e['msg']}" for e in errs))
+
+
+async def sell(db, body: BundleSaleIn) -> dict:
+    """Validate everything first (nothing is written when anything fails), then `collection.remove(reason="sold")`
+    per stack with its exact share, then the bundle record. A failure half way leaves a `partial` record."""
+    plan = await plan_sale(db, body)
+    if not plan["ok"]:
+        _raise(plan)
+    bid = ObjectId()
+    now = datetime.now(timezone.utc)
+    members, delist, applied, realised = [], set(), [], []
+    status, failure = "ok", None
+    for r, inp in zip(plan["items"], body.items):
+        try:
+            res = await coll.remove(
+                db, r["id"], quantity=r["quantity"], reason="sold", price=r["per_copy"], currency=body.currency,
+                date=body.date, note=body.note, platform=body.platform, fees=r["fees"], shipping_paid=r["shipping_paid"],
+                copy=inp.copy_no, bundle_id=str(bid), total=r["share"], bundle_share=r["fraction"])
+        except Exception as e:   # noqa: BLE001 - recorded, then reported
+            status, failure = "partial", f"{r['name']}: {getattr(e, 'detail', e)}"
+            break
+        ex = await db.collection_exits.find_one({"bundle_id": str(bid), "stack_key": r["stack_key"]}, {"_id": 1},
+                                                sort=[("created_at", -1)])
+        applied.append(r["id"])
+        delist.update(res["delist"])
+        if res["realised"] is not None:
+            realised.append(res["realised"])
+        members.append({"stack_id": r["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
+                        "copy": inp.copy_no, "weight": r["weight"], "weight_source": r["weight_source"],
+                        "share": r["share"], "per_copy": r["per_copy"], "fees": r["fees"],
+                        "shipping_paid": r["shipping_paid"], "exit_id": str(ex["_id"]) if ex else None})
+    rec = {"_id": bid, "game": current(), "kind": "sale", "status": status, "total": body.total, "currency": body.currency,
+           "date": plan["date"], "reference_total": plan["reference_total"], "adjustment": plan["adjustment"],
+           "platform": body.platform, "fees": body.fees, "shipping_paid": body.shipping_paid, "note": body.note,
+           "members": members, "created_at": now}
+    if failure:
+        rec["error"] = failure
+    await db.collection_bundles.insert_one(rec)
+    out = present(rec) | {"realised": sum(realised) if realised else None, "delist": sorted(delist), "applied": applied}
+    if failure:
+        raise HTTPException(500, f"bundle stopped half way ({len(applied)} of {len(plan['items'])} sold, record {out['id']} "
+                                 f"is marked partial): {failure}")
+    return out
+
+
+def present(rec: dict) -> dict:
+    out = {k: v for k, v in rec.items() if k != "_id"}
+    out["id"] = str(rec["_id"])
+    out["created_at"] = rec["created_at"].isoformat()
+    return out
+
+
+async def list_bundles(db, kind: str | None = None, limit: int = 50) -> list[dict]:
+    f = gf(**({"kind": kind} if kind else {}))
+    return [present(b) async for b in db.collection_bundles.find(f).sort("created_at", -1).limit(limit)]
+
+
+async def get_bundle(db, bundle_id: str) -> dict:
+    try:
+        b = await db.collection_bundles.find_one({"_id": ObjectId(bundle_id)})
+    except (InvalidId, TypeError):
+        b = None
+    if not b:
+        raise HTTPException(404, "bundle not found")
+    return present(b)
