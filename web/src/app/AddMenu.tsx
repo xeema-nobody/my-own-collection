@@ -6,9 +6,9 @@ import { Plus } from "lucide-react";
 /** Where each way of adding something lives (the existing dialogs stay on those pages). */
 export const ADD_ITEMS = [
   { label: "Add a card", hint: "search the catalog, add from the card page", to: "/catalog" },
-  { label: "Add a sealed product", hint: "Sealed page, “Add sealed product”", to: "/collection/sealed" },
-  { label: "Add an other item", hint: "Others page", to: "/collection/others" },
-  { label: "Scan with the phone", hint: "QR code on the Singles page", to: "/collection/singles" },
+  { label: "Add a sealed product", hint: "opens the Add sealed product dialog", to: "/collection/sealed?add=sealed" },
+  { label: "Add an other item", hint: "opens the Add item dialog", to: "/collection/others?add=other" },
+  { label: "Scan with the phone", hint: "opens the QR code to scan with the phone", to: "/collection/singles?add=scan" },
   { label: "Bundle purchase", hint: "select 2+ stacks on Singles or Slabs", to: "/collection/singles" },
 ] as const;
 

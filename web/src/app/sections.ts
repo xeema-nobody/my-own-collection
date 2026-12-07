@@ -45,3 +45,19 @@ export function activeTab(section: Section, path: string): NavItem | undefined {
   const hits = (section.children ?? []).filter((c) => (c.end ? path === c.path : under(path, c.path)));
   return hits.sort((a, b) => b.path.length - a.path.length)[0];
 }
+
+/** Detail pages below a tab: the breadcrumb shows Section > parent tab > leaf. */
+export const DETAIL_PAGES: { prefix: string; parent: string; leaf: string }[] = [
+  { prefix: "/cards/", parent: "/catalog", leaf: "Card" },
+  { prefix: "/decks/", parent: "/decks", leaf: "Deck" },
+];
+
+export type Crumb = { label: string; to?: string };
+/** Breadcrumb trail of a detail page, [] for every other page (tabs already show where you are). */
+export function breadcrumbs(path: string, f: NavFlags): Crumb[] {
+  const d = DETAIL_PAGES.find((x) => path.startsWith(x.prefix) && path.length > x.prefix.length && path !== "/decks/cards");
+  const section = sectionOf(path);
+  if (!d || !section) return [];
+  const parent = section.children?.find((c) => c.path === d.parent && (!c.visible || c.visible(f)));
+  return [{ label: section.label, to: section.path }, ...(parent ? [{ label: parent.label, to: parent.path }] : []), { label: d.leaf }];
+}

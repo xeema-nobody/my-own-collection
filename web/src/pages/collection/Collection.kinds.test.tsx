@@ -103,3 +103,21 @@ describe("/collection redirect", () => {
     }
   });
 });
+
+describe("?add= flags (20G)", () => {
+  it.each<[ListKind, string, string]>([["sealed", "sealed", "Add sealed product"], ["other", "other", "Add item"], ["singles", "scan", "Add by scanning"]])(
+    "%s page opens its dialog for ?add=%s and drops the flag", async (kind, flag, title) => {
+      setup();
+      const seen: string[] = [];
+      const Where = () => { seen.push(useLocation().search); return null; };
+      renderPage(<><Collection kind={kind} /><Where /></>, `/x?add=${flag}`);
+      expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
+      expect(seen.at(-1)).not.toContain("add=");
+    });
+  it("a flag of another page does nothing", async () => {
+    setup();
+    renderPage(<Collection kind="slabs" />, "/x?add=sealed");
+    await screen.findByText("Sleeves");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

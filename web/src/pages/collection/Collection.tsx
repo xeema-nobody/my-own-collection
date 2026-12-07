@@ -39,6 +39,7 @@ import AddOther from "../../components/collection/AddOther";
 import MysteryPanel from "../../components/collection/MysteryPanel";
 import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Pagination, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
 import { afterJobChange, afterStackChange } from "../../lib/invalidate";
+import { useAddFlag } from "../../hooks/useAddFlag";
 import { useSelection } from "../../hooks/useSelection";
 
 const COLS: { key: string; label: string; num?: boolean }[] = [{ key: "name", label: "Card" }, { key: "set", label: "Set" }, { key: "", label: "Details" },
@@ -63,6 +64,9 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const sum = useQuery({ queryKey: ["collection", "summary"], queryFn: api.collectionSummary, ...cached });
   const sealedView = kind === "sealed";
   const otherView = kind === "other";
+  useAddFlag("sealed", () => setSealedOpen(true), kind === "sealed");
+  useAddFlag("other", () => setOtherOpen(true), kind === "other");
+  useAddFlag("scan", () => setPhoneOpen(true), kind === "singles" || kind === "slabs");
   const cardView = kind === "slabs" || kind === "singles";
   const facets = useQuery({ queryKey: ["collection", "facets", kind, f.ownership], queryFn: () => api.collectionFacets(kind, f.ownership), ...cached });
   const singles = kind === "singles";

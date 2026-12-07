@@ -8,6 +8,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import GameSelect from "../components/GameSelect";
 import AddMenu from "./AddMenu";
 import JobsPill from "./JobsPill";
+import PageHeader from "./PageHeader";
 import { activeTab, sectionOf, visibleSections, type NavFlags } from "./sections";
 
 const barLink = (active: boolean) =>
@@ -62,7 +63,7 @@ export default function AppShell({ flags, children }: { flags: NavFlags; childre
           </nav>
         )}
       </header>
-      <div className="mx-auto max-w-[1800px] px-6 py-6">{children}</div>
+      <div className="mx-auto max-w-[1800px] px-6 py-6"><PageHeader flags={flags} />{children}</div>
     </div>
   );
 }
