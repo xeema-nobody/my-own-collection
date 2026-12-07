@@ -2,10 +2,12 @@
 // from them and re-exports every type, so importers of lib/api do not change).
 import { ApiError, BASE, getApiGame, post, qs, req } from "./api/http";
 import type { BulkRemoveResult, CollectionExit, CollectionTotals, DeckPower, ExitReason, FacetValue, FetchLog, Listing, Photo, PhotoKind, Platform, SaleStatus, StackSale } from "./api/types";
+import { alertsApi } from "./api/alerts";
 import { bundlesApi } from "./api/bundles";
 import { placesApi } from "./api/places";
 import { tradeApi } from "./api/trade";
 import { wishlistApi } from "./api/wishlist";
+export * from "./api/alerts";
 export * from "./api/bundles";
 export * from "./api/places";
 export * from "./api/trade";
@@ -118,19 +120,6 @@ export type ScanSession = { id: string; created_at: string; mode: "raw" | "slab"
 export type ScanUndone = { label: string; quantity: number; deleted: boolean; event_id: string };
 export type ScanStatus = { enabled: boolean; url: string | null; login: string | null };
 export type FetcherStatus = { up: boolean; browser?: string; sites?: Record<string, string>; last_error?: string | null; detail?: string };
-
-export type AlertRule = {
-  id: string; description: string; scope: "stack" | "card" | "total" | "wish"; op: "above" | "below" | "up_pct" | "down_pct";
-  threshold: number; days: number | null; kind: "any" | "sold" | "market"; include_estimated: boolean;
-  enabled: boolean; triggered: boolean; last_value: number | null; last_pct: number | null; last_eval: string | null;
-};
-export type AlertEvent = {
-  id: string; type: "alert" | "system" | "reprice" | "sold_comp" | "digest"; rule: string; card_id: string | null; name: string | null;
-  /** Step 14C: one `digest` per game and day. `top` = the biggest gaps, `link` = where the detail is. */
-  moved?: number; sold?: number; top?: { name: string | null; platform: string; pct: number }[]; link?: string;
-  value?: number; prev?: number | null; pct?: number | null; price_kind?: string | null; thin?: boolean;
-  estimated?: boolean; source?: string | null; fired_at: string; read: boolean;
-};
 /** Step 14A: latest `daily_update` job fields (absent before the first run) + age / due. */
 export type DailyUpdateState = {
   id?: string; status?: "running" | "ok" | "partial" | "error" | "interrupted"; started_at?: string; finished_at?: string | null;
@@ -147,10 +136,6 @@ export type PopFetchState = {
     /** extension route: pages waiting / done in the queue */ via?: "extension"; queue?: Record<string, number> };
 } | null;
 export type PopGrader = { grader: string; via: "fetcher" | "extension"; label: string };
-export type AlertIn = {
-  scope: string; item_id?: string; card_id?: string; wish_id?: string; op: string; threshold: number; days?: number;
-  kind: string; include_estimated: boolean;
-};
 
 export type AcqType = "purchased" | "pulled" | "traded" | "gift" | "other";
 /** Cost + how a stack was acquired. `price` = cents PER COPY (null = unknown, 0 = free). */
@@ -260,6 +245,7 @@ export const api = {
   ...bundlesApi,
   ...wishlistApi,
   ...placesApi,
+  ...alertsApi,
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
   card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
@@ -361,15 +347,6 @@ export const api = {
   reprice: () => req<RepriceTable>("/api/reprice"),
   repriceConfirm: (b: { item_id: string; platform: Platform; asking_price: number; copy?: number }) => req<{ id: string }>("/api/reprice/confirm", post(b)),
   repriceEvaluate: () => req<{ price_moves: number; sold_comps: number }>("/api/reprice/evaluate", post({})),
-  alerts: () => req<AlertRule[]>("/api/alerts"),
-  createAlert: (b: AlertIn) => req<AlertRule>("/api/alerts", post(b)),
-  patchAlert: (id: string, b: Partial<Pick<AlertRule, "enabled" | "include_estimated" | "kind" | "threshold">>) =>
-    req<AlertRule>(`/api/alerts/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
-  deleteAlert: (id: string) => req<void>(`/api/alerts/${id}`, { method: "DELETE" }),
-  alertEvents: (unread = false) => req<AlertEvent[]>("/api/alerts/events" + qs({ unread: unread || undefined })),
-  markAlertsRead: (ids?: string[]) => req<{ marked: number }>("/api/alerts/events/read", post({ ids })),
-  alertUnread: () => req<{ count: number }>("/api/alerts/unread-count"),
-  evaluateAlerts: () => req<{ fired: number; listings?: { price_moves: number; sold_comps: number } }>("/api/alerts/evaluate", { method: "POST" }),
   dailyUpdate: () => req<{ started: boolean }>("/api/admin/daily-update", { method: "POST" }),
   popGraders: () => req<PopGrader[]>("/api/admin/pop-graders"),
   popFetch: (b: { grader: string; scope: "owned" | "sets"; set_ids?: string[] }) =>
