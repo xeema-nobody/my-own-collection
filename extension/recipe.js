@@ -201,6 +201,10 @@
   }
 
   // --- Republish (Step 21): delete the old item. Built on visible text (the markup was not captured, docs/vinted-republish.md 21A).
+  // An in-place price / text update is not an upload: short gap, not counted in the daily cap (v0.5.0).
+  const UPDATE_GAP_S = [10, 13], UPLOAD_GAP_S = [90, 135];
+  const gapMs = (mode, r = Math.random()) => { const [a, b] = mode === "update" ? UPDATE_GAP_S : UPLOAD_GAP_S; return Math.round((a + r * (b - a)) * 1000); };
+  const countsInCap = (mode) => mode !== "update";
   const GONE_WAIT_S = [20, 30], GONE_RECHECK_S = 15, GONE_MAX_RECHECKS = 2;
   const textOf = (e) => (e.innerText ?? e.textContent ?? "").replace(/\s+/g, " ").trim();
   const inDialog = (e) => !!e.closest("[role=dialog], [role=alertdialog], dialog");
@@ -278,7 +282,7 @@
   }
   const capReached = (n, max) => max != null && n >= max;
 
-  const api = { GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
+  const api = { UPDATE_GAP_S, UPLOAD_GAP_S, gapMs, countsInCap, GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
     setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;

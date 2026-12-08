@@ -73,12 +73,19 @@
     if (run.step === "claim") {
       if (run.resumeAt && Date.now() < run.resumeAt) { await sleep(run.resumeAt - Date.now()); }
       const s = await bg({ t: "settings" });
-      if (!run.dry && R.capReached(s.day.n, s.maxPerDay)) return finish(`daily limit ${s.maxPerDay} reached (raise it in the extension popup)`, "done");
       const r = await bg({ t: "api", method: "POST", path: "/api/publish/queue/next" });
       if (r.status === 409) throw new R.Guard("queue already has an item publishing: release it in Settings > Data");
       if (r.status !== 200) throw new R.Guard(`app answered ${r.status} on claim (is it running on :8100?)`);
-      if (!r.body) return finish(`queue empty, ${run.published} published`, "done");
+      if (!r.body) {
+        await finish(`queue empty, ${run.published} published`, "done");
+        if (run.lastMode === "update" && !run.dry) { await sleep(3000); await bg({ t: "closeTab" }); }   // a pure update run leaves no tab behind
+        return;
+      }
       const item = r.body;
+      if (!run.dry && R.countsInCap(item.mode) && R.capReached(s.day.n, s.maxPerDay)) {   // updates are not uploads: they never hit the cap
+        await release({ item });
+        return finish(`daily limit ${s.maxPerDay} reached (raise it in the extension popup)`, "done");
+      }
       if (item.mode === "republish") {                    // delete the old item first; the create steps follow after /deleted
         await bg({ t: "save", patch: { item, step: "delete", gonetries: 0, deleteClicked: false, dryNote: null } });
         if (new URL(item.open_url).pathname !== location.pathname) { location.href = item.open_url; return; }
@@ -248,11 +255,12 @@
   async function report(run, url) {
     const r = await bg({ t: "api", method: "POST", path: `/api/publish/queue/${run.item.id}/result`, json: { state: "published", url } });
     if (r.status !== 200) throw new R.Guard(`app refused the result (${r.status}); check Vinted for ${url}`);
-    await bg({ t: "bump" });
+    const mode = run.item.mode;
+    if (R.countsInCap(mode)) await bg({ t: "bump" });
     const published = run.published + 1;
-    const gap = (90 + rand(0, 45)) * 1000;
-    await bg({ t: "save", patch: { item: null, step: "claim", published, resumeAt: Date.now() + gap } });
-    banner(`published ${published}: ${url}. Next item in ${Math.round(gap / 1000)} s`, "info", stopByUser);
+    const gap = R.gapMs(mode);
+    await bg({ t: "save", patch: { item: null, step: "claim", published, lastMode: mode, resumeAt: Date.now() + gap } });
+    banner(`${mode === "update" ? "updated" : "published"} ${published}: ${url}. Next item in ${Math.round(gap / 1000)} s`, "info", stopByUser);
     await sleep(gap);
     const next = await bg({ t: "state" });
     if (next) return step(next);

@@ -348,4 +348,13 @@ describe("republish: itemSettled", () => {
     document.body.innerHTML = "<div>loading</div>";
     expect(R.itemSettled(document, "/", "77")).toBe(true);
   });
+
+  it("update runs: 10-13 s gap, not counted in the cap; uploads and republishes keep 90-135 s and count", () => {
+    expect(R.gapMs("update", 0)).toBe(10000);
+    expect(R.gapMs("update", 1)).toBe(13000);
+    expect(R.gapMs("create", 0)).toBe(90000);
+    expect(R.gapMs("republish", 1)).toBe(135000);
+    expect(R.countsInCap("update")).toBe(false);
+    expect(R.countsInCap("create") && R.countsInCap("republish")).toBe(true);
+  });
 });

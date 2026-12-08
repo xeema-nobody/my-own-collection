@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../../test/utils";
@@ -36,6 +36,27 @@ describe("Reprice page", () => {
     const names = () => screen.getAllByRole("link", { name: /Alpha|Beta|Gamma/ }).map((a) => a.textContent);
     await userEvent.click(screen.getByRole("button", { name: "Fetched" }));
     expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
+  });
+
+  it("Update all on Vinted: only confirmed rows with a link, after a second click, then opens one Vinted tab", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
+    const f = mockApi({
+      "/api/reprice": table([row({ item_id: "a", name: "Alpha", needs_platform_update: true }), row({ item_id: "b", name: "Beta" }),
+        row({ item_id: "c", name: "Gamma", needs_platform_update: true, url: null })]),
+      "POST /api/collection/listing-pack": { platform: "vinted", strategy: "market", pct: 0, missing: [], items: [
+        { item_id: "a", title: "T", description: "D", price: 175, currency: "EUR", vinted_condition: "good", vinted_parcel: "small" }] },
+      "POST /api/publish/confirm": { queued: 1, failed: 0, results: [{ item_id: "a", ok: true, id: "q1" }] },
+      "/api/publish/queue": [] });
+    renderPage(<Reprice />);
+    const btn = await screen.findByRole("button", { name: /Update all on Vinted \(1\)/ });
+    await userEvent.click(btn);
+    expect(f.mock.calls.some(([u]) => String(u).includes("listing-pack"))).toBe(false);   // nothing sent before the confirm click
+    await userEvent.click(screen.getByRole("button", { name: "Yes, update" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    const pack = f.mock.calls.find(([u]) => String(u).includes("listing-pack"))!;
+    expect(JSON.parse(String(pack[1]!.body)).ids).toEqual(["a"]);
+    expect(await screen.findByText(/1 queued for Vinted/)).toBeInTheDocument();
+    open.mockRestore();
   });
 
   it("empty state", async () => {

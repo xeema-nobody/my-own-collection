@@ -6,6 +6,7 @@ import { api, money, type RepriceRow } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { QueryError } from "../../components/QueryState";
 import { fetchedLabel } from "../../components/collection/parts";
+import { startVintedRun } from "../../components/collection/PublishQueue";
 import ListingPackDrawer from "../../components/collection/ListingPackDrawer";
 import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Select, Skeleton, SortTh, Table, THead, Th, Tr, Td } from "../../components/ui";
 
@@ -29,6 +30,21 @@ export default function Reprice() {
   const confirm = useMutation({
     mutationFn: ({ r, price }: { r: RepriceRow; price: number }) => api.repriceConfirm({ item_id: r.item_id, copy: r.copy, platform: r.platform, asking_price: price }),
     onSuccess: refresh });
+  // "Update all on Vinted": only listings that were confirmed here (flagged) and already have a Vinted link; the extension
+  // then updates them one by one, ~10 s apart, in one tab it closes at the end.
+  const [armed, setArmed] = useState(false);
+  const pending = (t.data?.rows ?? []).filter((r) => r.platform === "vinted" && r.needs_platform_update && r.url);
+  const updateAll = useMutation({
+    mutationFn: async () => {
+      const ids = pending.map((r) => (r.quantity > 1 ? `${r.item_id}#${r.copy ?? 1}` : r.item_id));
+      const pack = await api.listingPack({ ids, platform: "vinted", strategy: "market", pct: 0 });
+      const res = await api.publishConfirm(pack.items.filter((p) => p.price != null).map((p) => ({ item_id: p.item_id, title: p.title, description: p.description, price: p.price!, currency: p.currency,
+        condition: p.vinted_condition, parcel: p.vinted_parcel })));
+      const busy = (await api.publishQueue(["publishing"])).length > 0;   // a running tab takes the new entries itself
+      const opened = res.results.some((x) => x.ok) && !busy ? startVintedRun() : true;
+      return { queued: res.results.filter((x) => x.ok).length, failed: res.results.filter((x) => !x.ok).length, opened };
+    },
+    onSuccess: () => { setArmed(false); qc.invalidateQueries({ queryKey: ["publish-queue"] }); } });
   const run = useMutation({ mutationFn: api.repriceEvaluate, onSuccess: refresh });
   const [q, setQ] = useState("");
   const [set, setSet] = useState("");
@@ -74,7 +90,15 @@ export default function Reprice() {
   return (
     <div className="space-y-4">
       <Section title="Reprice listed cards"
-        actions={<Button variant="secondary" size="sm" disabled={run.isPending} onClick={() => run.mutate()}><RefreshCw size={12} />Check now</Button>}>
+        actions={<div className="flex items-center gap-2">
+          {armed
+            ? <>
+                <span className="text-xs text-muted">Update {pending.length} on Vinted, one by one ~10 s apart?</span>
+                <Button size="sm" disabled={updateAll.isPending} onClick={() => updateAll.mutate()}>Yes, update</Button>
+                <Button size="sm" variant="ghost" onClick={() => setArmed(false)}>Cancel</Button></>
+            : <Button variant="secondary" size="sm" disabled={pending.length === 0 || updateAll.isPending} onClick={() => setArmed(true)}
+                title="Updates the confirmed prices on Vinted, one by one">Update all on Vinted ({pending.length})</Button>}
+          <Button variant="secondary" size="sm" disabled={run.isPending} onClick={() => run.mutate()}><RefreshCw size={12} />Check now</Button></div>}>
         <p className="mb-3 text-sm text-muted">
           Suggested price = PriceCharting + {t.data?.markup_pct ?? 10} % (market if PriceCharting has none; ≈ = base print price, no price for this variant). Δ = that price vs your asking price; inbox alerts still follow Market Δ. Confirm saves the new asking price here only; nothing is sent to a marketplace.
           Update the platform afterwards ("Update on Vinted" has its own confirm).
@@ -83,6 +107,9 @@ export default function Reprice() {
         {t.isLoading && <Skeleton className="h-24" />}
         {t.data && t.data.rows.length === 0 && <EmptyState title="Nothing listed">Cards with status Listed show up here.</EmptyState>}
         {run.data && <p className="mb-2 text-xs text-muted">{run.data.price_moves} new price move(s), {run.data.sold_comps} new sold comp(s) in today's inbox digest.</p>}
+        {updateAll.data && <p role="status" className="mb-2 text-xs text-muted">{updateAll.data.queued} queued for Vinted{updateAll.data.failed ? `, ${updateAll.data.failed} refused` : ""}.
+          {updateAll.data.opened ? " The Vinted tab updates them one by one and closes itself at the end." : " The browser blocked the Vinted tab: allow pop-ups, then press Publish waiting in the Vinted queue."}</p>}
+        {updateAll.isError && <p role="alert" className="mb-2 text-sm text-danger">{(updateAll.error as Error).message}</p>}
         {confirm.isError && <p role="alert" className="mb-2 text-sm text-danger">{(confirm.error as Error).message}</p>}
         {all.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2">

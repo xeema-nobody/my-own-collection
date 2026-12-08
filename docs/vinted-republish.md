@@ -136,3 +136,7 @@ When everything is built: update all related docs (vinted-republish.md status + 
 **Numbers**: backend `scripts/test.sh all` 1578 passed, 4 skipped (53 s); FE `all` 512 passed (116 s); extension 61 passed; fetcher publisher tests 15 passed (run in `app-test` with a stubbed `playwright`); `tsc` clean. New tests: 7 backend, 1 fetcher, 12 extension, 9 FE.
 
 **Still the user's**: live dry run (popup Dry run ticked) and the first real republish, only after OK in chat.
+
+## Update all on Vinted (Trade > Listings, extension 0.5.0)
+
+Button next to "Check now": queues every listing that was confirmed on the Listings page (`needs_platform_update`, platform Vinted, has a Vinted link) as an `update` entry (same data as the drawer: stored title / description, the saved asking price) after one inline confirm, then opens one Vinted tab unless a run is already publishing. The extension updates them one by one with a 10-13 s gap (uploads and republishes keep 90-135 s), updates are not counted in the daily cap and are not blocked by it, and the tab closes itself 3 s after the queue runs empty following an update. Not live-verified yet: reload the extension (0.5.0) and refresh Vinted tabs first; try it with the extension in dry mode.
