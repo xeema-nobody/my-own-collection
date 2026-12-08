@@ -11,6 +11,32 @@ const row = (o: object = {}) => ({
 const table = (rows: object[]) => ({ markup_pct: 10, threshold_pct: 5, rows });
 
 describe("Reprice page", () => {
+  it("shows PriceCharting (≈ when estimated) + sold average, and sorts by a column header", async () => {
+    mockApi({ "/api/reprice": table([
+      row({ item_id: "a", name: "Alpha", asking_price: 300, pricecharting: { value: 133, estimated: true }, sold_avg: { avg: 149, n: 10 } }),
+      row({ item_id: "b", name: "Beta", asking_price: 900 }), row({ item_id: "c", name: "Gamma", asking_price: 100 })]) });
+    renderPage(<Reprice />);
+    expect(await screen.findByText(/≈\s*€?1[.,]33/)).toBeInTheDocument();
+    expect(screen.getByText(/10 sold/)).toBeInTheDocument();
+    const names = () => screen.getAllByRole("link", { name: /Alpha|Beta|Gamma/ }).map((a) => a.textContent);
+    await userEvent.click(screen.getByRole("button", { name: "Asking" }));
+    expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
+    await userEvent.click(screen.getByRole("button", { name: "Asking" }));
+    expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
+    await userEvent.click(screen.getByRole("button", { name: "PriceCharting" }));
+    expect(names()[0]).toBe("Alpha");
+  });
+
+  it("Fetched column shows the fetch day and sorts, rows without it last", async () => {
+    mockApi({ "/api/reprice": table([row({ item_id: "a", name: "Alpha", fetched: "2026-12-01" }), row({ item_id: "b", name: "Beta", fetched: "2026-12-05" }),
+      row({ item_id: "c", name: "Gamma", fetched: null })]) });
+    renderPage(<Reprice />);
+    expect(await screen.findByText("2026-12-05")).toBeInTheDocument();
+    const names = () => screen.getAllByRole("link", { name: /Alpha|Beta|Gamma/ }).map((a) => a.textContent);
+    await userEvent.click(screen.getByRole("button", { name: "Fetched" }));
+    expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
+  });
+
   it("empty state", async () => {
     mockApi({ "/api/reprice": table([]) });
     renderPage(<Reprice />);

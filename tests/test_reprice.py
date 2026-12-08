@@ -41,9 +41,28 @@ async def test_table_market_change_and_suggested(db, client):
     t = await rows(client)
     assert t["markup_pct"] == 10 and len(t["rows"]) == 1
     r = t["rows"][0]
-    assert r["market"] and r["suggested"] == round(r["market"] * 1.1)
+    assert r["market"] and r["reference"] >= r["market"] and r["suggested"] == round(r["reference"] * 1.1)
     assert r["change_amount"] == r["market"] - 1000 and r["change_pct"] == round((r["market"] - 1000) / 10, 1)
     assert r["needs_platform_update"] is False and r["grade_key"] == "raw"
+    assert "fetched" in r and r["pricecharting"] is None
+
+
+def _row(sources, qty=1):
+    return {"item": {"quantity": qty}, "sources": sources}
+
+
+def test_reference_price_is_highest_fresh_source_estimated_included():
+    r = _row({"tcgplayer": {"value": 45, "stale": False}, "pricecharting": {"value": 133, "stale": False, "estimated": True},
+              "cardmarket": {"value": 900, "stale": True}})
+    assert reprice.reference_price(r) == 133
+    assert reprice.reference_price(_row({"pricecharting": {"value": 300, "stale": False}}, qty=2)) == 150
+    assert reprice.reference_price(_row({"cardmarket": {"value": 9, "stale": True}})) is None
+    assert reprice._pc(r) == {"value": 133, "estimated": True} and reprice._pc(_row({})) is None
+
+
+def test_sold_avg_skips_unrated_comps():
+    assert reprice._avg([{"price_base": 100}, {"price_base": 201}, {"price_base": None}]) == {"avg": 150, "n": 2}
+    assert reprice._avg([]) is None
 
 
 async def test_unpriced_stack_has_no_suggestion_never_zero(db, client):

@@ -5,11 +5,19 @@ import { Check, RefreshCw } from "lucide-react";
 import { api, money, type RepriceRow } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { QueryError } from "../../components/QueryState";
+import { fetchedLabel } from "../../components/collection/parts";
 import ListingPackDrawer from "../../components/collection/ListingPackDrawer";
-import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Select, Skeleton, Table, THead, Th, Tr, Td } from "../../components/ui";
+import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Select, Skeleton, SortTh, Table, THead, Th, Tr, Td } from "../../components/ui";
 
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
+
+type SortKey = "name" | "platform" | "asking" | "market" | "pc" | "change" | "suggested" | "fetched" | "sold";
+const SORT_VAL: Record<SortKey, (r: RepriceRow) => string | number | null> = {
+  name: (r) => (r.name ?? "").toLowerCase(), platform: (r) => r.platform, asking: (r) => r.asking_price, market: (r) => r.market,
+  pc: (r) => r.pricecharting?.value ?? null, change: (r) => r.change_pct, suggested: (r) => r.suggested,
+  fetched: (r) => r.fetched ?? null,
+  sold: (r) => r.last_sold?.price_base ?? null };
 
 /** Roadmap 6d: listed stacks, market vs asking, suggested = market + markup. Confirm saves the price in the app only. */
 export default function Reprice() {
@@ -43,9 +51,20 @@ export default function Reprice() {
       (lo === null || (r.asking_price ?? 0) >= lo) && (hi === null || (r.asking_price ?? 0) <= hi));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, q, set, platform, status, min, max, threshold]);
+  const [sort, setSort] = useState<{ by: SortKey; dir: "asc" | "desc" } | null>(null);
+  const sortBy = (by: SortKey) => { setSort((s) => (s?.by === by ? { by, dir: s.dir === "asc" ? "desc" : "asc" } : { by, dir: by === "name" || by === "platform" ? "asc" : "desc" })); setPage(1); };
+  const sorted = useMemo(() => {
+    if (!sort) return rows;
+    const val = SORT_VAL[sort.by], m = sort.dir === "asc" ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;   // no value always last
+      return (x < y ? -1 : x > y ? 1 : 0) * m;
+    });
+  }, [rows, sort]);
   const pages = Math.max(1, Math.ceil(rows.length / size));
   useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
-  const shown = rows.slice((page - 1) * size, page * size);
+  const shown = sorted.slice((page - 1) * size, page * size);
   const sets = [...new Set(all.map((r) => r.set).filter((x): x is string => !!x))].sort();
   const platforms = [...new Set(all.map((r) => r.platform))].sort();
   const dirty = !!(q || set || platform || status || min || max);
@@ -57,7 +76,7 @@ export default function Reprice() {
       <Section title="Reprice listed cards"
         actions={<Button variant="secondary" size="sm" disabled={run.isPending} onClick={() => run.mutate()}><RefreshCw size={12} />Check now</Button>}>
         <p className="mb-3 text-sm text-muted">
-          Suggested price = market + {t.data?.markup_pct ?? 10} %. Confirm saves the new asking price here only; nothing is sent to a marketplace.
+          Suggested price = reference + {t.data?.markup_pct ?? 10} %, reference = highest fresh source (≈ = base print price, no price for this variant), market if none. Change = market vs asking. Confirm saves the new asking price here only; nothing is sent to a marketplace.
           Update the platform afterwards ("Update on Vinted" has its own confirm).
         </p>
         <QueryError q={t} label="Reprice table" />
@@ -79,7 +98,10 @@ export default function Reprice() {
         {all.length > 0 && rows.length === 0 && <EmptyState title="No match">No listed card matches these filters.</EmptyState>}
         {rows.length > 0 && (
           <Table>
-            <THead><Th>Card</Th><Th>Platform</Th><Th>Asking</Th><Th>Market</Th><Th>Change</Th><Th>Suggested</Th><Th>Last sold</Th><Th>{""}</Th></THead>
+            <THead>
+              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["pc", "PriceCharting", true], ["change", "Change", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
+                <SortTh key={k} label={label} num={num} active={sort?.by === k} dir={sort?.dir ?? "asc"} onSort={() => sortBy(k)} />)}
+              <Th>{""}</Th></THead>
             <tbody>
               {shown.map((r) => {
                 const price = parseEuros(value(r), { positive: true });
@@ -89,9 +111,12 @@ export default function Reprice() {
                     <Td><Link className="text-accent hover:underline" to={`/cards/${encodeURIComponent(r.card_id)}`}>{r.name}</Link>
                       <div className="text-xs text-muted">{r.set} {r.number}{r.grade_key !== "raw" ? ` · ${r.grade_key}` : ""}{r.quantity > 1 ? ` · copy ${r.copy ?? 1} of ${r.quantity}` : ""}</div></Td>
                     <Td>{r.url ? <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">{r.platform}</a> : r.platform}</Td>
-                    <Td className="num">{money(r.asking_price, r.currency)}</Td>
-                    <Td className="num">{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
-                    <Td className="num">{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
+                    <Td num>{money(r.asking_price, r.currency)}</Td>
+                    <Td num>{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
+                    <Td num>{r.pricecharting ? <>{r.pricecharting.estimated ? "≈ " : ""}{money(r.pricecharting.value)}</> : <span className="text-muted">—</span>}
+                      {r.sold_avg && <div className="text-xs text-muted">avg {money(r.sold_avg.avg)} · {r.sold_avg.n} sold</div>}</Td>
+                    <Td num>{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
+                    <Td className="whitespace-nowrap text-xs text-muted" title="When the price behind Market was last fetched">{r.fetched ? fetchedLabel({ fetched_at: r.fetched.includes("T") ? r.fetched : null, observed_on: r.fetched.includes("T") ? null : r.fetched }) : "—"}</Td>
                     <Td><MoneyInput aria-label={`Suggested ${r.name} ${r.platform}${r.quantity > 1 ? ` copy ${r.copy ?? 1}` : ""}`} className="w-24" value={value(r)} placeholder="price"
                       onChange={(v) => setEdits((x) => ({ ...x, [key(r)]: v }))} /></Td>
                     <Td className="text-xs">{r.last_sold ? <>{money(r.last_sold.price, r.last_sold.currency ?? "EUR")} <span className="text-muted">{r.last_sold.source} {r.last_sold.sold_at}</span>

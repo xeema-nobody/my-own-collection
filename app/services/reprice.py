@@ -14,12 +14,14 @@ from app.config import settings
 from app.db.models import RepriceConfirmIn, StackSaleIn
 from app.services import collection as svc
 from app.services import copies, sale
+from app.services.collection_query import _fetched
 from app.services.listing_pack import price_for
 from app.services.pricing import get_rates
 from app.services.valuation import grade_key
 
 log = logging.getLogger(__name__)
 COMPS_PER_STACK = 5          # newest comps per stack and run: a long-listed stack never floods the inbox
+SOLD_AVG_N = 10             # newest sold comps averaged in the Listings table
 DEFAULT_COMP_DAYS = 30       # listing without a listed_at date: look this far back
 
 
@@ -51,9 +53,32 @@ async def _last_comps(db, item: dict, rates: dict, since: datetime | None = None
     return out
 
 
-def _rows_for(r: dict, comp: dict | None) -> list[dict]:
+def reference_price(r: dict) -> int | None:
+    """Per-copy price the *suggestion* is based on: the highest value among sources that are not stale, estimated ones
+    included (a variant copy often only has the base print's PriceCharting price; that is still closer to what EU buyers
+    ask than a US-only TCGplayer figure). None when no fresh source has a value: the caller falls back to the market."""
+    vals = [s["value"] for s in (r.get("sources") or {}).values() if s.get("value") and not s.get("stale")]
+    return max(1, round(max(vals) / r["item"]["quantity"])) if vals else None
+
+
+def _pc(r: dict) -> dict | None:
+    s = (r.get("sources") or {}).get("pricecharting")
+    if not s or not s.get("value"):
+        return None
+    return {"value": max(1, round(s["value"] / r["item"]["quantity"])), "estimated": bool(s.get("estimated"))}
+
+
+def _avg(comps: list[dict]) -> dict | None:
+    """Average of the newest sold comps in base currency (comps without a rate are skipped)."""
+    v = [c["price_base"] for c in comps if c.get("price_base")]
+    return {"avg": round(sum(v) / len(v)), "n": len(v)} if v else None
+
+
+def _rows_for(r: dict, comp: dict | None, sold_avg: dict | None = None) -> list[dict]:
     item, card = r["item"], r["card"] or {}
     market = price_for(r, "market", 0)
+    ref = reference_price(r)
+    base = ref if ref is not None else market
     out = []
     statuses = copies.copy_statuses(item)
     for l in copies.listings_all(item):
@@ -75,7 +100,8 @@ def _rows_for(r: dict, comp: dict | None) -> list[dict]:
                     "grade_key": grade_key(item), "quantity": item["quantity"], "platform": l["platform"],
                     "url": l.get("url"), "currency": l.get("currency"), "asking_price": ask, "market": market,
                     "change_pct": pct, "change_amount": amount,
-                    "suggested": suggested(market) if same_cur else None, "last_sold": comp,
+                    "suggested": suggested(base) if same_cur else None, "last_sold": comp,
+                    "fetched": _fetched(r) or (str(r["as_of"])[:10] if r.get("as_of") else None), "reference": ref, "pricecharting": _pc(r), "sold_avg": sold_avg,
                     "needs_platform_update": bool(l.get("needs_platform_update")), "warnings": warnings})
     return out
 
@@ -85,8 +111,8 @@ async def table(db) -> dict:
     rates = await get_rates(db)
     rows = []
     for r in await svc.valuate_items(db, items):
-        comps = await _last_comps(db, r["item"], rates)
-        rows += _rows_for(r, comps[0] if comps else None)
+        comps = await _last_comps(db, r["item"], rates, limit=SOLD_AVG_N)
+        rows += _rows_for(r, comps[0] if comps else None, _avg(comps))
     rows.sort(key=lambda x: (x["change_pct"] is None, -abs(x["change_pct"] or 0)))
     return {"markup_pct": settings.reprice_markup_pct, "threshold_pct": settings.reprice_threshold_pct, "rows": rows}
 
