@@ -75,9 +75,9 @@ async def dissolve(product_id: str):
 
 
 @router.post("/{product_id}/queue", status_code=201)
-async def queue(product_id: str):
+async def queue(product_id: str, republish: bool = False):
     try:
-        return await pq.confirm_mystery(get_db(), product_id)
+        return await pq.confirm_mystery(get_db(), product_id, republish=republish)
     except pq.QueueError as e:
         raise HTTPException(e.status, str(e))
 

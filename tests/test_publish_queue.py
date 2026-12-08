@@ -251,3 +251,98 @@ async def test_report_from_failed_touches_only_its_copy(db, client):
     from app.services import copies
     stack_doc = await db.collection_items.find_one({"stack_key": "k1"})
     assert copies.listings_of(stack_doc, 1)[0]["url"] == url and copies.listings_of(stack_doc, 2) == []
+
+
+# --- Step 21: republish (delete the old Vinted item, publish anew) ---
+
+OLD = "https://www.vinted.nl/items/777-old"
+
+
+def _sale(*extra):
+    return {"status": "listed", "listings": [{"platform": "vinted", "asking_price": 150, "currency": "EUR", "url": OLD}, *extra]}
+
+
+async def test_confirm_mode_republish_needs_a_link_and_the_flag(db, client):
+    linked = await stack(db, client, 1, sale=_sale())
+    plain = await stack(db, client, 2)
+    r = (await confirm(client, row(linked, republish=True), row(plain, republish=True)))["results"]
+    assert [x["mode"] for x in r] == ["republish", "create"]            # no link: flag ignored
+    q = (await client.get("/api/publish/queue")).json()
+    assert "republish" not in q[0]["payload"]
+    await client.post(f"/api/publish/queue/{q[0]['id']}/cancel")
+    assert (await confirm(client, row(linked)))["results"][0]["mode"] == "update"     # without the flag unchanged
+
+
+async def test_claim_keeps_republish_then_deleted_makes_it_a_plain_create(db, client):
+    other = {"platform": "cardmarket", "asking_price": 1200, "currency": "EUR"}
+    sid = await stack(db, client, sale=_sale(other))
+    await confirm(client, row(sid, republish=True))
+    item = (await client.post("/api/publish/queue/next")).json()
+    assert item["mode"] == "republish" and item["open_url"] == OLD and item["url"] == OLD
+    # released before /deleted: still a republish
+    await client.post(f"/api/publish/queue/{item['id']}/release")
+    again = (await client.post("/api/publish/queue/next")).json()
+    assert again["mode"] == "republish" and again["open_url"] == OLD
+    d = await client.post(f"/api/publish/queue/{again['id']}/deleted")
+    assert d.status_code == 200 and d.json()["mode"] == "create" and d.json()["url"] is None and d.json()["republished_from"] == OLD
+    st = (await db.collection_items.find_one({"stack_key": "k1"}))["sale"]
+    assert [l["platform"] for l in st["listings"]] == ["cardmarket"] and st["status"] == "listed"
+    assert (await client.post(f"/api/publish/queue/{again['id']}/deleted")).status_code == 200      # idempotent
+    # released after /deleted: a plain create on /items/new
+    await client.post(f"/api/publish/queue/{again['id']}/release")
+    third = (await client.post("/api/publish/queue/next")).json()
+    assert third["mode"] == "create" and third["open_url"].endswith("/items/new") and third["url"] is None and third["republished_from"] == OLD
+    r = await client.post(f"/api/publish/queue/{third['id']}/result", json={"state": "published", "url": "https://www.vinted.nl/items/888-new"})
+    assert r.status_code == 200
+    links = [l["url"] for l in (await db.collection_items.find_one({"stack_key": "k1"}))["sale"]["listings"] if l["platform"] == "vinted"]
+    assert links == ["https://www.vinted.nl/items/888-new"]
+
+
+async def test_deleted_marks_old_entries_removed_and_unpublishes_a_lone_vinted_copy(db, client):
+    sid = await stack(db, client, sale={"status": "listed", "listings": [{"platform": "vinted", "asking_price": 150, "currency": "EUR", "url": OLD}]})
+    await confirm(client, row(sid))
+    first = (await client.post("/api/publish/queue/next")).json()
+    await client.post(f"/api/publish/queue/{first['id']}/result", json={"state": "published"})
+    await confirm(client, row(sid, republish=True))
+    item = (await client.post("/api/publish/queue/next")).json()
+    assert (await client.post(f"/api/publish/queue/{item['id']}/deleted")).status_code == 200
+    assert "sale" not in await db.collection_items.find_one({"stack_key": "k1"})
+    states = {e["id"]: e["state"] for e in (await client.get(f"/api/publish/queue?item_id={sid}")).json()}
+    assert states[first["id"]] == "removed" and states[item["id"]] == "publishing"
+
+
+async def test_deleted_touches_only_its_copy(db, client):
+    sid = await stack(db, client, sale=_sale())
+    await db.collection_items.update_one({"stack_key": "k1"}, {"$set": {"quantity": 2, "sale": {"status": "listed", "copies": {"1": "listed", "2": "listed"}, "listings": [
+        {"platform": "vinted", "asking_price": 150, "currency": "EUR", "url": OLD},
+        {"platform": "vinted", "copy": 2, "asking_price": 150, "currency": "EUR", "url": "https://www.vinted.nl/items/999-two"}]}}})
+    await confirm(client, row(f"{sid}#1", republish=True))
+    item = (await client.post("/api/publish/queue/next")).json()
+    await client.post(f"/api/publish/queue/{item['id']}/deleted")
+    from app.services import copies
+    doc = await db.collection_items.find_one({"stack_key": "k1"})
+    assert copies.listings_of(doc, 1) == [] and copies.listings_of(doc, 2)[0]["url"] == "https://www.vinted.nl/items/999-two"
+
+
+async def test_deleted_refuses_wrong_state_and_non_republish(db, client):
+    sid = await stack(db, client, sale=_sale())
+    await confirm(client, row(sid, republish=True))
+    q = (await client.get("/api/publish/queue")).json()[0]
+    assert (await client.post(f"/api/publish/queue/{q['id']}/deleted")).status_code == 409      # still confirmed
+    assert (await client.post("/api/publish/queue/6af000000000000000000000/deleted")).status_code == 404
+    await client.post(f"/api/publish/queue/{q['id']}/cancel")
+    await confirm(client, row(sid))                                                              # update mode
+    item = (await client.post("/api/publish/queue/next")).json()
+    assert item["mode"] == "update" and (await client.post(f"/api/publish/queue/{item['id']}/deleted")).status_code == 409
+    assert OLD in str(await db.collection_items.find_one({"stack_key": "k1"}))                   # nothing dropped
+
+
+async def test_failed_after_deleted_is_a_plain_create_retry(db, client):
+    sid = await stack(db, client, sale=_sale())
+    await confirm(client, row(sid, republish=True))
+    item = (await client.post("/api/publish/queue/next")).json()
+    await client.post(f"/api/publish/queue/{item['id']}/deleted")
+    await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "failed", "error": "after Upload: x"})
+    await client.post(f"/api/publish/queue/{item['id']}/retry")
+    again = (await client.post("/api/publish/queue/next")).json()
+    assert again["mode"] == "create" and again["open_url"].endswith("/items/new")

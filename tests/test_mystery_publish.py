@@ -93,3 +93,17 @@ async def test_queue_endpoint_for_the_product_and_the_dissolve_guard_clear_after
     assert (await client.post(f"/api/mystery/{p['id']}/dissolve")).status_code == 409
     await client.post(f"/api/publish/queue/{r.json()['id']}/cancel")
     assert (await client.post(f"/api/mystery/{p['id']}/dissolve")).status_code == 200
+
+
+async def test_republish_mystery_drops_the_url_on_deleted(client, db):
+    p = await product(client, db)
+    await confirm(client, row(p))
+    item = (await client.post("/api/publish/queue/next")).json()
+    await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "published", "url": "https://www.vinted.nl/items/9-x"})
+    got = (await client.get(f"/api/mystery/{p['id']}")).json()
+    assert (await confirm(client, row(got, republish=True)))["results"][0]["mode"] == "republish"
+    item = (await client.post("/api/publish/queue/next")).json()
+    assert item["mode"] == "republish" and item["open_url"] == "https://www.vinted.nl/items/9-x"
+    d = await client.post(f"/api/publish/queue/{item['id']}/deleted")
+    assert d.status_code == 200 and d.json()["mode"] == "create"
+    assert (await client.get(f"/api/mystery/{p['id']}")).json()["url"] is None

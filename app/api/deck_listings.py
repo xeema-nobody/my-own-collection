@@ -58,10 +58,10 @@ async def delete(listing_id: str):
 
 
 @router.post("/{listing_id}/queue", status_code=201)
-async def queue_it(listing_id: str):
+async def queue_it(listing_id: str, republish: bool = False):
     """The user's confirmation: the Vinted extension may publish this listing (needs photos and a price)."""
     try:
-        return await queue.confirm_listing(get_db(), listing_id)
+        return await queue.confirm_listing(get_db(), listing_id, republish)
     except queue.QueueError as e:
         raise HTTPException(e.status, str(e))
 

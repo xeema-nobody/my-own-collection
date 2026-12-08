@@ -51,6 +51,12 @@ async def result(qid: str, body: PublishResultIn):
     return await _run(svc.report(get_db(), qid, body))
 
 
+@router.post("/queue/{qid}/deleted")
+async def deleted(qid: str):
+    """Republish: the extension deleted the old Vinted item and verified it gone; the entry becomes a plain create."""
+    return await _run(svc.deleted(get_db(), qid))
+
+
 @router.post("/queue/{qid}/release")
 async def release(qid: str):
     return await _run(svc.release(get_db(), qid))

@@ -268,6 +268,7 @@ class PublishItemIn(BaseModel):
     currency: str = "EUR"
     condition: Literal["New with tags", "New without tags", "Very good", "Good", "Satisfactory"]
     parcel: Literal["small", "medium", "large"]
+    republish: bool = False        # with a stored Vinted link: delete the old item and publish anew instead of updating it
 
 
 class PublishConfirmIn(BaseModel):

@@ -146,6 +146,11 @@ async def run(cfg: Settings, page: PubPage, api, *, dry_run=False, max_items=1, 
         if not d:
             break
         qid, label = d["id"], d["payload"]["title"]
+        if d.get("mode") == "republish":      # delete + publish anew is extension-only (Step 21): never treat it as a create
+            await api.release(qid)
+            out["released"] += 1
+            out["stopped"] = f"{label}: republish needs the Chrome extension (use it, not this script)"
+            break
         try:
             await recipe.fill_form(page, d, pause)
             if dry_run:

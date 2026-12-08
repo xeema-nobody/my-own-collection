@@ -16,6 +16,7 @@ from app.services import ownership as own
 from app.services import copies, photos as photos_svc, sale, valuation_cache
 
 ACTIVE = ("confirmed", "publishing")
+MODES = ("create", "update", "republish")
 STATES = ("confirmed", "publishing", "published", "failed", "cancelled", "removed")
 VINTED_MAX_PHOTOS = 20
 VINTED_BASE = "https://www.vinted.nl"
@@ -66,6 +67,11 @@ def _edit_url(link: str) -> str:
     return f"{link.split('/items/')[0]}/items/{tail.split('-')[0]}/edit" if "/items/" in link else link
 
 
+def _mode(link: str | None, republish: bool = False) -> str:
+    """create without a stored Vinted link; with one: update the item in place, or republish (delete it, publish anew)."""
+    return ("republish" if republish else "update") if link else "create"
+
+
 async def confirm(db, body: PublishConfirmIn) -> dict:
     """Queue the confirmed items. A stack that is already queued (confirmed / publishing) is refused, not duplicated."""
     results = []
@@ -106,8 +112,8 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
             continue
         link = vinted_link(stack, copy)
         sealed = ((await db.cards.find_one({"_id": stack["card_id"]}, {"kind": 1})) or {}).get("kind") == "sealed"
-        doc = {"game": current(), "item_id": item_id, "stack_id": stack_id, "copy": copy, "card_id": stack["card_id"], "state": "confirmed", "mode": "update" if link else "create",
-               "url": link, "payload": {**it.model_dump(), "item_id": item_id, "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": BRANDS.get(current(), BRANDS["pokemon"])},
+        doc = {"game": current(), "item_id": item_id, "stack_id": stack_id, "copy": copy, "card_id": stack["card_id"], "state": "confirmed", "mode": _mode(link, it.republish),
+               "url": link, "payload": {**it.model_dump(exclude={"republish"}), "item_id": item_id, "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": BRANDS.get(current(), BRANDS["pokemon"])},
                "photos": min(n_photos, VINTED_MAX_PHOTOS), "error": None,
                "created_at": datetime.now(timezone.utc), "updated_at": datetime.now(timezone.utc)}
         r = await db.publish_queue.insert_one(doc)
@@ -115,7 +121,7 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
     return {"queued": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results), "results": results}
 
 
-async def confirm_listing(db, listing_id: str) -> dict:
+async def confirm_listing(db, listing_id: str, republish: bool = False) -> dict:
     """Queue a deck sale listing (Step 8e). Same queue / extension as cards; item_id is `listing:<id>`. Needs a photo."""
     lid = ObjectId(listing_id) if ObjectId.is_valid(listing_id) else None
     l = await db.deck_listings.find_one({"_id": lid}) if lid else None
@@ -135,14 +141,14 @@ async def confirm_listing(db, listing_id: str) -> dict:
     now = datetime.now(timezone.utc)
     payload = {"item_id": item, "title": l["title"], "description": l["description"], "price": l["price"], "currency": l.get("currency", "EUR"),
                "condition": l.get("condition", "Good"), "parcel": l.get("parcel", "medium"), "category": l.get("category") or "Card decks", "brand": BRANDS.get(current(), BRANDS["pokemon"])}
-    doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
+    doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": _mode(link, republish), "url": link, "payload": payload,
            "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
     r = await db.publish_queue.insert_one(doc)
     await db.deck_listings.update_one({"_id": lid}, {"$set": {"state": "queued", "updated_at": now}})
     return {"id": str(r.inserted_id), "mode": doc["mode"]}
 
 
-async def confirm_mystery(db, product_id: str, row=None) -> dict:
+async def confirm_mystery(db, product_id: str, row=None, republish: bool = False) -> dict:
     """Queue a mystery product (Step 10E). item_id `mystery:<id>`; text / price come from the user's confirmed row when
     given, else from the product. Same queue and extension as cards and deck listings. Needs a photo."""
     pid = ObjectId(product_id) if ObjectId.is_valid(product_id) else None
@@ -160,13 +166,14 @@ async def confirm_mystery(db, product_id: str, row=None) -> dict:
     if n == 0:
         raise QueueError(422, "no photos: add at least one")
     g = row.model_dump() if row is not None else {}
+    republish = republish or bool(g.get("republish"))
     price = g.get("price") or p["price"]
     link = p.get("url")
     now = datetime.now(timezone.utc)
     payload = {"item_id": item, "title": g.get("title") or p["title"], "description": g.get("description") or p["description"], "price": price,
                "currency": p.get("currency", "EUR"), "condition": g.get("condition") or p.get("condition", "Good"),
                "parcel": g.get("parcel") or p.get("parcel", "medium"), "category": p.get("category") or "Trading card lots", "brand": BRANDS.get(current(), BRANDS["pokemon"])}
-    doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": "update" if link else "create", "url": link, "payload": payload,
+    doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": _mode(link, republish), "url": link, "payload": payload,
            "photos": min(n, VINTED_MAX_PHOTOS), "error": None, "created_at": now, "updated_at": now}
     r = await db.publish_queue.insert_one(doc)
     await db.mystery_products.update_one({"_id": pid}, {"$set": {"state": "queued", "updated_at": now}})
@@ -233,9 +240,10 @@ async def claim_next(db) -> dict | None:
         stack_id, copy = copies.parse(d["item_id"])
         stack = await db.collection_items.find_one({"_id": ObjectId(stack_id)}, {"sale": 1, "quantity": 1})
         link = vinted_link(stack or {}, copy or 1) or d.get("url")
+    mode = "republish" if link and d.get("mode") == "republish" else _mode(link)   # republish survives until /deleted drops the link
     out = _view(d)
-    out.update(files=files, photo_urls=[f"/api/publish/queue/{qid}/photo/{n}" for n in range(1, len(files) + 1)], url=link, mode="update" if link else "create",
-               open_url=_edit_url(link) if link else f"{VINTED_BASE}/items/new")
+    out.update(files=files, photo_urls=[f"/api/publish/queue/{qid}/photo/{n}" for n in range(1, len(files) + 1)], url=link, mode=mode,
+               open_url=(link if mode == "republish" else _edit_url(link)) if link else f"{VINTED_BASE}/items/new")
     return out
 
 
@@ -355,6 +363,14 @@ async def remove_vinted(db, item_id: str) -> dict:
     ids = {"$in": copies.item_ids(stack_id, copy)}
     if await db.publish_queue.find_one({"item_id": ids, "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
         raise QueueError(409, "an item is waiting or publishing: cancel it first")
+    removed, dropped = await _drop_vinted(db, stack, stack_id, copy)
+    return {"item_id": f"{stack_id}#{copy}", "removed_entries": removed, "dropped_listings": dropped}
+
+
+async def _drop_vinted(db, stack: dict, stack_id: str, copy: int) -> tuple[int, int]:
+    """Shared by remove_vinted and deleted: earlier published / failed entries of the copy -> removed, its Vinted listings
+    leave the sale (a `listed` copy left without listings becomes unpublished). Returns (entries, listings)."""
+    ids = {"$in": copies.item_ids(stack_id, copy)}
     r = await db.publish_queue.update_many({"item_id": ids, "state": {"$in": ["published", "failed"]}},
                                            {"$set": {"state": "removed", "updated_at": datetime.now(timezone.utc)}})
     listings = copies.listings_of(stack, copy)
@@ -367,4 +383,38 @@ async def remove_vinted(db, item_id: str) -> dict:
         keep = [{k: v for k, v in l.items() if k != "asking_base"} for l in keep]
         await sale.set_sale(db, stack_id, StackSaleIn(status=status, listings=keep, copy=copy))
         valuation_cache.bump()
-    return {"item_id": f"{stack_id}#{copy}", "removed_entries": r.modified_count, "dropped_listings": dropped}
+    return r.modified_count, dropped
+
+
+async def deleted(db, qid: str) -> dict:
+    """The extension deleted the old Vinted item and verified it gone (republish, Step 21). Drops the copy's Vinted
+    listing in the app and turns the entry into a plain create (url None, `republished_from` = the old url), so a
+    failed / retried entry never tries to delete again. Idempotent for the same entry."""
+    d = await db.publish_queue.find_one({"_id": _oid(qid)})
+    if not d:
+        raise QueueError(404, "queue item not found")
+    if d["state"] != "publishing":
+        raise QueueError(409, f"item is {d['state']}, not publishing")
+    if d["mode"] == "create" and d.get("republished_from"):
+        return _view(d)                                           # second call: already dropped
+    if d["mode"] != "republish":
+        raise QueueError(409, "item is not a republish")
+    item_id, old = d["item_id"], d.get("url")
+    if item_id.startswith("listing:"):
+        l = await db.deck_listings.find_one({"_id": ObjectId(item_id[8:])}, {"url": 1})
+        old = (l or {}).get("url") or old
+        await db.deck_listings.update_one({"_id": ObjectId(item_id[8:])}, {"$set": {"url": None, "updated_at": datetime.now(timezone.utc)}})
+    elif item_id.startswith("mystery:"):
+        m = await db.mystery_products.find_one({"_id": ObjectId(item_id[8:])}, {"url": 1})
+        old = (m or {}).get("url") or old
+        await db.mystery_products.update_one({"_id": ObjectId(item_id[8:])}, {"$set": {"url": None, "updated_at": datetime.now(timezone.utc)}})
+    else:
+        stack_id, copy = copies.parse(item_id)
+        stack = await db.collection_items.find_one({"_id": _oid(stack_id)})
+        if stack and copy and copy <= stack["quantity"]:
+            old = vinted_link(stack, copy) or old
+            await _drop_vinted(db, stack, stack_id, copy)
+    r = await db.publish_queue.find_one_and_update(
+        {"_id": d["_id"], "state": "publishing"},
+        {"$set": {"mode": "create", "url": None, "republished_from": old, "updated_at": datetime.now(timezone.utc)}}, return_document=True)
+    return _view(r)

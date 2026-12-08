@@ -2,6 +2,7 @@
 import io
 
 import httpx
+from bson import ObjectId
 import pytest
 from PIL import Image
 
@@ -151,3 +152,18 @@ async def test_mystery_draws_only_eligible_deck_of_the_level(db, client):
     assert sorted(left) == ["Deck GB", "Deck GC"] and ok
     again = (await client.post("/api/deck-listings", json={"kind": "mystery", "level": "beginner"})).json()
     assert (await client.post(f"/api/deck-listings/{again['id']}/sell", json={"price": 900})).status_code == 409   # none left
+
+
+async def test_republish_listing_flag_and_deleted(db, client):
+    did = await ready_deck(db, client, "RP")
+    l = (await client.post("/api/deck-listings", json={"kind": "single", "deck_ids": [did]})).json()
+    await client.post(f"/api/deck-listings/{l['id']}/photos", content=jpeg())
+    assert (await client.post(f"/api/deck-listings/{l['id']}/queue?republish=true")).json()["mode"] == "create"    # no link: ignored
+    row = (await client.get("/api/publish/queue")).json()[0]
+    await client.post(f"/api/publish/queue/{row['id']}/cancel")
+    await db.deck_listings.update_one({"_id": ObjectId(l["id"])}, {"$set": {"url": "https://www.vinted.nl/items/5-deck"}})
+    assert (await client.post(f"/api/deck-listings/{l['id']}/queue?republish=true")).json()["mode"] == "republish"
+    item = (await client.post("/api/publish/queue/next")).json()
+    assert item["open_url"] == "https://www.vinted.nl/items/5-deck"
+    assert (await client.post(f"/api/publish/queue/{item['id']}/deleted")).json()["mode"] == "create"
+    assert (await client.get(f"/api/deck-listings/{l['id']}")).json().get("url") is None

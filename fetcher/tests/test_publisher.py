@@ -119,6 +119,12 @@ async def test_dry_run_never_uploads(tmp_path):
     assert DayCounter(tmp_path / "day.json").count() == 0
 
 
+async def test_republish_entry_is_refused_not_treated_as_create(tmp_path):
+    page, api = PubFake(), FakeApi(entry("republish", "https://www.vinted.nl/items/9-x"))
+    out = await go(tmp_path, page, api)
+    assert api.released == ["q1"] and not api.results and not page.log and "extension" in out["stopped"]
+
+
 async def test_empty_queue_and_409(tmp_path):
     assert (await go(tmp_path, PubFake(), FakeApi()))["published"] == 0
     out = await go(tmp_path, PubFake(), FakeApi(conflict=True))
