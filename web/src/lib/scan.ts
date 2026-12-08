@@ -81,9 +81,9 @@ export async function resizePhoto(file: Blob, maxSide = 1600): Promise<Blob> {
   return toBlob(c);
 }
 
-export const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
+export const CONDITIONS = ["NM", "EX", "LP", "MP", "HP", "DMG"] as const;
 export const CONDITION_HELP: Record<string, string> = {
-  NM: "Near mint: clean, no visible wear.", LP: "Lightly played: faint edge wear or tiny scratches.",
+  NM: "Near mint: clean, no visible wear.", EX: "Excellent: very clean, only tiny flaws (between near mint and lightly played).", LP: "Lightly played: faint edge wear or tiny scratches.",
   MP: "Moderately played: clear wear, whitening, light creases.", HP: "Heavily played: heavy wear, creases, scuffs.",
   DMG: "Damaged: tears, bends, water damage.",
 };

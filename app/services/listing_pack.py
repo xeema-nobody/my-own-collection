@@ -14,9 +14,9 @@ VINTED_DESC_MAX = 2000
 STRATEGIES = ("market", "under", "floor")
 LANG = {"en": "English", "ja": "Japanese", "es": "Spanish", "it": "Italian", "fr": "French", "de": "German",
         "pt": "Portuguese", "ko": "Korean", "zh": "Chinese"}
-COND = {"NM": "Near Mint", "LP": "Lightly Played", "MP": "Moderately Played", "HP": "Heavily Played", "DMG": "Damaged"}
+COND = {"NM": "Near Mint", "EX": "Excellent", "LP": "Lightly Played", "MP": "Moderately Played", "HP": "Heavily Played", "DMG": "Damaged"}
 # Cardmarket grades: MT NM EX GD LP PL PO. Assumed mapping from our five levels (see decisions.md).
-CM_COND = {"NM": "NM", "LP": "EX", "MP": "GD", "HP": "LP", "DMG": "PL"}
+CM_COND = {"NM": "NM", "EX": "EX", "LP": "EX", "MP": "GD", "HP": "LP", "DMG": "PL"}
 # Vinted mapping decided with the user 2026-11-11 (docs/vinted-sell-flow.md); editable per row in the Publish table.
 VINTED_COND = {"raw": "Very good", "slab": "New without tags", "sealed": "New with tags"}
 VINTED_PARCEL = {"raw": "small", "slab": "medium", "sealed": "medium"}
@@ -131,7 +131,7 @@ def _text(row: dict) -> tuple[str, str]:
         lines.append(f"Quantity available: {it['quantity']}")
     lines.append("📦 Packed carefully and shipped with care.")
     lines.append("💬 Questions, or want to combine several cards? Send me a message!")
-    title_bits = [name, where, _grade_text(g) if g else COND.get(it.get("condition"), "")]
+    title_bits = [name, where, _grade_text(g) if g else it.get("condition", "")]  # short code (NM, EX, LP...); full name is in the description
     if it.get("language", "en") != "en":
         title_bits.append(LANG.get(it["language"], it["language"]))
     return " - ".join(b for b in title_bits if b), "\n".join(lines)

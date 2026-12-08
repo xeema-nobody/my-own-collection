@@ -12,7 +12,7 @@ import { variantLabel } from "../lib/variants";
 import AcquiredForm, { ACQ_TYPES, AcqBadge, acqLabel } from "./AcquiredForm";
 import { Badge, Button, Drawer, Field, Input, SegmentedControl, Section, Select, Stepper } from "./ui";
 
-export const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"];
+export const CONDITIONS = ["NM", "EX", "LP", "MP", "HP", "DMG"];
 const LANGS = ["en", "ja", "es", "it", "fr", "de", "pt", "ko", "zh"];
 export const GRADERS = ["PSA", "BGS", "CGC", "SGC", "ACE", "OTHER"];
 const GRADES = ["10", "9.5", "9", "8.5", "8", "7.5", "7", "6", "5", "4", "3", "2", "1"];

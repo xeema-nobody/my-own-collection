@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.providers.price import SCRAPED
 
-Condition = Literal["NM", "LP", "MP", "HP", "DMG"]
+Condition = Literal["NM", "EX", "LP", "MP", "HP", "DMG"]
 Language = Literal["en", "ja", "es", "it", "fr", "de", "pt", "ko", "zh"]
 Grader = Literal["PSA", "BGS", "CGC", "SGC", "ACE", "OTHER"]
 Ownership = Literal["own", "selling"]   # second axis on every inventory row (Step 10A); missing = selling

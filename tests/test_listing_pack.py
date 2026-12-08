@@ -137,7 +137,7 @@ def test_text_trainer_gallery_dropped_when_number_says_it():
     card = {"name": "Spiritomb", "number": "TG09", "rarity": "Trainer Gallery Rare Holo", "variants": ["holofoil"],
             "set": {"name": "Lost Origin Trainer Gallery"}}
     title, desc = _text(_row(card))
-    assert title == "Spiritomb - Lost Origin TG09 - Near Mint"
+    assert title == "Spiritomb - Lost Origin TG09 - NM"
     assert "Trainer Gallery" not in desc and "Rarity" not in desc and "Variant" not in desc
     assert desc.startswith("✨ Spiritomb - Lost Origin TG09") and "Condition: Near Mint" in desc
     assert "sleeve" not in desc and "toploader" not in desc and "📦" in desc and "💬" in desc
@@ -147,21 +147,21 @@ def test_text_reprint_sets_use_a_vinted_set_name_and_no_old_number():
     from app.services.listing_pack import _text
     card = {"name": "Cleffa", "number": "20", "variants": ["holofoil"], "set": {"id": "cel25c", "name": "Celebrations: Classic Collection"}}
     title, desc = _text(_row(card))
-    assert title == "Cleffa - Celebrations 25th - Near Mint"
+    assert title == "Cleffa - Celebrations 25th - NM"
     assert desc.startswith("✨ Cleffa - Celebrations 25th\n") and "Classic Collection" not in desc and "20" not in desc.split("\n")[0]
     oak = {**card, "name": "Imposter Professor Oak", "number": "73"}
-    assert _text(_row(oak))[0] == "Imposter Professor Oak - Celebrations 25th - Near Mint"
-    assert _text(_row({**card, "set": {"id": "me55c", "name": "30th Celebration: Classic Collection"}}))[0] == "Cleffa - 30th Celebration - Near Mint"
-    assert _text(_row({**card, "set": {"id": "30th-c", "name": "30th Classic Collection"}}))[0] == "Cleffa - 30th Classic Collection - Near Mint"
+    assert _text(_row(oak))[0] == "Imposter Professor Oak - Celebrations 25th - NM"
+    assert _text(_row({**card, "set": {"id": "me55c", "name": "30th Celebration: Classic Collection"}}))[0] == "Cleffa - 30th Celebration - NM"
+    assert _text(_row({**card, "set": {"id": "30th-c", "name": "30th Classic Collection"}}))[0] == "Cleffa - 30th Classic Collection - NM"
 
 
 def test_text_main_celebrations_keeps_its_number_and_svp_names_are_unified():
     from app.services.listing_pack import _text
     lugia = {"name": "Lugia", "number": "22", "variants": ["holofoil"], "set": {"id": "cel25", "name": "Celebrations"}}
-    assert _text(_row(lugia))[0] == "Lugia - Celebrations 22 - Near Mint"
+    assert _text(_row(lugia))[0] == "Lugia - Celebrations 22 - NM"
     for n in ("SVP Black Star Promos", "Scarlet & Violet Black Star Promos", "Scarlet & Violet Promos"):
         pk = {"name": "Toxel", "number": "119", "variants": ["holofoil"], "set": {"id": "svp", "name": n}}
-        assert _text(_row(pk))[0] == "Toxel - Scarlet & Violet Promos 119 - Near Mint"
+        assert _text(_row(pk))[0] == "Toxel - Scarlet & Violet Promos 119 - NM"
 
 
 def test_text_variant_only_when_card_has_several_and_never_rarity():
@@ -169,7 +169,7 @@ def test_text_variant_only_when_card_has_several_and_never_rarity():
     card = {"name": "Alcremie VMAX", "number": "23", "rarity": "Rare Holo VMAX", "variants": ["normal", "holofoil"],
             "set": {"name": "Champion's Path"}}
     title, desc = _text(_row(card))
-    assert title == "Alcremie VMAX - Champion's Path 23 - Near Mint"
+    assert title == "Alcremie VMAX - Champion's Path 23 - NM"
     assert "Rarity" not in desc and "Variant: holofoil" in desc
 
 
@@ -186,3 +186,11 @@ def test_footer_survives_the_length_cut_and_mystery_gets_only_the_offers_line():
     out = with_footer("x" * 5000, 2000, warnings)
     assert len(out) <= 2000 and out.endswith(OFFERS_LINE) and MIN_ORDER_LINE in out and warnings
     assert MIN_ORDER_LINE not in with_footer("body", 2000, min_order=False)
+
+
+def test_text_condition_code_in_title_full_name_in_description():
+    from app.services.listing_pack import _text, CM_COND
+    card = {"name": "Spiritomb", "number": "TG09", "rarity": "Rare", "variants": ["holofoil"], "set": {"name": "Lost Origin"}}
+    title, desc = _text(_row(card, condition="EX"))
+    assert title == "Spiritomb - Lost Origin TG09 - EX" and "Condition: Excellent" in desc
+    assert CM_COND["EX"] == "EX"

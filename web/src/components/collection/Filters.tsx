@@ -58,7 +58,7 @@ export default function Filters({ f, set, facets, dir, onDir, kind = "singles", 
           {kind === "slabs" && <div className="w-36"><Select aria-label="Grader" value={f.grader} onChange={(v) => set({ grader: v })} allLabel="Any grader" options={opts(facets?.graders)} /></div>}
           {kind === "slabs" && <div className="w-32"><Select aria-label="Grade" value={f.grade} onChange={(v) => set({ grade: v })} allLabel="Any grade" options={opts(facets?.grades)} /></div>}
           {singles && <div className="w-40"><Select aria-label="Condition" value={f.condition} onChange={(v) => set({ condition: v })} allLabel="Any condition"
-            options={opts(facets?.conditions, ["NM", "LP", "MP", "HP", "DMG"])} /></div>}
+            options={opts(facets?.conditions, ["NM", "EX", "LP", "MP", "HP", "DMG"])} /></div>}
           <div className="w-40"><Select aria-label="Language" value={f.language} onChange={(v) => set({ language: v })} allLabel="Any language"
             options={opts(facets?.languages, ["en", "ja", "es", "it", "fr", "de", "pt", "ko", "zh"], (v) => v.toUpperCase())} /></div>
           <div className="w-44"><Select aria-label="Acquired how" value={f.acquisition} onChange={(v) => set({ acquisition: v })} allLabel="Any acquisition"
