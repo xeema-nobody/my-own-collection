@@ -136,6 +136,7 @@ async def api(db):
 
 async def test_find_variants_endpoint_records_and_the_card_payload_lists_the_union(api, db, monkeypatch):
     from app.api import cards as cards_api
+    monkeypatch.setattr("app.api.deps.with_set_variants", lambda v, s: list(v or []))   # the static BALL_SETS list is tested apart
     cid = "pokemon:rsv10pt5-17"
     await db.cards.insert_one({"_id": cid, "name": "Lampent", "number": "17", "tcg": "pokemon", "kind": "card", "language": "en",
                                "variants": ["normal", "reverseHolofoil"], "set": {"id": "rsv10pt5", "name": "White Flare"}})
@@ -148,3 +149,12 @@ async def test_find_variants_endpoint_records_and_the_card_payload_lists_the_uni
     assert (await api.post("/api/cards/pokemon:nope/find-variants")).status_code == 404
     await api.delete(f"/api/cards/{cid}/match/pricecharting")
     assert (await api.get(f"/api/cards/{cid}")).json()["variants"] == ["normal", "reverseHolofoil"]   # reset drops them
+
+
+def test_ball_sets_add_ball_variants_only_to_cards_with_a_reverse():
+    from app.services.variants import with_set_variants
+    assert with_set_variants(["normal", "reverseHolofoil"], "pokemon:sv8pt5") == ["normal", "reverseHolofoil", "pokeBall", "masterBall"]
+    assert with_set_variants(["reverseHolofoil", "normal"], "rsv10pt5") == ["normal", "reverseHolofoil", "pokeBall", "masterBall"]
+    assert with_set_variants(["holofoil"], "sv8pt5") == ["holofoil"]            # ex / full art: no reverse, no ball
+    assert with_set_variants(["normal", "reverseHolofoil"], "sv9") == ["normal", "reverseHolofoil"]
+    assert with_set_variants(None, "sv8pt5") == []

@@ -55,3 +55,18 @@ def union(catalog: list | None, found: dict | None) -> list[str]:
     if not base:
         base = [NORMAL]
     return sorted(dict.fromkeys(base + extra), key=lambda v: (ORDER.index(v) if v in ORDER else len(ORDER), v))
+
+
+# Sets that print Poké Ball / Master Ball reverse patterns of their base cards. PriceCharting-verified 2026-12-08 by sampling a
+# common per recent set (sv3pt5 ... me6): only these three list `[Poke Ball]` / `[Master Ball]` prints. Add a set here when a new one
+# appears (check with POST /api/cards/{id}/find-variants on a common). Keys are catalog set ids without the game prefix.
+BALL_SETS = frozenset({"sv8pt5", "rsv10pt5", "zsv10pt5"})   # Prismatic Evolutions, White Flare, Black Bolt
+
+
+def with_set_variants(catalog: list | None, set_id: str | None) -> list[str]:
+    """Catalog variants plus Poké Ball / Master Ball for a card of a BALL_SETS set that has a reverse print (the patterns exist
+    for those cards; ex / full-art cards without a reverse do not get them). Cards elsewhere are untouched."""
+    base = list(catalog or [])
+    if (set_id or "").split(":")[-1] not in BALL_SETS or REVERSE not in {canonical(v) for v in base}:
+        return base
+    return union(base, {POKE_BALL: None, MASTER_BALL: None})
