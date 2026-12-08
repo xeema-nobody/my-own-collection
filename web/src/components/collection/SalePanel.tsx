@@ -5,7 +5,7 @@ import { parseEuros } from "../../lib/money";
 import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, MoneyInput, Select } from "../ui";
-import { AFTER_UPLOAD_HINT, MarkAsPublished, afterUpload, useMarkPublished } from "./PublishQueue";
+import { AFTER_UPLOAD_HINT, MarkAsPublished, REPUBLISH_DONE_HINT, REPUBLISH_FAILED_HINT, REPUBLISH_STATE, afterUpload, useMarkPublished } from "./PublishQueue";
 import { afterListingChange } from "../../lib/invalidate";
 import { StackSection } from "../stack/StackSection";
 
@@ -44,7 +44,7 @@ function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: 
   return (
     <div className="space-y-1 border-t border-line pt-2" aria-label={`Vinted publish${label}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><span className="font-medium">Vinted</span> <span role="status" className="text-muted">{last ? VINTED_STATE[last.state] : link ? "Listed" : "Not published"}
+        <div><span className="font-medium">Vinted</span> <span role="status" className="text-muted">{last?.mode === "republish" && busy ? REPUBLISH_STATE : last ? VINTED_STATE[last.state] : link ? "Listed" : "Not published"}
           {last?.mode === "update" && busy ? " (update)" : ""}</span>
           {url && /^https?:/.test(url) && <> · <a className="text-accent hover:underline" href={url} target="_blank" rel="noreferrer">Vinted item</a></>}</div>
         <Button size="sm" disabled={busy} aria-label={`${link ? "Update on Vinted" : "Publish on Vinted"}${label}`} onClick={() => onPublish(id)}>{link ? "Update on Vinted" : "Publish on Vinted"}</Button>
@@ -57,6 +57,8 @@ function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: 
       </div>}
       {rm.error && <p role="alert" className="text-xs text-danger">{(rm.error as Error).message}</p>}
       {last?.state === "failed" && last.error && <p className="text-xs text-danger">{last.error}</p>}
+      {last?.state === "failed" && last.mode === "republish" && <p className="text-xs text-warn">{REPUBLISH_FAILED_HINT}</p>}
+      {last?.state === "failed" && last.republished_from && <p className="text-xs text-muted">{REPUBLISH_DONE_HINT}</p>}
       {last && afterUpload(last) && <p className="text-xs text-warn">{AFTER_UPLOAD_HINT}</p>}
       {last?.state === "failed" && <div className="flex flex-wrap items-center gap-2">
         <MarkAsPublished id={last.id} busy={marked.isPending} onMark={(qid, u) => marked.mutate({ id: qid, url: u })} error={marked.error ? (marked.error as Error).message : null} /></div>}

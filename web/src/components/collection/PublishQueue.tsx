@@ -16,6 +16,11 @@ export function useMarkPublished() {
     onSuccess: () => { afterListingChange(qc); } });
 }
 
+export const REPUBLISH_STATE = "Republish confirmed: the old Vinted item is deleted, then published again (about a minute).";
+export const REPUBLISH_FAILED_HINT = "Delete was clicked: the old item may be gone, check Vinted, then Retry (Retry detects it).";
+export const REPUBLISH_DONE_HINT = "The old Vinted item was deleted first. Check your profile for the new one.";
+/** "update" / "republish" suffix shown behind a queue row's title. */
+export const modeSuffix = (m: string) => (m === "update" ? " · update" : m === "republish" ? " · republish" : "");
 export const AFTER_UPLOAD_HINT = "Upload was clicked: probably live on Vinted. Check your profile, then Mark as published. Retry creates a second listing.";
 /** A failed entry whose error starts with "after Upload:" (the extension had already clicked Upload). */
 export const afterUpload = (q: { state: string; error?: string | null }) => q.state === "failed" && !!q.error?.startsWith("after Upload:");
@@ -72,8 +77,10 @@ export function QueueList({ entries, busy, onAct, mark, title = "Vinted publish 
       {entries.slice(-30).reverse().map((q) => (
         <div key={q.id} className="flex flex-wrap items-center gap-2 text-xs">
           <span className="w-20 text-muted">{STATE_LABEL[q.state] ?? q.state}</span>
-          <span className="min-w-0 flex-1 truncate">{label(q)}{q.payload.title} · {money(q.payload.price, q.payload.currency)}{q.mode === "update" ? " · update" : ""}</span>
-          {q.error && q.state === "failed" && <span className="min-w-0 max-w-full break-words text-danger">{q.error}</span>}{afterUpload(q) && <span className="w-full text-warn">{AFTER_UPLOAD_HINT}</span>}      {/* only a failed row: removed / cancelled keep the old error as history */}
+          <span className="min-w-0 flex-1 truncate">{label(q)}{q.payload.title} · {money(q.payload.price, q.payload.currency)}{modeSuffix(q.mode)}</span>
+          {q.error && q.state === "failed" && <span className="min-w-0 max-w-full break-words text-danger">{q.error}</span>}{afterUpload(q) && <span className="w-full text-warn">{AFTER_UPLOAD_HINT}</span>}
+          {q.state === "failed" && q.mode === "republish" && <span className="w-full text-warn">{REPUBLISH_FAILED_HINT}</span>}
+          {q.state === "failed" && q.republished_from && <span className="w-full text-muted">{REPUBLISH_DONE_HINT}</span>}      {/* only a failed row: removed / cancelled keep the old error as history */}
           {q.url && q.state === "published" && <a className="text-accent underline" href={q.url} target="_blank" rel="noreferrer">item</a>}
           {q.state === "confirmed" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "cancel")}>Cancel</Button>}
           {q.state === "publishing" && <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAct(q.id, "release")}>Release</Button>}

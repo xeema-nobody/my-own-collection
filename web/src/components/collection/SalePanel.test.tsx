@@ -168,3 +168,9 @@ it("badge shows the mix of copies", () => {
   const { container } = render(<SaleBadge sale={TWO} quantity={2} />);
   expect(container.textContent).toBe("1 of 2 published · Vinted");
 });
+
+it("Vinted block: a waiting republish says the old item is deleted then published again", async () => {
+  queueStub([{ id: "q1", item_id: "s1", state: "confirmed", mode: "republish", url: null, error: null, photos: 1, payload: {}, updated_at: "" }]);
+  wrap(<SalePanel id="s1" sale={{ status: "listed", listings: [{ platform: "vinted", asking_price: 500, currency: "EUR", url: "https://www.vinted.nl/items/9-x" }] }} onPublish={() => {}} />);
+  expect(await screen.findByText(/old Vinted item is deleted, then published again/)).toBeTruthy();
+});

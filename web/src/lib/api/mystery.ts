@@ -29,7 +29,7 @@ export const mysteryApi = {
   mysteryAddItems: (id: string, picks: MysteryPickIn[]) => req<MysteryProduct>(`/api/mystery/${id}/items`, post({ picks })),
   mysteryRemoveItems: (id: string, picks: MysteryPickIn[]) => req<MysteryProduct>(`/api/mystery/${id}/items/remove`, post({ picks })),
   mysteryDissolve: (id: string) => req<{ dissolved: boolean; copies: number }>(`/api/mystery/${id}/dissolve`, { method: "POST" }),
-  mysteryQueue: (id: string) => req<{ id: string; mode: string }>(`/api/mystery/${id}/queue`, { method: "POST" }),
+  mysteryQueue: (id: string, republish = false) => req<{ id: string; mode: string }>(`/api/mystery/${id}/queue${republish ? "?republish=true" : ""}`, { method: "POST" }),
   mysteryPhotos: (id: string) => req<Photo[]>(`/api/mystery/${id}/photos`),
   uploadMysteryPhoto: (id: string, photo: Blob, kind: PhotoKind = "other") =>
     req<Photo>(`/api/mystery/${id}/photos` + qs({ kind }), { method: "POST", body: photo, headers: { "content-type": photo.type || "image/jpeg" } }),

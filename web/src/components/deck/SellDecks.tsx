@@ -78,7 +78,7 @@ function Row({ l }: { l: DeckListing }) {
   const done = () => qc.invalidateQueries({ queryKey: ["deck-listings"] });
   const save = useMutation({ mutationFn: () => api.deckListingPatch(l.id, { title, description: desc, price: parseEuros(price)! }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.deckListingRedraft(l.id), onSuccess: (r) => { setTitle(r.title); setDesc(r.description); setPrice(euros(r.price)); done(); } });
-  const queue = useMutation({ mutationFn: async () => { await api.deckListingPatch(l.id, { title, description: desc, price: parseEuros(price)! }); return api.deckListingQueue(l.id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
+  const queue = useMutation({ mutationFn: async (republish: boolean = false) => { await api.deckListingPatch(l.id, { title, description: desc, price: parseEuros(price)! }); return api.deckListingQueue(l.id, republish); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
   const del = useMutation({ mutationFn: () => api.deckListingDelete(l.id), onSuccess: done });
   const sell = useMutation({ mutationFn: () => api.deckListingSell(l.id, { price: parseEuros(sp)!, fees: fees ? parseEuros(fees)! : undefined, shipping_paid: ship ? parseEuros(ship)! : undefined }),
     onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["decks"] }); qc.invalidateQueries({ queryKey: ["deck-cards"] }); } });
@@ -101,7 +101,8 @@ function Row({ l }: { l: DeckListing }) {
       {draft && <PhotosPanel id={l.id} listing />}
       <div className="flex flex-wrap items-center gap-2">
         {draft && <Button size="sm" variant="secondary" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>}
-        {draft && <Button size="sm" disabled={queue.isPending || l.photos === 0} onClick={() => queue.mutate()}>Queue for Vinted</Button>}
+        {draft && <Button size="sm" disabled={queue.isPending || l.photos === 0} onClick={() => queue.mutate(false)}>Queue for Vinted</Button>}
+        {draft && l.url && <Button size="sm" variant="secondary" disabled={queue.isPending || l.photos === 0} onClick={() => queue.mutate(true)}>Republish on Vinted</Button>}
         {draft && <AutoStartToggle on={startNow} onChange={setStartNow} />}
         {blocked && <span role="status" className="text-xs text-warn">{AUTOSTART_BLOCKED}</span>}
         {draft && l.photos === 0 && <span className="text-xs text-muted">Add at least one photo to queue.</span>}

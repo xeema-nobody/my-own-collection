@@ -70,7 +70,7 @@ export const decksApi = {
     req<DeckListing>(`/api/deck-listings/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   deckListingRedraft: (id: string) => req<DeckListing>(`/api/deck-listings/${id}/redraft`, { method: "POST" }),
   deckListingDelete: (id: string) => req<{ deleted: boolean }>(`/api/deck-listings/${id}`, { method: "DELETE" }),
-  deckListingQueue: (id: string) => req<{ id: string; mode: string }>(`/api/deck-listings/${id}/queue`, { method: "POST" }),
+  deckListingQueue: (id: string, republish = false) => req<{ id: string; mode: string }>(`/api/deck-listings/${id}/queue${republish ? "?republish=true" : ""}`, { method: "POST" }),
   deckListingSell: (id: string, b: { price: number; fees?: number; shipping_paid?: number; deck_id?: string }) =>
     req<{ sold: boolean; decks: string[]; realised: number; cards_consumed: number }>(`/api/deck-listings/${id}/sell`, post(b)),
   deckExits: () => req<DeckExit[]>("/api/deck-listings/exits"),

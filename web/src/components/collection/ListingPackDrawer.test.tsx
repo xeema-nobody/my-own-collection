@@ -149,3 +149,75 @@ it("shows the Publish waiting hint when the browser blocks the tab", async () =>
   await confirmFirst();
   expect(await screen.findByText(/blocked the Vinted tab/)).toBeTruthy();
 });
+
+// --- Step 21: republish ---
+const OLD_URL = "https://www.vinted.nl/items/9-old";
+const LINKED = { ...PACK, items: [{ ...PACK.items[0], vinted_url: OLD_URL, sale: { status: "listed", listings: [{ platform: "vinted", asking_price: 1250, currency: "EUR", url: OLD_URL, listed_at: "2020-01-01" }] } }] };
+function stubLinked(queue: unknown[] = []) {
+  const f = vi.fn(async (url: string) => ({ ok: true, status: 200, text: async () => "{}",
+    json: async () => (String(url).includes("listing-pack") ? LINKED : String(url).includes("/api/publish/queue") ? queue : String(url).includes("/api/publish/confirm") ? { queued: 1, failed: 0, results: [{ item_id: "s1", ok: true }] } : {}) }));
+  vi.stubGlobal("fetch", f);
+  vi.stubGlobal("open", vi.fn(() => ({})));
+  return f;
+}
+const confirmBody = (f: ReturnType<typeof vi.fn>) => JSON.parse(String((f.mock.calls.find(([u]) => String(u).includes("/api/publish/confirm"))![1] as RequestInit).body)).items[0];
+
+it("a stack with a Vinted link offers update and republish; update sends no republish flag", async () => {
+  const f = stubLinked();
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await screen.findByLabelText("Price 1");
+  expect(screen.getByRole("button", { name: "Confirm republish on Vinted" })).toBeTruthy();
+  expect(screen.getByText(/Republish deletes the Vinted item and publishes it again at the top/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Confirm update on Vinted" }));
+  await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes("/api/publish/confirm"))).toBe(true));
+  expect(confirmBody(f).republish).toBeUndefined();
+});
+
+it("Confirm republish sends republish: true with the edited row", async () => {
+  const f = stubLinked();
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await screen.findByLabelText("Price 1");
+  await userEvent.click(screen.getByRole("button", { name: "Confirm republish on Vinted" }));
+  await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes("/api/publish/confirm"))).toBe(true));
+  expect(confirmBody(f)).toMatchObject({ item_id: "s1", price: 1250, republish: true });
+});
+
+it("a stack without a Vinted link has no republish button", async () => {
+  stub();
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await screen.findByLabelText("Price 1");
+  expect(screen.queryByRole("button", { name: /republish/i })).toBeNull();
+});
+
+it("warns when the item was published less than 24 h ago, not when it is older", async () => {
+  const fresh = { id: "q0", item_id: "s1", stack_id: "s1", copy: null, state: "published", mode: "create", url: OLD_URL, error: null, photos: 1, payload: {}, updated_at: new Date().toISOString() };
+  stubLinked([fresh]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  expect(await screen.findByText(/Published less than 24 h ago/)).toBeTruthy();
+});
+
+it("no young warning for an old listing", async () => {
+  stubLinked([]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await screen.findByLabelText("Price 1");
+  expect(screen.queryByText(/Published less than 24 h ago/)).toBeNull();
+});
+
+it("a queued republish shows the republish status text instead of the buttons", async () => {
+  const q = { id: "q1", item_id: "s1", stack_id: "s1", copy: null, state: "confirmed", mode: "republish", url: OLD_URL, error: null, photos: 1, payload: { title: "T", price: 1250, currency: "EUR" }, updated_at: "" };
+  stubLinked([q]);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  expect((await screen.findAllByText(/old Vinted item is deleted, then published again/)).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Confirm republish on Vinted" })).toBeNull();
+});
+
+it("the tab still opens after a republish confirm and a blocked window shows the hint", async () => {
+  const f = stubLinked();
+  const open = vi.fn(() => null); vi.stubGlobal("open", open);
+  wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);
+  await screen.findByLabelText("Price 1");
+  await userEvent.click(screen.getByRole("button", { name: "Confirm republish on Vinted" }));
+  await waitFor(() => expect(open).toHaveBeenCalledWith(URL_, "_blank"));
+  expect(await screen.findByText(/blocked the Vinted tab/)).toBeTruthy();
+  expect(f).toHaveBeenCalled();
+});

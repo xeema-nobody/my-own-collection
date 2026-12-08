@@ -102,3 +102,11 @@ it("startVintedRun opens the hash url and reports a blocked window", () => {
   expect(startVintedRun()).toBe(false);
   expect(open).toHaveBeenCalledWith("https://www.vinted.nl/items/new#moc-publish", "_blank");
 });
+
+it("a republish row says republish; a failed one carries the Delete-was-clicked hint, a failed create after a republish the old-item note", async () => {
+  renderQueue([e("1", "confirmed", { mode: "republish" }), e("2", "failed", { mode: "republish", error: "item still online" }),
+    e("3", "failed", { mode: "create", republished_from: "https://www.vinted.nl/items/9-x", error: "after Upload: x" })]);
+  expect(await screen.findByText(/Card 1 · .*· republish/)).toBeTruthy();
+  expect(screen.getAllByText(/Delete was clicked: the old item may be gone/)).toHaveLength(1);
+  expect(screen.getByText(/old Vinted item was deleted first/)).toBeTruthy();
+});

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, money, type PackItem, type PackStrategy, type VintedCondition, type VintedParcel } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
-import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
+import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, REPUBLISH_STATE, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
 import { Button, Drawer, Field, Input, MoneyInput, Select, Skeleton } from "../ui";
 import { afterListingChange } from "../../lib/invalidate";
 
@@ -37,10 +37,10 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
   const [startNow, setStartNow] = useAutoStart();
   const [blocked, setBlocked] = useState(false);
   const confirm = useMutation({
-    mutationFn: (p: PackItem) => {
+    mutationFn: ({ p, republish }: { p: PackItem; republish: boolean }) => {
       const e = edits[p.item_id] ?? {};
       return api.publishConfirm([{ item_id: p.item_id, title: e.title ?? p.title, description: e.description ?? p.description, price: priceOf(p)!, currency: p.currency,
-        condition: e.condition ?? p.vinted_condition, parcel: e.parcel ?? p.vinted_parcel }]);
+        condition: e.condition ?? p.vinted_condition, parcel: e.parcel ?? p.vinted_parcel, ...(republish ? { republish: true } : {}) }]);
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["publish-queue"] });
@@ -52,6 +52,13 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
   const act = useMutation({ mutationFn: ({ id, a }: { id: string; a: "cancel" | "retry" | "release" }) => api.publishAct(id, a),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["publish-queue"] }) });
   const marked = useMarkPublished();
+  /** Published on Vinted less than 24 h ago (queue entry time; the listing date alone when no entry is known): republishing too often can be flagged. */
+  const young = (p: PackItem) => {
+    const done = queue.data?.filter((q) => (q.stack_id ?? q.item_id) === (p.stack_id ?? p.item_id) && (q.copy ?? null) === (p.copy ?? null) && q.state === "published").pop();
+    if (done) return Date.now() - new Date(done.updated_at).getTime() < 24 * 3600 * 1000;
+    const l = p.sale?.listings?.find((x) => x.platform === "vinted" && (p.copy == null || (x.copy ?? 1) === p.copy));
+    return !!l?.listed_at && l.listed_at === new Date().toISOString().slice(0, 10);
+  };
   const refused = confirm.data?.results.find((r) => !r.ok)?.error;
 
   const listed = useMutation({
@@ -115,10 +122,17 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
               {platform === "vinted" && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2">
                   {entryOf(p)
-                    ? <span role="status" className="text-xs text-accent">{entryOf(p)!.state === "publishing" ? "Claude is publishing this now" : "Confirmed: publishing starts in the Vinted tab. If nothing happens, press Publish waiting in Settings > Data."}</span>
-                    : <Button size="sm" disabled={confirm.isPending || priceOf(p) === null || p.photos.length === 0 || !title.trim() || !desc.trim()}
-                        onClick={() => confirm.mutate(p)}>{p.vinted_url ? "Confirm update on Vinted" : "Confirm publish on Vinted"}</Button>}
-                  <span className="text-xs text-muted">{p.vinted_url ? "Has a Vinted link: updates that item's price and text." : "New Vinted item."}</span>
+                    ? <span role="status" className="text-xs text-accent">{entryOf(p)!.mode === "republish" ? REPUBLISH_STATE
+                      : entryOf(p)!.state === "publishing" ? "Claude is publishing this now" : "Confirmed: publishing starts in the Vinted tab. If nothing happens, press Publish waiting in Settings > Data."}</span>
+                    : <>
+                      <Button size="sm" disabled={confirm.isPending || priceOf(p) === null || p.photos.length === 0 || !title.trim() || !desc.trim()}
+                        onClick={() => confirm.mutate({ p, republish: false })}>{p.vinted_url ? "Confirm update on Vinted" : "Confirm publish on Vinted"}</Button>
+                      {p.vinted_url && <Button size="sm" variant="secondary" disabled={confirm.isPending || priceOf(p) === null || p.photos.length === 0 || !title.trim() || !desc.trim()}
+                        onClick={() => confirm.mutate({ p, republish: true })}>Confirm republish on Vinted</Button>}
+                    </>}
+                  <span className="text-xs text-muted">{p.vinted_url ? "Has a Vinted link: update changes that item's price and text in place." : "New Vinted item."}</span>
+                  {p.vinted_url && !entryOf(p) && <span className="w-full text-xs text-muted">Republish deletes the Vinted item and publishes it again at the top of the latest items. Favourites and views of the old item are lost.</span>}
+                  {p.vinted_url && !entryOf(p) && young(p) && <span role="note" className="w-full text-xs text-warn">Published less than 24 h ago. Republished too often can be flagged by Vinted.</span>}
                 </div>)}
             </section>);
         })}

@@ -12,8 +12,9 @@ export type PackItem = { item_id: string; card_id: string; title: string; descri
 export type VintedCondition = "New with tags" | "New without tags" | "Very good" | "Good" | "Satisfactory";
 export type VintedParcel = "small" | "medium" | "large";
 export type PublishState = "confirmed" | "publishing" | "published" | "failed" | "cancelled" | "removed";
-export type PublishRow = { item_id: string; title: string; description: string; price: number; currency: string; condition: VintedCondition; parcel: VintedParcel };
-export type PublishEntry = { id: string; item_id: string; stack_id?: string | null; copy?: number | null; state: PublishState; mode: "create" | "update"; url: string | null; error: string | null;
+export type PublishRow = { item_id: string; title: string; description: string; price: number; currency: string; condition: VintedCondition; parcel: VintedParcel;
+  /** With a stored Vinted link: delete the old item and publish anew (Step 21) instead of updating it. */ republish?: boolean };
+export type PublishEntry = { id: string; item_id: string; stack_id?: string | null; copy?: number | null; state: PublishState; mode: "create" | "update" | "republish"; republished_from?: string | null; url: string | null; error: string | null;
   photos: number; payload: PublishRow; updated_at: string };
 export type PublishConfirmResult = { queued: number; failed: number; results: { item_id: string; ok: boolean; id?: string; error?: string }[] };
 export type ListingPack = { platform: string; strategy: PackStrategy; pct: number; items: PackItem[]; missing: string[] };

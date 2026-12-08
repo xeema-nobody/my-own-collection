@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderPage } from "../../test/utils";
@@ -36,5 +36,15 @@ describe("SellDecks", () => {
     expect(await screen.findByText(/48 cards used, realised/)).toBeInTheDocument();
     const call = fn.mock.calls.find(([u]) => String(u).includes("/l1/sell"))!;
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ price: 2000, fees: 150 });
+  });
+
+  it("Republish on Vinted only for a draft with a Vinted link and photos, and queues with republish=true", async () => {
+    const withLink = { ...listing({ url: "x" }), url: "https://www.vinted.nl/items/5-deck", photos: 1 };
+    const fn = mockApi({ "POST /api/deck-listings/l1/queue": { id: "q1", mode: "republish" }, "PATCH /api/deck-listings/l1": withLink,
+      "/api/deck-listings/l1/photos": [], "/api/deck-listings/settings": settings, "/api/deck-listings/exits": [], "/api/deck-listings": [withLink], "/api/decks": [deck] });
+    vi.stubGlobal("open", vi.fn(() => ({})));
+    renderPage(<SellDecks />);
+    await userEvent.click(await screen.findByRole("button", { name: "Republish on Vinted" }));
+    await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes("/l1/queue?republish=true"))).toBe(true));
   });
 });

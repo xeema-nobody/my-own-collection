@@ -61,7 +61,7 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
   const done = () => { afterStackChange(qc); afterListingChange(qc); };
   const save = useMutation({ mutationFn: () => api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }), onSuccess: done });
   const redraft = useMutation({ mutationFn: () => api.mysteryRedraft(id), onSuccess: done });
-  const queue = useMutation({ mutationFn: async () => { await api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }); return api.mysteryQueue(id); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
+  const queue = useMutation({ mutationFn: async (republish: boolean = false) => { await api.mysteryPatch(id, { title, description: desc, price: parseEuros(price, { positive: true }) ?? undefined }); return api.mysteryQueue(id, republish); }, onSuccess: () => { done(); setBlocked(startNow ? !startVintedRun() : false); } });
   const remove = useMutation({ mutationFn: (i: Product["items"][number]) => api.mysteryRemoveItems(id, [{ source: i.source, stack_id: i.stack_id, quantity: 1 }]), onSuccess: done });
   const dissolve = useMutation({ mutationFn: () => api.mysteryDissolve(id), onSuccess: () => { done(); setConfirmDissolve(false); onClose(); } });
   const err = (save.error ?? redraft.error ?? queue.error ?? remove.error ?? dissolve.error) as Error | null;
@@ -97,7 +97,8 @@ function Body({ p, onClose }: { p: Product; onClose: () => void }) {
           {p.state !== "sold" && <PhotosPanel id={p.id} mystery />}
           <div className="flex flex-wrap items-center gap-2">
             {editable && <Button size="sm" variant="secondary" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>}
-            {editable && <Button size="sm" disabled={queue.isPending || p.photos === 0} onClick={() => queue.mutate()}>Queue for Vinted</Button>}
+            {editable && <Button size="sm" disabled={queue.isPending || p.photos === 0} onClick={() => queue.mutate(false)}>Queue for Vinted</Button>}
+            {editable && p.url && <Button size="sm" variant="secondary" disabled={queue.isPending || p.photos === 0} onClick={() => queue.mutate(true)}>Republish on Vinted</Button>}
             {editable && <AutoStartToggle on={startNow} onChange={setStartNow} />}
             {blocked && <span role="status" className="text-xs text-warn">{AUTOSTART_BLOCKED}</span>}
             {editable && p.photos === 0 && <span className="text-xs text-muted">Add at least one photo to queue.</span>}
