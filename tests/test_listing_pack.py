@@ -195,3 +195,29 @@ def test_text_condition_code_in_title_full_name_in_description():
     title, desc = _text(_row(card, condition="EX"))
     assert title == "Spiritomb - Lost Origin TG09 - EX" and "Condition: Excellent" in desc
     assert CM_COND["EX"] == "EX"
+
+
+async def test_copy_condition_endpoint_title_filter_and_renumber(db, client):
+    sid = await stack(db, qty=3)
+    r = await client.put(f"/api/collection/{sid}/copies/2/condition", json={"condition": "EX"})
+    assert r.status_code == 200 and r.json()["copy_conditions"] == {"2": "EX"}
+    assert (await client.put(f"/api/collection/{sid}/copies/4/condition", json={"condition": "EX"})).status_code == 422
+    # each copy's own condition in its title / description
+    items = {i["copy"]: i for i in (await pack(client, [f"{sid}#1", f"{sid}#2"]))["items"]}
+    assert items[1]["title"].endswith(" - NM") and items[2]["title"].endswith(" - EX") and "Condition: Excellent" in items[2]["description"]
+    # filter + facets count the stack for every condition one of its copies has
+    for cond in ("NM", "EX"):
+        assert (await client.get("/api/collection", params={"condition": cond})).json()["total"] == 1
+    assert (await client.get("/api/collection", params={"condition": "LP"})).json()["total"] == 0
+    # selling copy 1 renumbers: the EX copy becomes copy 1
+    await client.post(f"/api/collection/{sid}/remove", json={"quantity": 1, "copy": 1, "reason": "removed"})
+    it = await db.collection_items.find_one({"stack_key": "k1None"})
+    assert it["quantity"] == 2 and it["copy_conditions"] == {"1": "EX"}
+    # back to the stack's condition drops the override
+    await client.put(f"/api/collection/{sid}/copies/1/condition", json={"condition": "NM"})
+    assert "copy_conditions" not in await db.collection_items.find_one({"stack_key": "k1None"})
+
+
+async def test_copy_condition_refused_for_slab(db, client):
+    sid = await stack(db, grading={"company": "PSA", "grade": 9}, key="slab1")
+    assert (await client.put(f"/api/collection/{sid}/copies/1/condition", json={"condition": "EX"})).status_code == 422

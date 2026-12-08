@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from app.services import valuation_cache
 from app.api.deps import get_game, get_db, spawn
 from app.config import settings
-from app.db.models import (BulkAcquiredIn, BulkRemoveIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
+from app.db.models import (CopyConditionIn, BulkAcquiredIn, BulkRemoveIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
                            PresetIn, RemoveIn, StackSaleIn)
 from app.services import acquisition, grade_upside
 from app.services import collection_query as cq
@@ -276,6 +276,10 @@ async def patch_item(item_id: str, body: CollectionPatch):
                     fields["sale"] = sale_doc
                 else:
                     upd["$unset"] = {"sale": ""}
+            cc_set, cc_unset = copies.condition_patch(before, gone)
+            fields.update(cc_set)
+            if cc_unset:
+                upd.setdefault("$unset", {}).update(cc_unset)
         if not (await db.collection_items.update_one({"_id": oid}, upd)).matched_count:
             raise HTTPException(404, "item not found")
         if gone:
@@ -299,6 +303,13 @@ async def item_history(item_id: str):
     db = get_db()
     await _get(db, svc.oid(item_id))
     return await acquisition.history(db, item_id)
+
+
+@router.put("/{item_id}/copies/{copy}/condition")
+async def put_copy_condition(item_id: str, copy: int, body: CopyConditionIn):
+    out = await svc.set_copy_condition(get_db(), item_id, copy, body.condition)
+    valuation_cache.bump()
+    return out
 
 
 @router.post("/{item_id}/history/{edit_id}/restore")

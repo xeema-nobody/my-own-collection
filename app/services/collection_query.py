@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from app.providers.catalog.common import norm
-from app.services import acquisition, ownership, placement, sale
+from app.services import acquisition, copies, ownership, placement, sale
 from app.services.collection import present
 
 SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "fetched", "asking", "listed", "place", "upside", "published")
@@ -113,7 +113,7 @@ def _matches(r: dict, q: Query, text: str) -> bool:
         return False
     if q.language and it.get("language") != q.language:
         return False
-    if q.condition and it.get("condition") != q.condition:
+    if q.condition and q.condition not in set(copies.conditions(it).values()):   # any copy of the stack counts
         return False
     if q.grader and (not g or g.get("company") != q.grader):
         return False
@@ -267,7 +267,7 @@ def facets(rows: list[dict]) -> dict:
             "rarities": count(_card(r).get("rarity") for r in rows),
             "types": count(t for r in rows for t in (_card(r).get("types") or [])),
             "languages": count(r["item"].get("language") for r in rows),
-            "conditions": count(r["item"].get("condition") for r in rows),
+            "conditions": count(c for r in rows for c in set(copies.conditions(r["item"]).values())),
             "graders": count(g.get("company") for g in gr), "grades": grades,
             "sale_statuses": count(sale.status_of(r["item"]) for r in rows),
             "ownerships": count(ownership.of(r["item"]) for r in rows),

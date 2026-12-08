@@ -110,6 +110,32 @@ def sale_after(item: dict, removed: set[int]) -> dict | None:
     return build(statuses, listings)
 
 
+def conditions(item: dict) -> dict[int, str | None]:
+    """{copy: condition} for 1..quantity: the copy's own override (`copy_conditions`, only stored when it differs) or the stack's."""
+    base = item.get("condition")
+    stored = item.get("copy_conditions") or {}
+    return {c: stored.get(str(c)) or base for c in range(1, (item.get("quantity") or 1) + 1)}
+
+
+def condition_of(item: dict, copy: int | None) -> str | None:
+    return conditions(item).get(copy or 1, item.get("condition"))
+
+
+def conditions_after(item: dict, removed: set[int]) -> dict[str, str] | None:
+    """`copy_conditions` once `removed` copies left: the survivors keep their condition under their new number."""
+    base, old = item.get("condition"), conditions(item)
+    out = {str(new): old[c] for c, new in renumber_map(item["quantity"], removed).items() if old[c] != base}
+    return out or None
+
+
+def condition_patch(item: dict, removed: set[int] = frozenset()) -> tuple[dict, dict]:
+    """(`$set`, `$unset`) parts that keep `copy_conditions` right after `removed` copies left (nothing when there is none)."""
+    new = conditions_after(item, set(removed))
+    if new:
+        return {"copy_conditions": new}, {}
+    return {}, ({"copy_conditions": ""} if item.get("copy_conditions") else {})
+
+
 def item_ids(stack_id: str, copy: int) -> list[str]:
     """Queue `item_id` forms of one copy: canonical `<stack>#<copy>`; copy 1 also matches the old bare stack id."""
     return [stack_id, f"{stack_id}#1"] if copy == 1 else [f"{stack_id}#{copy}"]

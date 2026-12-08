@@ -88,8 +88,12 @@ async def _add(db, i: CollectionIn) -> dict:
     # more copies join an existing stack: cost = weighted average, mismatches are reported not guessed
     merged, conflict = acquisition.weighted_merge(
         existing.get("acquired"), doc.get("acquired"), existing["quantity"], i.quantity)
-    await db.collection_items.update_one(
-        {"_id": existing["_id"]}, {"$inc": {"quantity": i.quantity}, "$set": {"acquired": merged, "updated_at": now}})
+    upd = {"$inc": {"quantity": i.quantity}, "$set": {"acquired": merged, "updated_at": now}}
+    cc_set, cc_unset = copy_svc.condition_patch(existing)      # drop stale overrides above the old quantity: new copies start at the stack's condition
+    upd["$set"].update(cc_set)
+    if cc_unset:
+        upd["$unset"] = cc_unset
+    await db.collection_items.update_one({"_id": existing["_id"]}, upd)
     before = acquisition.norm(existing.get("acquired"))
     if merged != before:
         await acquisition.log_edit(db, existing, "merge", before, merged)
@@ -277,6 +281,27 @@ def exit_net(x: dict) -> int | None:
     return net_of(gross, x.get("fees"), x.get("shipping_paid"))
 
 
+async def set_copy_condition(db, item_id: str, copy: int, condition: str) -> dict:
+    """One copy of a raw single gets its own condition (stored only when it differs from the stack's; the stack key stays)."""
+    it = await db.collection_items.find_one({"_id": oid(item_id)})
+    if not it:
+        raise HTTPException(404, "item not found")
+    if not 1 <= copy <= it["quantity"]:
+        raise HTTPException(422, f"copy must be 1..{it['quantity']}")
+    card = await db.cards.find_one({"_id": it["card_id"]}, {"kind": 1})
+    if it.get("grading") or (card or {}).get("kind") in ("sealed", "other"):
+        raise HTTPException(422, "only raw cards have a condition")
+    cc = {k: v for k, v in (it.get("copy_conditions") or {}).items() if int(k) <= it["quantity"]}
+    if condition == it.get("condition"):
+        cc.pop(str(copy), None)
+    else:
+        cc[str(copy)] = condition
+    upd = {"$set": {"copy_conditions": cc, "updated_at": datetime.now(timezone.utc)}} if cc else \
+          {"$unset": {"copy_conditions": ""}, "$set": {"updated_at": datetime.now(timezone.utc)}}
+    await db.collection_items.update_one({"_id": it["_id"]}, upd)
+    return _out(await db.collection_items.find_one({"_id": it["_id"]}))
+
+
 async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", price: int | None = None,
                   currency: str = "EUR", date=None, note: str | None = None, platform: str | None = None,
                   fees: int | None = None, shipping_paid: int | None = None, opening_id: str | None = None,
@@ -357,6 +382,10 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
                     upd["$set"]["sale"] = sale_doc
                 else:
                     upd["$unset"] = {"sale": ""}
+            cc_set, cc_unset = copy_svc.condition_patch(it, removed)   # per-copy conditions renumber too
+            upd["$set"].update(cc_set)
+            if cc_unset:
+                upd.setdefault("$unset", {}).update(cc_unset)
             await db.collection_items.update_one({"_id": it["_id"]}, upd)
             await copy_svc.drop(db, str(it["_id"]), it["quantity"], removed)   # photos + queue: leave / renumber with them
         if left <= 0:

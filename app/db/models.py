@@ -102,6 +102,10 @@ class CollectionIn(BaseModel):
         return self
 
 
+class CopyConditionIn(BaseModel):
+    condition: Condition
+
+
 class CollectionPatch(BaseModel):
     quantity: int | None = Field(default=None, ge=1)
     acquired: AcquiredPatch | None = None

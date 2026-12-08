@@ -6,7 +6,8 @@ import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, MoneyInput, Select } from "../ui";
 import { AFTER_UPLOAD_HINT, MarkAsPublished, REPUBLISH_DONE_HINT, REPUBLISH_FAILED_HINT, REPUBLISH_STATE, afterUpload, useMarkPublished } from "./PublishQueue";
-import { afterListingChange } from "../../lib/invalidate";
+import { afterListingChange, afterStackChange } from "../../lib/invalidate";
+import { COPY_CONDITIONS, copyCondition } from "../../lib/conditions";
 import { StackSection } from "../stack/StackSection";
 
 export { PLATFORMS, PLATFORM_LABEL };
@@ -69,8 +70,8 @@ function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: 
 type SoldInfo = { realised?: number | null; delist?: string[] };
 
 /** Sale state of one copy (or of the whole stack when it has a single copy): status, listings per platform, Vinted publish. */
-function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs, onPublish, onSold }: {
-  id: string; copy?: number; quantity?: number; name: string; status: SaleStatus; listings: Listing[]; thumbs?: string[];
+function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs, condition, onPublish, onSold }: {
+  id: string; copy?: number; quantity?: number; name: string; status: SaleStatus; listings: Listing[]; thumbs?: string[]; condition?: string;
   onPublish?: (id: string) => void; onSold?: (r: SoldInfo) => void }) {
   const qc = useQueryClient();
   const sfx = copy ? ` copy ${copy}` : "";
@@ -82,6 +83,7 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
       notes: d.notes.trim() || null, shipping: d.shipping.trim() === "" ? null : parseEuros(d.shipping) })) }),
     onSuccess: () => { afterListingChange(qc); setEdit(false); },
   });
+  const setCond = useMutation({ mutationFn: (v: string) => api.setCopyCondition(id, copy ?? 1, v), onSuccess: () => afterStackChange(qc) });
   const upd = (i: number, p: Partial<Draft>) => setRows(rows.map((r, j) => j === i ? { ...r, ...p } : r));
   const valid = rows.every((r) => r.price.trim() !== "" && (parseEuros(r.price) ?? -1) >= 0);
   const open = () => { setRows(listings.map(toDraft)); setEdit(true); };
@@ -92,6 +94,10 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
         <h3 className="font-medium">{copy ? `Copy ${copy}` : "Publication"}</h3>
         <Button variant="secondary" size="sm" aria-label={`${edit ? "Cancel" : "Edit listings"}${sfx}`} aria-expanded={edit} onClick={() => edit ? setEdit(false) : open()}>{edit ? "Cancel" : "Edit listings"}</Button>
       </div>
+      {condition && <div className="flex items-center gap-2">
+        <span className="text-xs text-muted">Condition</span>
+        <div className="w-24"><Select aria-label={`Condition${sfx}`} value={condition} onChange={(v) => v !== condition && setCond.mutate(v)} options={COPY_CONDITIONS.map((c) => ({ value: c, label: c }))} /></div>
+        {setCond.error && <span role="alert" className="text-xs text-danger">{(setCond.error as Error).message}</span>}</div>}
       {!!thumbs?.length && <div className="flex gap-1" aria-label={`Photos${sfx}`}>
         {thumbs.slice(0, 4).map((t) => <img key={t} src={photoUrl(t, "thumb")} alt="" className="h-12 w-9 rounded border border-line object-cover" />)}
         {thumbs.length > 4 && <span className="self-center text-xs text-muted">+{thumbs.length - 4}</span>}</div>}
@@ -125,12 +131,14 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
 
 /** Sale state of a stack. One copy: a single block. Several copies: one block per copy (own status, listings, Vinted
  *  publication, photos and Sell / remove); the list row shows the combined status. */
-export default function SalePanel({ id, sale, quantity = 1, name = "card", onPublish }: {
-  id: string; sale?: StackSale | null; quantity?: number; name?: string; onPublish?: (itemId: string) => void }) {
+export default function SalePanel({ id, sale, quantity = 1, name = "card", conditions, onPublish }: {
+  id: string; sale?: StackSale | null; quantity?: number; name?: string; onPublish?: (itemId: string) => void;
+  /** The stack's condition data: shows a condition select per copy (leave out for slabs, sealed and Others). */
+  conditions?: { condition?: string | null; copy_conditions?: Record<string, string> | null } }) {
   const [sold, setSold] = useState<SoldInfo | null>(null);
   const photos = useQuery({ queryKey: ["photos", id], enabled: quantity > 1, queryFn: () => api.photos(id) }).data;
   const cur: StackSale = sale ?? { status: "none", listings: [] };
-  if (quantity <= 1) return <CopySale id={id} name={name} status={cur.status} listings={cur.listings} onPublish={onPublish} />;
+  if (quantity <= 1) return <CopySale id={id} name={name} status={cur.status} listings={cur.listings} condition={conditions && copyCondition(conditions, 1)} onPublish={onPublish} />;
   const mine = (c: number) => cur.listings.filter((l) => (l.copy ?? 1) === c);
   const covers = (c: number) => (Array.isArray(photos) ? photos : []).filter((p: Photo) => (p.copy ?? 1) === c).map((p) => p.id);
   return (
@@ -140,6 +148,6 @@ export default function SalePanel({ id, sale, quantity = 1, name = "card", onPub
         {(sold.delist?.length ?? 0) > 0 && <div className="text-warn">Delist from: {sold.delist!.join(", ")}. The other copies stay on the list; copies above the sold one moved down a number.</div>}
         <Button size="sm" variant="secondary" onClick={() => setSold(null)}>OK</Button></div>}
       {Array.from({ length: quantity }, (_, k) => k + 1).map((c) => (
-        <CopySale key={c} id={id} copy={c} quantity={quantity} name={name} status={copyStatus(cur, c)} listings={mine(c)} thumbs={covers(c)} onPublish={onPublish} onSold={setSold} />))}
+        <CopySale key={c} id={id} copy={c} quantity={quantity} name={name} status={copyStatus(cur, c)} listings={mine(c)} thumbs={covers(c)} condition={conditions && copyCondition(conditions, c)} onPublish={onPublish} onSold={setSold} />))}
     </StackSection>);
 }

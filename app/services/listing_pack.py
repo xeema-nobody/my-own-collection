@@ -196,7 +196,7 @@ async def build_pack(db, ids: list[str], platform: str, strategy: str = "market"
             missing.append(f"{sid}#{copy}")
             continue
         warnings: list[str] = []
-        one = {**r, "item": {**r["item"], "quantity": 1}} if copy else r      # text of a single copy: no quantity line
+        one = {**r, "item": {**r["item"], "quantity": 1, "condition": copies.condition_of(r["item"], copy)}} if copy else r   # a single copy: no quantity line, its own condition
         title, desc = _text(one)
         price = price_for(r, strategy, pct)
         if price is None:
@@ -242,10 +242,14 @@ def cardmarket_csv(pack: dict, rows_by_id: dict[str, dict]) -> str:
         it, c = r["item"], r["card"] or {}
         if it.get("grading") or is_sealed(r):
             continue
-        w.writerow({"name": c.get("name"), "set": (c.get("set") or {}).get("name"), "number": c.get("number"),
-                    "language": LANG.get(it.get("language", "en")), "condition": CM_COND.get(it.get("condition")),
-                    "quantity": it["quantity"], "price": f"{p['price'] / 100:.2f}" if p["price"] is not None else "",
-                    "comment": p["description"].splitlines()[1] if len(p["description"].splitlines()) > 1 else ""})
+        by_cond: dict = {}
+        for cond in copies.conditions(it).values():      # copies with different conditions are different stock lines
+            by_cond[cond] = by_cond.get(cond, 0) + 1
+        for cond, qty in by_cond.items():
+            w.writerow({"name": c.get("name"), "set": (c.get("set") or {}).get("name"), "number": c.get("number"),
+                        "language": LANG.get(it.get("language", "en")), "condition": CM_COND.get(cond),
+                        "quantity": qty, "price": f"{p['price'] / 100:.2f}" if p["price"] is not None else "",
+                        "comment": p["description"].splitlines()[1] if len(p["description"].splitlines()) > 1 else ""})
     return buf.getvalue()
 
 

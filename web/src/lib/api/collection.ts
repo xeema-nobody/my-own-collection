@@ -44,7 +44,7 @@ export type GradeUpside = { company: string; fee: number; raw_unit: number | nul
 export type GradingDefaults = { company: string; fee: number; min_net: number };
 /** One stack row of `GET /api/collection` as the stack drawer reads it (the server sends more fields; the list columns read those untyped). */
 export type CollectionRow = {
-  id: string; card_id: string; quantity: number; language?: string; condition?: string; variant?: string | null; grading?: { company: string; grade: number } | null;
+  id: string; card_id: string; quantity: number; language?: string; condition?: string; copy_conditions?: Record<string, string>; variant?: string | null; grading?: { company: string; grade: number } | null;
   card?: { name?: string; number?: string; kind?: string; tcg?: string; set?: { name?: string; ref_id?: string }; images?: { small?: string } };
   value: number | null; cost: number | null; pl: number | null; needs_price?: boolean; ref_raw_value?: number | null; source?: string; thin?: boolean; sample_size?: number;
   acquired?: Acquired | null; ownership?: "own" | "selling"; sale?: StackSale | null; grade_upside?: GradeUpside | null; [more: string]: unknown;
@@ -96,6 +96,8 @@ export const collectionApi = {
   addOpeningPulls: (openingId: string, pulled: PullIn[]) => req<{ opening_id: string; pulled: PullOut[] }>(`/api/openings/${openingId}/pulls`, post({ pulled })),
   bulkRemoveStacks: (ids: string[], reason: ExitReason, note?: string | null) =>
     req<BulkRemoveResult>("/api/collection/bulk-remove", post({ ids, reason, note: note || null })),
+  setCopyCondition: (id: string, copy: number, condition: string) =>
+    req<any>(`/api/collection/${id}/copies/${copy}/condition`, { method: "PUT", body: JSON.stringify({ condition }) }),
   setSale: (id: string, b: { status: SaleStatus; listings: Listing[]; copy?: number }) => req<{ id: string; sale: StackSale }>(`/api/collection/${id}/sale`, { method: "PUT", body: JSON.stringify(b) }),
   collectionExits: () => req<CollectionExit[]>("/api/collection/exits"),
   collectionExitsOf: (cardId: string) => req<CollectionExit[]>(`/api/collection/exits${qs({ card_id: cardId })}`),

@@ -174,3 +174,13 @@ it("Vinted block: a waiting republish says the old item is deleted then publishe
   wrap(<SalePanel id="s1" sale={{ status: "listed", listings: [{ platform: "vinted", asking_price: 500, currency: "EUR", url: "https://www.vinted.nl/items/9-x" }] }} onPublish={() => {}} />);
   expect(await screen.findByText(/old Vinted item is deleted, then published again/)).toBeTruthy();
 });
+
+it("each copy has its own condition select; changing one calls the copy condition route", async () => {
+  const f = routes((url, init) => (url.endsWith("/copies/2/condition") ? { id: "s1", copy_conditions: { "2": "EX" } } : undefined));
+  wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" conditions={{ condition: "NM", copy_conditions: { "2": "LP" } }} />);
+  expect(screen.getByRole("combobox", { name: "Condition copy 1" }).textContent).toBe("NM");
+  expect(screen.getByRole("combobox", { name: "Condition copy 2" }).textContent).toBe("LP");
+  await userEvent.click(screen.getByRole("combobox", { name: "Condition copy 2" }));
+  await userEvent.click(await screen.findByRole("option", { name: "EX" }));
+  await waitFor(() => expect(f.mock.calls.some(([u, i]) => String(u).endsWith("/api/collection/s1/copies/2/condition") && (i as RequestInit).method === "PUT" && String((i as RequestInit).body).includes('"EX"'))).toBe(true));
+});

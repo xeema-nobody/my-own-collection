@@ -1,6 +1,7 @@
 import { Badge } from "../ui";
 import { money } from "../../lib/api";
 import { variantTag } from "../../lib/variants";
+import { conditionText } from "../../lib/conditions";
 
 /** Why a value is not an exact-grade price; "" = exact. */
 export function whyEstimated(i: any): string {
@@ -40,4 +41,4 @@ export function FetchedCell({ i }: { i: any }) {
   return f ? <span className="whitespace-nowrap text-xs text-muted" title="When this price was last fetched">{f}</span> : <span className="text-muted">—</span>;
 }
 
-export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${variantTag(i.variant) ? `${variantTag(i.variant)} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : i.condition}`;
+export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${variantTag(i.variant) ? `${variantTag(i.variant)} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : conditionText(i)}`;

@@ -630,6 +630,11 @@ async def undo(db, event_id: str) -> dict:
                     fields["sale"] = sale_doc
                 else:
                     upd["$unset"] = {"sale": ""}
+            if not deck:
+                cc_set, cc_unset = copies.condition_patch(stack, gone)
+                fields.update(cc_set)
+                if cc_unset:
+                    upd.setdefault("$unset", {}).update(cc_unset)
             await coll.update_one({"_id": stack["_id"]}, upd)
             if not deck:
                 await copies.drop(db, str(stack["_id"]), stack["quantity"], gone)   # their photos, listings, queue entries
