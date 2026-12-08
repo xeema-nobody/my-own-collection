@@ -113,7 +113,7 @@ export default function Reprice() {
                     <Td>{r.url ? <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">{r.platform}</a> : r.platform}</Td>
                     <Td num>{money(r.asking_price, r.currency)}</Td>
                     <Td num>{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
-                    <Td num>{r.pricecharting ? <>{r.pricecharting.estimated ? "≈ " : ""}{money(r.pricecharting.value)}</> : <span className="text-muted">—</span>}
+                    <Td num className="whitespace-nowrap">{r.pricecharting ? <>{r.pricecharting.estimated ? "≈ " : ""}{money(r.pricecharting.value)}</> : <span className="text-muted">—</span>}
                       </Td>
                     <Td num className="whitespace-nowrap">{r.sold_avg ? <>{money(r.sold_avg.avg)} <span className="text-xs text-muted" title="Newest sold comps averaged">({r.sold_avg.n})</span></> : <span className="text-muted">—</span>}</Td>
                     <Td num>{r.pc_change_pct == null ? "—" : <span className={Math.abs(r.pc_change_pct) >= threshold ? "text-warn" : "text-muted"}>{r.pc_change_pct > 0 ? "+" : ""}{r.pc_change_pct}%</span>}</Td>
