@@ -184,3 +184,5 @@ Top bar: **Overview · Collection · Decks · Trade · Catalog**; right side: se
 ## Where things are after Step 20 (2026-12-07)
 
 Trade > Sold has period, reason, platform, kind and search filters with paging. The **Add** menu opens the real dialogs (`?add=sealed|other|scan`). Card and deck pages show a breadcrumb. Page code is in `web/src/pages/<section>/`; see `docs/architecture.md`.
+
+**Republish on Vinted** (planned 2026-12-08, not built; spec `docs/vinted-republish.md`): next to "Confirm update on Vinted" the Listing pack drawer will get "Confirm republish on Vinted" for items that already have a Vinted link. The extension deletes the old Vinted item, waits 20-30 s, checks it is gone and publishes it again from the form, so it is on top of the latest items again (favourites and views of the old item are lost).

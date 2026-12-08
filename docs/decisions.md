@@ -757,3 +757,10 @@ Built-as-decided notes (2026-12-06): PSA public in the user's Chrome session (no
 - **Rejected**: a hook rule that skips `tsc` or runs nothing for type-only diffs (type errors are the real risk there), new dependencies, changing the `api` object shape.
 
 - **Built, deviations**: http core in `lib/api/http.ts`; one `useBundleDialog` hook; `PageHeader` is a breadcrumb only (pages keep their `h1`); `DeckCards` not on `useListState`; hook type-only detection compares awk signatures of old and new file instead of filtering `git diff -U0`. FE `all` target (55 s) not met (100 s at load 5): each of the 89 files imports the whole app. Cardmarket reprint fix added the same day (multi-token set code in the hit regex).
+
+## Republish on Vinted (Step 21, planned 2026-12-08)
+- **Ask (user)**: next to Update, delete the current Vinted item and publish it again, so it is among the latest items again (an update only reaches people who liked it).
+- **Decision**: third queue mode `republish`, extension only. Delete, wait 20-30 s, verify gone (up to 2 re-checks), then `POST /api/publish/queue/{id}/deleted` drops the app's Vinted record and turns the entry into a plain create, which runs the existing create flow. Every failure before the new Upload releases the entry; the step is idempotent (an old link that is already 404 counts as gone). The app offers it per item, never automatically. Dry run opens the item, finds Delete without clicking it and fills the new form.
+- **Why**: delete-first matches the user's flow and never shows two listings; dropping the record only after the item is verified gone means a failed run can neither lose the item nor create a duplicate.
+- **Rejected**: Bump, Vinted's JSON API, publish-then-delete, scheduled auto-republish, host script / Claude recipe support. Risk accepted: favourites, views and item id are lost; repeated reposts may be flagged by Vinted (soft warning under 24 h).
+- Spec and plan: `docs/vinted-republish.md`.
