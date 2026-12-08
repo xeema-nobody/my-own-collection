@@ -12,10 +12,10 @@ import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Sele
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
 
-type SortKey = "name" | "platform" | "asking" | "market" | "pc" | "change" | "pcChange" | "suggested" | "fetched" | "sold";
+type SortKey = "name" | "platform" | "asking" | "market" | "pc" | "avg" | "change" | "pcChange" | "suggested" | "fetched" | "sold";
 const SORT_VAL: Record<SortKey, (r: RepriceRow) => string | number | null> = {
   name: (r) => (r.name ?? "").toLowerCase(), platform: (r) => r.platform, asking: (r) => r.asking_price, market: (r) => r.market,
-  pc: (r) => r.pricecharting?.value ?? null, change: (r) => r.change_pct, pcChange: (r) => r.pc_change_pct ?? null, suggested: (r) => r.suggested,
+  pc: (r) => r.pricecharting?.value ?? null, avg: (r) => r.sold_avg?.avg ?? null, change: (r) => r.change_pct, pcChange: (r) => r.pc_change_pct ?? null, suggested: (r) => r.suggested,
   fetched: (r) => r.fetched ?? null,
   sold: (r) => r.last_sold?.price_base ?? null };
 
@@ -99,7 +99,7 @@ export default function Reprice() {
         {rows.length > 0 && (
           <Table>
             <THead>
-              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["pc", "PriceCharting", true], ["pcChange", "PriceCharting Δ", true], ["change", "Market Δ", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
+              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["pc", "PriceCharting", true], ["avg", "Sold avg", true], ["pcChange", "PriceCharting Δ", true], ["change", "Market Δ", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
                 <SortTh key={k} label={label} num={num} active={sort?.by === k} dir={sort?.dir ?? "asc"} onSort={() => sortBy(k)} />)}
               <Th>{""}</Th></THead>
             <tbody>
@@ -114,7 +114,8 @@ export default function Reprice() {
                     <Td num>{money(r.asking_price, r.currency)}</Td>
                     <Td num>{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
                     <Td num>{r.pricecharting ? <>{r.pricecharting.estimated ? "≈ " : ""}{money(r.pricecharting.value)}</> : <span className="text-muted">—</span>}
-                      {r.sold_avg && <div className="text-xs text-muted">avg {money(r.sold_avg.avg)} · {r.sold_avg.n} sold</div>}</Td>
+                      </Td>
+                    <Td num className="whitespace-nowrap">{r.sold_avg ? <>{money(r.sold_avg.avg)} <span className="text-xs text-muted" title="Newest sold comps averaged">({r.sold_avg.n})</span></> : <span className="text-muted">—</span>}</Td>
                     <Td num>{r.pc_change_pct == null ? "—" : <span className={Math.abs(r.pc_change_pct) >= threshold ? "text-warn" : "text-muted"}>{r.pc_change_pct > 0 ? "+" : ""}{r.pc_change_pct}%</span>}</Td>
                     <Td num>{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
                     <Td className="whitespace-nowrap text-xs text-muted" title="When the price behind Market was last fetched">{r.fetched ? fetchedLabel({ fetched_at: r.fetched.includes("T") ? r.fetched : null, observed_on: r.fetched.includes("T") ? null : r.fetched }) : "—"}</Td>
