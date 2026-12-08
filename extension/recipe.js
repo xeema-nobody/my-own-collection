@@ -34,13 +34,14 @@
   const bodyText = (doc) => (doc.body && (doc.body.innerText ?? doc.body.textContent)) || "";
   const el = (doc, tid) => doc.querySelector(`[data-testid='${tid}']`);
 
-  /** Throw Guard on login, CAPTCHA / bot check, 404 or any open dialog. env = {doc, path(), allowDialog?: [lowercase text]} */
+  /** Throw Guard on login, CAPTCHA / bot check, 404 or any open dialog. env = {doc, path(), allowDialog?: [lowercase text],
+   * allowNotFound?: true (only the 404 text check is skipped: republish verifies the old item is gone)} */
   function checkPage(env) {
     const path = env.path().toLowerCase();
     if (BLOCK_URL.some((b) => path.startsWith(b) || path.includes(b))) throw new Guard(`login or session page (${path})`);
     const low = bodyText(env.doc).toLowerCase();
     for (const w of BLOCK_TEXT) if (low.includes(w)) throw new Guard(`blocking page text: '${w}'`);
-    for (const w of NOT_FOUND_TEXT) if (low.includes(w)) throw new Guard("page not found (404)");
+    if (!env.allowNotFound) for (const w of NOT_FOUND_TEXT) if (low.includes(w)) throw new Guard("page not found (404)");
     const okText = env.allowDialog || [];                  // success dialogs expected at this step (never dismissed)
     const dlg = [...env.doc.querySelectorAll("[role=dialog], [role=alertdialog], dialog[open]")].find((d) =>
       isShown(d) && !okText.some((w) => (d.innerText ?? d.textContent ?? "").toLowerCase().includes(w)));
@@ -199,6 +200,55 @@
     return out.slice(0, 4);
   }
 
+  // --- Republish (Step 21): delete the old item. Built on visible text (the markup was not captured, docs/vinted-republish.md 21A).
+  const GONE_WAIT_S = [20, 30], GONE_RECHECK_S = 15, GONE_MAX_RECHECKS = 2;
+  const textOf = (e) => (e.innerText ?? e.textContent ?? "").replace(/\s+/g, " ").trim();
+  const inDialog = (e) => !!e.closest("[role=dialog], [role=alertdialog], dialog");
+  const DLG = "[role=dialog], [role=alertdialog], dialog[open]";
+  const buttonsOf = (root) => [...root.querySelectorAll("button, [role=button], a[role=button]")];
+  const itemPathId = (path) => { const m = /^\/items\/(\d+)(?:[-/]|$)/.exec(String(path || "").split("?")[0]); return m ? m[1] : null; };
+
+  /** The owner's Delete button on the item page: exact visible text "Delete", shown, not inside a dialog. Guard when missing. */
+  function findDeleteButton(doc) {
+    const hit = buttonsOf(doc).find((b) => textOf(b).toLowerCase() === "delete" && !inDialog(b) && isShown(b));
+    if (!hit) throw new Guard("not your item page / Delete button not found");
+    return hit;
+  }
+
+  /** Safety before Delete: path is /items/<wantId>..., an "Edit listing" owner action and the Delete button exist. Returns the button. */
+  function checkOwnerItemPage(doc, path, wantId) {
+    if (itemPathId(path) !== String(wantId)) throw new Guard(`not the item page of the stored link (${path})`);
+    const edit = [...doc.querySelectorAll("a, button, [role=button]")].some((e) => textOf(e).toLowerCase().includes("edit listing") && isShown(e));
+    if (!edit) throw new Guard("not your item page: 'Edit listing' not found");
+    return findDeleteButton(doc);
+  }
+
+  /** The open "Delete item?" modal: text must contain "delete item" and "not sold"; returns its Delete button (never Cancel). */
+  function confirmDeleteDialog(doc) {
+    const dlgs = [...doc.querySelectorAll(DLG)].filter(isShown);
+    if (!dlgs.length) throw new Guard("delete confirmation dialog did not open");
+    const dlg = dlgs.find((d) => { const t = textOf(d).toLowerCase(); return t.includes("delete item") && t.includes("not sold"); });
+    if (!dlg) throw new Guard(`unexpected dialog after Delete: "${textOf(dlgs[0]).slice(0, 80)}"`);
+    const btn = buttonsOf(dlg).find((b) => textOf(b).toLowerCase() === "delete");
+    if (!btn) throw new Guard("Delete button not found in the confirmation dialog");
+    return btn;
+  }
+
+  /** True when the old item is gone: 404 text, path no longer /items/<id>, or no item h1. False while the item page shows. */
+  function isItemGone(doc, path, itemId) {
+    if (itemPathId(path) !== String(itemId)) return true;
+    const low = bodyText(doc).toLowerCase();
+    if (NOT_FOUND_TEXT.some((w) => low.includes(w))) return true;
+    return !doc.querySelector("h1");
+  }
+
+  /** The item page finished rendering for a verdict: item h1 shown, 404 text shown, or the path left /items/<id>. */
+  function itemSettled(doc, path, itemId) {
+    if (itemPathId(path) !== String(itemId)) return true;
+    const low = bodyText(doc).toLowerCase();
+    return !!doc.querySelector("h1") || NOT_FOUND_TEXT.some((w) => low.includes(w));
+  }
+
   /** Numeric item ids in a list of urls (published / failed queue entries). */
   function idsOf(urls) { return (urls || []).map(itemId).filter(Boolean); }
 
@@ -228,7 +278,7 @@
   }
   const capReached = (n, max) => max != null && n >= max;
 
-  const api = { isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
+  const api = { GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
     setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;

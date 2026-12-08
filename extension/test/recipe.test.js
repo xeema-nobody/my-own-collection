@@ -251,3 +251,101 @@ describe("isLiveRun", () => {
   });
   it("does not match look-alike hosts", () => expect(R.isLiveRun(run, tab("https://vinted.nl.evil.com/"), 9)).toBe(false));
 });
+
+// --- Step 21 republish: markup is built from the user's description (visible text), the real DOM was not captured ---
+const ITEM_PAGE = (extra = "") => `<h1>Charizard</h1><a href="/items/77/edit">Edit listing</a><button>Bump</button><button>Delete</button>${extra}`;
+const MODAL = (title = "Delete item?", body = "By deleting this item, you confirm you have not sold it on Vinted.") =>
+  `<div role="dialog"><h2>${title}</h2><p>${body}</p><button>Cancel</button><button>Delete</button></div>`;
+
+describe("republish: findDeleteButton / checkOwnerItemPage", () => {
+  it("finds the exact-text Delete button", () => {
+    document.body.innerHTML = ITEM_PAGE();
+    expect(R.findDeleteButton(document).textContent).toBe("Delete");
+    expect(R.checkOwnerItemPage(document, "/items/77-old", "77").textContent).toBe("Delete");
+  });
+  it("ignores Delete inside a dialog and throws when missing", () => {
+    document.body.innerHTML = `<button>Bump</button>${MODAL()}`;
+    expect(() => R.findDeleteButton(document)).toThrow(/Delete button not found/);
+    document.body.innerHTML = `<button>Delete draft</button>`;
+    expect(() => R.findDeleteButton(document)).toThrow(/Delete button not found/);
+  });
+  it("refuses another item id, a foreign page (no Edit listing) and a non-item path", () => {
+    document.body.innerHTML = ITEM_PAGE();
+    expect(() => R.checkOwnerItemPage(document, "/items/78-x", "77")).toThrow(/not the item page/);
+    expect(() => R.checkOwnerItemPage(document, "/items/770-x", "77")).toThrow(/not the item page/);
+    expect(() => R.checkOwnerItemPage(document, "/member/1", "77")).toThrow(/not the item page/);
+    document.body.innerHTML = `<h1>x</h1><button>Delete</button><button>Buy now</button>`;
+    expect(() => R.checkOwnerItemPage(document, "/items/77-x", "77")).toThrow(/Edit listing/);
+  });
+});
+
+describe("republish: confirmDeleteDialog", () => {
+  it("returns the dialog's Delete, never Cancel", () => {
+    document.body.innerHTML = ITEM_PAGE(MODAL());
+    const b = R.confirmDeleteDialog(document);
+    expect(b.textContent).toBe("Delete");
+    expect(b.closest("[role=dialog]")).not.toBeNull();
+  });
+  it("throws without a dialog, with another dialog, or without a Delete button", () => {
+    document.body.innerHTML = ITEM_PAGE();
+    expect(() => R.confirmDeleteDialog(document)).toThrow(/did not open/);
+    document.body.innerHTML = MODAL("Log in", "Please sign in");
+    expect(() => R.confirmDeleteDialog(document)).toThrow(/unexpected dialog/);
+    document.body.innerHTML = MODAL("Delete item?", "By deleting you have not sold it").replace("<button>Delete</button>", "");
+    expect(() => R.confirmDeleteDialog(document)).toThrow(/Delete button not found in/);
+    document.body.innerHTML = `<div role="dialog"><h2>Delete item?</h2><button>Cancel</button><button>Delete</button></div>`;   // no "not sold"
+    expect(() => R.confirmDeleteDialog(document)).toThrow(/unexpected dialog/);
+  });
+  it("ignores a hidden dialog", () => {
+    document.body.innerHTML = MODAL().replace("<div", '<div hidden');
+    expect(() => R.confirmDeleteDialog(document)).toThrow(/did not open/);
+  });
+});
+
+describe("republish: isItemGone", () => {
+  it("false while the item page shows", () => {
+    document.body.innerHTML = ITEM_PAGE();
+    expect(R.isItemGone(document, "/items/77-old", "77")).toBe(false);
+  });
+  it("true for 404 text, redirect away and a page without the item h1", () => {
+    document.body.innerHTML = "<h1>Pagina niet gevonden</h1>";
+    expect(R.isItemGone(document, "/items/77-old", "77")).toBe(true);
+    document.body.innerHTML = ITEM_PAGE();
+    expect(R.isItemGone(document, "/member/1", "77")).toBe(true);
+    document.body.innerHTML = "<div>loading</div>";
+    expect(R.isItemGone(document, "/items/77-old", "77")).toBe(true);
+  });
+  it("wait constants match the spec", () => {
+    expect(R.GONE_WAIT_S).toEqual([20, 30]);
+    expect([R.GONE_RECHECK_S, R.GONE_MAX_RECHECKS]).toEqual([15, 2]);
+  });
+});
+
+describe("republish: checkPage allowNotFound", () => {
+  it("skips only the 404 check", () => {
+    path = "/items/77-old";
+    document.body.innerHTML = "<p>Page not found</p>";
+    expect(() => R.checkPage(env())).toThrow(/404/);
+    expect(() => R.checkPage(env({ allowNotFound: true }))).not.toThrow();
+    document.body.innerHTML = "<p>Page not found</p><p>please verify you are human</p>";
+    expect(() => R.checkPage(env({ allowNotFound: true }))).toThrow(/blocking/);
+    document.body.innerHTML = '<p>Page not found</p><div role="dialog">x</div>';
+    expect(() => R.checkPage(env({ allowNotFound: true }))).toThrow(/unexpected dialog/);
+    path = "/member/login";
+    document.body.innerHTML = "<p>Page not found</p>";
+    expect(() => R.checkPage(env({ allowNotFound: true }))).toThrow(/login/);
+  });
+});
+
+describe("republish: itemSettled", () => {
+  it("waits for h1 / 404 text / redirect", () => {
+    document.body.innerHTML = "<div>loading</div>";
+    expect(R.itemSettled(document, "/items/77-old", "77")).toBe(false);
+    document.body.innerHTML = ITEM_PAGE();
+    expect(R.itemSettled(document, "/items/77-old", "77")).toBe(true);
+    document.body.innerHTML = "<p>Page not found</p>";
+    expect(R.itemSettled(document, "/items/77-old", "77")).toBe(true);
+    document.body.innerHTML = "<div>loading</div>";
+    expect(R.itemSettled(document, "/", "77")).toBe(true);
+  });
+});

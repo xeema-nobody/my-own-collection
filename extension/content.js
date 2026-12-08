@@ -23,6 +23,9 @@
   };
 
   const VERSION = chrome.runtime.getManifest().version;
+  const REPUBLISH_TEXT = { delete: "deleting the old item", waitgone: "waiting for Vinted to drop it", verifygone: "checking the old item is gone", gone: "verified gone, publishing anew" };
+  const NEW_URL = `${location.origin}/items/new`;
+  const oldId = (run) => R.itemPathId(new URL(run.item.url).pathname);
 
   function banner(text, kind, onStop) {
     let b = document.getElementById("moc-banner");
@@ -60,10 +63,12 @@
   }
 
   async function step(run) {
-    banner(`${run.dry ? "DRY RUN" : "publishing"}: ${run.step}${run.item ? " - " + run.item.payload.title : ""}`, "info", stopByUser);
+    const republishing = ["delete", "waitgone", "verifygone", "gone"].includes(run.step);
+    banner(`${run.dry ? "DRY RUN" : republishing ? "REPUBLISH" : "publishing"}: ${REPUBLISH_TEXT[run.step] || run.step}${run.item ? " - " + run.item.payload.title : ""}`, "info", stopByUser);
     await bg({ t: "badge", text: run.dry ? "dry" : "on" });
     env.allowDialog = run.step === "uploading" ? ["item listed"] : null;   // Vinted's success dialog after Upload
-    R.checkPage(env);
+    env.allowNotFound = run.step === "delete" || run.step === "verifygone";   // the old item may be gone: 404 is the expected answer
+    if (run.step !== "waitgone") R.checkPage(env);                          // waitgone only sleeps; Vinted's redirect page is not read
 
     if (run.step === "claim") {
       if (run.resumeAt && Date.now() < run.resumeAt) { await sleep(run.resumeAt - Date.now()); }
@@ -74,10 +79,47 @@
       if (r.status !== 200) throw new R.Guard(`app answered ${r.status} on claim (is it running on :8100?)`);
       if (!r.body) return finish(`queue empty, ${run.published} published`, "done");
       const item = r.body;
+      if (item.mode === "republish") {                    // delete the old item first; the create steps follow after /deleted
+        await bg({ t: "save", patch: { item, step: "delete", gonetries: 0, deleteClicked: false, dryNote: null } });
+        if (new URL(item.open_url).pathname !== location.pathname) { location.href = item.open_url; return; }
+        return step({ ...run, item, step: "delete", gonetries: 0, deleteClicked: false });
+      }
       await bg({ t: "save", patch: { item, step: "fill" } });
       const target = new URL(item.open_url);
       if (target.pathname !== location.pathname) { location.href = item.open_url; return; }
       return step({ ...run, item, step: "fill" });
+    }
+
+    if (run.step === "delete") return deleteStep(run);
+
+    if (run.step === "waitgone") {                         // sleep out Vinted's drop time, then open the old url again
+      if (run.goneAt && Date.now() < run.goneAt) await sleep(run.goneAt - Date.now());
+      await bg({ t: "save", patch: { step: "verifygone" } });
+      location.href = run.item.url;
+      return;
+    }
+
+    if (run.step === "verifygone") {
+      await settle(run);
+      if (!R.isItemGone(document, path(), oldId(run))) {
+        const n = run.gonetries || 0;
+        if (n >= R.GONE_MAX_RECHECKS) throw new R.Guard("item still online ~60 s after Delete");
+        await bg({ t: "save", patch: { gonetries: n + 1 } });
+        banner(`REPUBLISH: old item still online, re-check ${n + 1}/${R.GONE_MAX_RECHECKS} in ${R.GONE_RECHECK_S} s - ${run.item.payload.title}`, "info", stopByUser);
+        await sleep(R.GONE_RECHECK_S * 1000);
+        location.reload();
+        return;
+      }
+      return step({ ...run, step: "gone" });
+    }
+
+    if (run.step === "gone") {                             // verified gone: the app drops its link, the entry becomes a plain create
+      const r = await bg({ t: "api", method: "POST", path: `/api/publish/queue/${run.item.id}/deleted` });
+      if (r.status !== 200) throw new R.Guard(`app refused /deleted (${r.status}); the old item is gone on Vinted, nothing was published`);
+      const item = { ...run.item, ...r.body, mode: "create", url: null, open_url: NEW_URL };
+      await bg({ t: "save", patch: { item, step: "fill" } });
+      location.href = NEW_URL;
+      return;
     }
 
     if (run.step === "fill") {
@@ -91,7 +133,8 @@
       } catch (e) { e.item = run.item; throw e; }
       if (run.dry) {
         await release(run);
-        return finish(`DRY RUN OK: "${run.item.payload.title}" filled and read back, nothing uploaded, item released`, "done");
+        return finish(run.dryNote ? `DRY RUN OK: ${run.dryNote}; form filled and read back, nothing deleted or uploaded, item released`
+          : `DRY RUN OK: "${run.item.payload.title}" filled and read back, nothing uploaded, item released`, "done");
       }
       await bg({ t: "save", patch: { step: "uploading" } });
       env.doc.querySelector(`[data-testid='${R.TID.save}']`).click();
@@ -160,6 +203,48 @@
     }
   }
 
+  /** Wait (max 15 s) until the old item page shows a verdict: item h1, 404 text or a redirect away. */
+  async function settle(run) {
+    for (let w = 0; w < 15 && !R.itemSettled(document, path(), oldId(run)); w++) { R.checkPage(env); await sleep(1000); }
+  }
+
+  /** Republish step 1: on the stored item page click Delete, confirm the modal, remember the drop time. Dry run: only look. */
+  async function deleteStep(run) {
+    await settle(run);
+    const gone = R.isItemGone(document, path(), oldId(run));
+    if (gone && !run.dry) return step({ ...run, step: "gone" });               // already deleted (by hand or by an earlier run)
+    const title = run.item.payload.title, old = run.item.url;
+    if (!gone) {
+      const del = R.checkOwnerItemPage(document, path(), oldId(run));         // right item, owner buttons, Delete found
+      if (run.dry) {                                                           // never click: continue as a create dry run
+        const dryNote = `would delete "${title}" (${old}) then publish it anew`;
+        const item = { ...run.item, mode: "create", url: null, open_url: NEW_URL };
+        await bg({ t: "save", patch: { item, step: "fill", dryNote } });
+        banner(`DRY RUN: found the Delete button, ${dryNote}`, "info", stopByUser);
+        await sleep(1500);
+        location.href = NEW_URL;
+        return;
+      }
+      del.click();
+      await bg({ t: "save", patch: { deleteClicked: true } });
+      let ok = null;                                                           // the modal opens a moment after the click
+      for (let w = 0; w < 10 && !ok; w++) {
+        try { ok = R.confirmDeleteDialog(document); }
+        catch (e) { if (!/did not open/.test(e.message) || w === 9) throw e; await sleep(500); }
+      }
+      ok.click();                                                              // only this modal's Delete; any other dialog throws
+      const secs = Math.round(rand(R.GONE_WAIT_S[0], R.GONE_WAIT_S[1]));
+      await bg({ t: "save", patch: { step: "waitgone", goneAt: Date.now() + secs * 1000 } });
+      banner(`REPUBLISH: waiting ${secs} s for Vinted to drop it - ${title}`, "info", stopByUser);
+      await sleep(secs * 1000);
+      return step({ ...run, step: "waitgone", deleteClicked: true, goneAt: 0 });
+    }
+    // dry run and the old item is already gone: nothing to delete, show the create dry run
+    const dryNote = `old item already gone ("${title}", ${old}); would publish it anew`;
+    await bg({ t: "save", patch: { item: { ...run.item, mode: "create", url: null, open_url: NEW_URL }, step: "fill", dryNote } });
+    location.href = NEW_URL;
+  }
+
   async function report(run, url) {
     const r = await bg({ t: "api", method: "POST", path: `/api/publish/queue/${run.item.id}/result`, json: { state: "published", url } });
     if (r.status !== 200) throw new R.Guard(`app refused the result (${r.status}); check Vinted for ${url}`);
@@ -176,6 +261,8 @@
   async function guardStop(run, e) {
     const uploadClicked = ["uploading", "readurl"].includes(run.step);
     if (uploadClicked) e = new R.Guard("after Upload: " + e.message);
+    else if (run.deleteClicked && ["delete", "waitgone", "verifygone", "gone"].includes(run.step))
+      e = new R.Guard(e.message + " - Delete was clicked: the old item may already be gone, the next run detects it");
     if (run.item) {
       if (uploadClicked) await bg({ t: "api", method: "POST", path: `/api/publish/queue/${run.item.id}/result`, json: { state: "failed", error: String(e.message).slice(0, 500) } });
       else await release(run);
