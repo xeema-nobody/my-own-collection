@@ -23,10 +23,10 @@ export type RepriceRow = {
   item_id: string; copy: number; card_id: string; name: string | null; set: string | null; number: string | null; grade_key: string; quantity: number;
   platform: Platform; url: string | null; currency: string; asking_price: number | null; market: number | null;
   change_pct: number | null; change_amount: number | null; suggested: number | null;
-  /** Highest non-stale source value per copy (the suggestion's base); PriceCharting and the average of the newest sold comps, base currency cents. */
+  /** PriceCharting per copy (the suggestion's base), its gap to the asking price, and the average of the newest sold comps, base currency cents. */
   /** When the price behind Market was last fetched (UTC ISO text, or the observation day), like the Singles Fetched column. */
   fetched?: string | null;
-  reference?: number | null; pricecharting?: { value: number; estimated: boolean } | null; sold_avg?: { avg: number; n: number } | null; needs_platform_update: boolean; warnings: string[];
+  pricecharting?: { value: number; estimated: boolean } | null; pc_change_pct?: number | null; sold_avg?: { avg: number; n: number } | null; needs_platform_update: boolean; warnings: string[];
   last_sold: { price: number; currency: string | null; price_base: number | null; source: string | null; sold_at: string | null; condition_unknown: boolean } | null };
 export type RepriceTable = { markup_pct: number; threshold_pct: number; rows: RepriceRow[] };
 

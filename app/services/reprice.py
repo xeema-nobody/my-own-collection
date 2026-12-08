@@ -53,14 +53,6 @@ async def _last_comps(db, item: dict, rates: dict, since: datetime | None = None
     return out
 
 
-def reference_price(r: dict) -> int | None:
-    """Per-copy price the *suggestion* is based on: the highest value among sources that are not stale, estimated ones
-    included (a variant copy often only has the base print's PriceCharting price; that is still closer to what EU buyers
-    ask than a US-only TCGplayer figure). None when no fresh source has a value: the caller falls back to the market."""
-    vals = [s["value"] for s in (r.get("sources") or {}).values() if s.get("value") and not s.get("stale")]
-    return max(1, round(max(vals) / r["item"]["quantity"])) if vals else None
-
-
 def _pc(r: dict) -> dict | None:
     s = (r.get("sources") or {}).get("pricecharting")
     if not s or not s.get("value"):
@@ -77,8 +69,8 @@ def _avg(comps: list[dict]) -> dict | None:
 def _rows_for(r: dict, comp: dict | None, sold_avg: dict | None = None) -> list[dict]:
     item, card = r["item"], r["card"] or {}
     market = price_for(r, "market", 0)
-    ref = reference_price(r)
-    base = ref if ref is not None else market
+    pc = _pc(r)
+    base = pc["value"] if pc else market      # suggestion follows PriceCharting, market when it has none
     out = []
     statuses = copies.copy_statuses(item)
     for l in copies.listings_all(item):
@@ -91,17 +83,19 @@ def _rows_for(r: dict, comp: dict | None, sold_avg: dict | None = None) -> list[
             warnings.append("no market price")
         if not same_cur:
             warnings.append(f"asking price in {l.get('currency')}: no comparison")
-        pct = amount = None
+        pct = amount = pc_pct = None
         if market is not None and same_cur and ask:
             amount = market - ask
             pct = round(amount / ask * 100, 1)
+        if pc and same_cur and ask:
+            pc_pct = round((pc["value"] - ask) / ask * 100, 1)
         out.append({"item_id": str(item["_id"]), "copy": l["copy"], "card_id": item["card_id"], "name": card.get("name"),
                     "set": (card.get("set") or {}).get("name"), "number": card.get("number"),
                     "grade_key": grade_key(item), "quantity": item["quantity"], "platform": l["platform"],
                     "url": l.get("url"), "currency": l.get("currency"), "asking_price": ask, "market": market,
                     "change_pct": pct, "change_amount": amount,
                     "suggested": suggested(base) if same_cur else None, "last_sold": comp,
-                    "fetched": _fetched(r) or (str(r["as_of"])[:10] if r.get("as_of") else None), "reference": ref, "pricecharting": _pc(r), "sold_avg": sold_avg,
+                    "fetched": _fetched(r) or (str(r["as_of"])[:10] if r.get("as_of") else None), "pricecharting": pc, "pc_change_pct": pc_pct, "sold_avg": sold_avg,
                     "needs_platform_update": bool(l.get("needs_platform_update")), "warnings": warnings})
     return out
 

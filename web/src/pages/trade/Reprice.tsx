@@ -12,10 +12,10 @@ import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Sele
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
 
-type SortKey = "name" | "platform" | "asking" | "market" | "pc" | "change" | "suggested" | "fetched" | "sold";
+type SortKey = "name" | "platform" | "asking" | "market" | "pc" | "change" | "pcChange" | "suggested" | "fetched" | "sold";
 const SORT_VAL: Record<SortKey, (r: RepriceRow) => string | number | null> = {
   name: (r) => (r.name ?? "").toLowerCase(), platform: (r) => r.platform, asking: (r) => r.asking_price, market: (r) => r.market,
-  pc: (r) => r.pricecharting?.value ?? null, change: (r) => r.change_pct, suggested: (r) => r.suggested,
+  pc: (r) => r.pricecharting?.value ?? null, change: (r) => r.change_pct, pcChange: (r) => r.pc_change_pct ?? null, suggested: (r) => r.suggested,
   fetched: (r) => r.fetched ?? null,
   sold: (r) => r.last_sold?.price_base ?? null };
 
@@ -76,7 +76,7 @@ export default function Reprice() {
       <Section title="Reprice listed cards"
         actions={<Button variant="secondary" size="sm" disabled={run.isPending} onClick={() => run.mutate()}><RefreshCw size={12} />Check now</Button>}>
         <p className="mb-3 text-sm text-muted">
-          Suggested price = reference + {t.data?.markup_pct ?? 10} %, reference = highest fresh source (≈ = base print price, no price for this variant), market if none. Change = market vs asking. Confirm saves the new asking price here only; nothing is sent to a marketplace.
+          Suggested price = PriceCharting + {t.data?.markup_pct ?? 10} % (market if PriceCharting has none; ≈ = base print price, no price for this variant). Δ = that price vs your asking price; inbox alerts still follow Market Δ. Confirm saves the new asking price here only; nothing is sent to a marketplace.
           Update the platform afterwards ("Update on Vinted" has its own confirm).
         </p>
         <QueryError q={t} label="Reprice table" />
@@ -99,7 +99,7 @@ export default function Reprice() {
         {rows.length > 0 && (
           <Table>
             <THead>
-              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["pc", "PriceCharting", true], ["change", "Change", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
+              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["pc", "PriceCharting", true], ["pcChange", "PriceCharting Δ", true], ["change", "Market Δ", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
                 <SortTh key={k} label={label} num={num} active={sort?.by === k} dir={sort?.dir ?? "asc"} onSort={() => sortBy(k)} />)}
               <Th>{""}</Th></THead>
             <tbody>
@@ -115,6 +115,7 @@ export default function Reprice() {
                     <Td num>{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
                     <Td num>{r.pricecharting ? <>{r.pricecharting.estimated ? "≈ " : ""}{money(r.pricecharting.value)}</> : <span className="text-muted">—</span>}
                       {r.sold_avg && <div className="text-xs text-muted">avg {money(r.sold_avg.avg)} · {r.sold_avg.n} sold</div>}</Td>
+                    <Td num>{r.pc_change_pct == null ? "—" : <span className={Math.abs(r.pc_change_pct) >= threshold ? "text-warn" : "text-muted"}>{r.pc_change_pct > 0 ? "+" : ""}{r.pc_change_pct}%</span>}</Td>
                     <Td num>{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
                     <Td className="whitespace-nowrap text-xs text-muted" title="When the price behind Market was last fetched">{r.fetched ? fetchedLabel({ fetched_at: r.fetched.includes("T") ? r.fetched : null, observed_on: r.fetched.includes("T") ? null : r.fetched }) : "—"}</Td>
                     <Td><MoneyInput aria-label={`Suggested ${r.name} ${r.platform}${r.quantity > 1 ? ` copy ${r.copy ?? 1}` : ""}`} className="w-24" value={value(r)} placeholder="price"
