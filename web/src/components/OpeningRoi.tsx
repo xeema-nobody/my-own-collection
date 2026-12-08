@@ -12,6 +12,8 @@ export default function OpeningRoi() {
   const r = q.data;
   if (!r || r.openings.length === 0) return null;
   const t = r.totals;
+  // Products only kept sealed (never opened or sold) say nothing about opening: leave them out.
+  const products = r.products.filter((p) => p.opened.units || p.sold.units);
   return (
     <Section title="Opening ROI" id="dashboard-openings">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -21,10 +23,10 @@ export default function OpeningRoi() {
         <Kpi label="Opened vs kept sealed" value={t.vs_kept == null ? "—" : money(t.vs_kept)} tone={tone(t.vs_kept)} hint="pulls value minus what the same units are worth sealed" />
         <Kpi label="Hit rate" value={t.hit_rate == null ? "—" : `${Math.round(t.hit_rate * 100)}%`} hint={`pulled copies worth ≥ ${money(r.hit_threshold)}`} />
       </div>
-      <Table className="mt-4">
-        <THead><Th>Product</Th><Th num>Opened (units)</Th><Th num>Net</Th><Th num>Kept sealed</Th><Th num>Sold sealed</Th><Th num>Sold profit</Th></THead>
+      {products.length > 0 && <Table className="mt-4">
+        <THead><Th>Product</Th><Th num>Opened</Th><Th num>Opened net</Th><Th num>Still sealed</Th><Th num>Sold sealed</Th><Th num>Sold profit</Th></THead>
         <tbody>
-          {r.products.map((p) => (
+          {products.map((p) => (
             <Tr key={p.card_id}>
               <Td><Link className="hover:underline" to={`/cards/${encodeURIComponent(p.card_id)}`}>{p.name ?? p.card_id}</Link></Td>
               <Td num>{p.opened.units || "—"}</Td>
@@ -34,7 +36,7 @@ export default function OpeningRoi() {
               <Td num>{p.sold.units ? money(p.sold.realised) : "—"}</Td>
             </Tr>))}
         </tbody>
-      </Table>
+      </Table>}
       <Table className="mt-4">
         <THead><Th>Opening</Th><Th>Date</Th><Th num>Cost</Th><Th num>Pulls</Th><Th num>Net</Th><Th num>Hits</Th><Th>Best hit</Th></THead>
         <tbody>
