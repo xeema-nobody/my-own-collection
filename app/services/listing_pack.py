@@ -8,6 +8,7 @@ from bson import ObjectId
 
 from app.services import collection as svc, copies, photos as photos_svc
 from app.services import ownership as own
+from app.services.variants import label as variant_label
 
 VINTED_TITLE_MAX = 100  # Vinted's own limits; truncation is reported as a warning
 VINTED_DESC_MAX = 2000
@@ -119,7 +120,7 @@ def _text(row: dict) -> tuple[str, str]:
     where = f"{label} {num}".strip()
     lines = [f"✨ {name} - {where}"]
     if it.get("variant") and len(c.get("variants") or []) > 1:  # only worth saying when the card has several versions
-        lines.append(f"Variant: {it['variant']}")
+        lines.append(f"Variant: {variant_label(it['variant'])}")
     lines.append(f"Language: {LANG.get(it.get('language', 'en'), it.get('language'))}")
     if g:
         lines.append(f"Graded: {_grade_text(g)}" + (f", cert {g['cert_number']}" if g.get("cert_number") else ""))

@@ -170,7 +170,8 @@ def test_text_variant_only_when_card_has_several_and_never_rarity():
             "set": {"name": "Champion's Path"}}
     title, desc = _text(_row(card))
     assert title == "Alcremie VMAX - Champion's Path 23 - NM"
-    assert "Rarity" not in desc and "Variant: holofoil" in desc
+    assert "Rarity" not in desc and "Variant: Holo" in desc
+    assert "Variant: Master Ball" in _text(_row({**card, "variants": ["normal", "masterBall"]}, variant="masterBall"))[1]
 
 
 async def test_vinted_description_ends_with_min_order_and_offers_after_two_empty_lines(db, client):
