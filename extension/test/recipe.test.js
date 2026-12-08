@@ -60,6 +60,25 @@ describe("guards", () => {
     document.body.textContent = "Pagina niet gevonden";
     expect(() => R.checkPage(env())).toThrow(/404/);
   });
+  it("rating modal: one click on the backdrop closes it and never fails the run; other dialogs still do", () => {
+    document.body.innerHTML = `<div id="backdrop"><div role="dialog" data-testid="feedback-modal">Please rate What do you think of our upload process?</div></div>`;
+    let clicks = 0;
+    document.getElementById("backdrop").addEventListener("click", (e) => { if (e.target.id === "backdrop") { clicks++; e.currentTarget.remove(); } });
+    expect(() => R.checkPage(env())).not.toThrow();
+    expect(clicks).toBe(1);
+    expect(document.querySelector("[data-testid=feedback-modal]")).toBeNull();
+    expect(() => R.checkPage(env())).not.toThrow();
+    expect(clicks).toBe(1);
+    document.body.innerHTML = `<div role="dialog">Item must be unused</div>`;
+    expect(() => R.checkPage(env())).toThrow(/unexpected dialog/);
+  });
+  it("rating modal that stays open is clicked only once, not an error", () => {
+    document.body.innerHTML = `<div role="dialog" data-testid="feedback-modal">Please rate</div>`;
+    let clicks = 0;
+    document.body.addEventListener("click", () => clicks++);
+    R.checkPage(env()); R.checkPage(env());
+    expect(clicks).toBe(1);
+  });
   it("expected success dialog is allowed only when named", () => {
     document.body.insertAdjacentHTML("beforeend", `<div role="dialog">Pokémon Very good €1.50 Item listed Fact: uploading more items speeds up sales.</div>`);
     expect(() => R.checkPage(env())).toThrow(/unexpected dialog/);

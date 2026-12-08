@@ -34,6 +34,28 @@
   const bodyText = (doc) => (doc.body && (doc.body.innerText ?? doc.body.textContent)) || "";
   const el = (doc, tid) => doc.querySelector(`[data-testid='${tid}']`);
 
+  /** Vinted's "What do you think of our upload process?" rating modal: harmless, closes with one click outside it. */
+  const isFeedbackModal = (d) => d.getAttribute("data-testid") === "feedback-modal" || !!d.querySelector("[data-testid='feedback-modal']") ||
+    (/rate/i.test(d.innerText ?? d.textContent ?? "") && /upload process/i.test(d.innerText ?? d.textContent ?? ""));
+  const clickedOutside = new WeakSet();
+  /** One click on the backdrop (the dialog's parent; the body when it has none), then Escape. Once per modal element.
+   * Returns true when a click was sent. Pointer events are dispatched on the backdrop itself so "target is the overlay" handlers fire. */
+  function dismissFeedbackModal(doc) {
+    const w = doc.defaultView;
+    let sent = false;
+    for (const d of doc.querySelectorAll("[role=dialog], [role=alertdialog], dialog[open], [data-testid='feedback-modal']")) {
+      if (!isShown(d) || !isFeedbackModal(d) || clickedOutside.has(d)) continue;
+      clickedOutside.add(d);
+      const p = d.parentElement;
+      const target = p && p !== doc.body && p !== doc.documentElement ? p : doc.body;
+      for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"])
+        target.dispatchEvent(new w.MouseEvent(t, { bubbles: true, cancelable: true, clientX: 1, clientY: 1 }));
+      doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
+      sent = true;
+    }
+    return sent;
+  }
+
   /** Throw Guard on login, CAPTCHA / bot check, 404 or any open dialog. env = {doc, path(), allowDialog?: [lowercase text],
    * allowNotFound?: true (only the 404 text check is skipped: republish verifies the old item is gone)} */
   function checkPage(env) {
@@ -42,9 +64,10 @@
     const low = bodyText(env.doc).toLowerCase();
     for (const w of BLOCK_TEXT) if (low.includes(w)) throw new Guard(`blocking page text: '${w}'`);
     if (!env.allowNotFound) for (const w of NOT_FOUND_TEXT) if (low.includes(w)) throw new Guard("page not found (404)");
+    dismissFeedbackModal(env.doc);                         // the rating modal never fails a run
     const okText = env.allowDialog || [];                  // success dialogs expected at this step (never dismissed)
     const dlg = [...env.doc.querySelectorAll("[role=dialog], [role=alertdialog], dialog[open]")].find((d) =>
-      isShown(d) && !okText.some((w) => (d.innerText ?? d.textContent ?? "").toLowerCase().includes(w)));
+      isShown(d) && !isFeedbackModal(d) && !okText.some((w) => (d.innerText ?? d.textContent ?? "").toLowerCase().includes(w)));
     if (dlg) {
       const txt = (dlg.innerText ?? dlg.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
       throw new Guard(`unexpected dialog open: <${dlg.tagName.toLowerCase()} testid=${dlg.getAttribute("data-testid") || "-"}> "${txt}"`);
@@ -282,7 +305,7 @@
   }
   const capReached = (n, max) => max != null && n >= max;
 
-  const api = { UPDATE_GAP_S, UPLOAD_GAP_S, gapMs, countsInCap, GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
+  const api = { isFeedbackModal, dismissFeedbackModal, UPDATE_GAP_S, UPLOAD_GAP_S, gapMs, countsInCap, GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
     setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;

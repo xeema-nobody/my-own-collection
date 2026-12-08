@@ -8,7 +8,7 @@ Chrome MV3 extension that works the app's publish queue in your own logged-in Vi
 3. The extension ID must be `bimomfclaapdbjclnekkhegdlpjcnnkb` (pinned by the manifest key; the backend allows only this origin). Pin the extension icon to the toolbar.
 4. Be logged in to https://www.vinted.nl in this Chrome.
 
-After editing extension files: click the reload icon on its card in `chrome://extensions` **and refresh every open Vinted tab** (the old content script stays in tabs opened before the reload). Check the version: the banner on Vinted and the popup show `v<version>` (now 0.5.0); an old or missing version means a stale tab.
+After editing extension files: click the reload icon on its card in `chrome://extensions` **and refresh every open Vinted tab** (the old content script stays in tabs opened before the reload). Check the version: the banner on Vinted and the popup show `v<version>` (now 0.5.1); an old or missing version means a stale tab.
 
 Failures after Upload was clicked are reported as `after Upload: ...` and stop the run: the item is probably live, check the profile, then Mark as published in the app (Retry creates a second listing). "uploaded item not found" carries what the page held (`overlay= items= ids=[..] known= waited= ext=`); the search polls 30 s (scrolling), reloads the profile once, polls 20 s more.
 
@@ -42,3 +42,7 @@ Settings > Prices > Fetch population > PSA opens `psacard.com` set pop pages in 
 ## Update runs (v0.5.0)
 
 An update (the queue entry has a Vinted link and mode `update`) edits the item in place. It is not an upload: the gap to the next item is 10-13 s (uploads and republishes keep 90-135 s) and it does not count in the daily cap, and the cap no longer blocks updates (an upload or republish still stops at the cap, its claimed entry is released). When the queue runs empty after an update, the tab closes by itself after 3 s. Used by "Update all on Vinted" on Trade > Listings.
+
+## Rating modal (v0.5.1)
+
+Vinted sometimes shows a feedback modal (`data-testid="feedback-modal"`, "What do you think of our upload process?") after an Upload. `checkPage` now sends one click on its backdrop (then Escape) and no longer treats it as an unexpected dialog; every other unknown dialog still stops the run. If the modal ever stays open it is clicked only once and the run goes on.
