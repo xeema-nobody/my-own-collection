@@ -1,6 +1,6 @@
 # Step 21: Republish on Vinted (delete the old item, publish it again)
 
-**Status:** planned 2026-12-08, not built. Ask: user, 2026-12-08. Related: `vinted-sell-flow.md` (form, recipe, queue), `extension/README.md`, roadmap 6e, decisions.md "Republish on Vinted".
+**Status:** built 2026-12-08 (21B-21F); live verification by the user pending (dry run, then the first real republish). See section 8 for deviations and numbers. Ask: user, 2026-12-08. Related: `vinted-sell-flow.md` (form, recipe, queue), `extension/README.md`, roadmap 6e, decisions.md "Republish on Vinted".
 
 ## 1. Ask and why
 
@@ -120,3 +120,19 @@ Rules: never delete anything on Vinted yourself, never click Delete in any live 
 
 When everything is built: update all related docs (vinted-republish.md status + deviations + numbers, vinted-sell-flow.md, extension/README.md, docs/README.md, roadmap.md row 2j + Step 21 section + progress log, decisions.md, CLAUDE.md), run the full suites once (scripts/test.sh all, scripts/test.sh fe all, extension tests, tsc), commit, then push (the user asked for the push in this request: it deploys), and finish with a summary of the changes, the numbers and what the user still has to verify (the live dry run and the first real republish).
 ```
+
+## 8. Built: deviations and numbers (2026-12-08)
+
+**Deviations**
+- **21A skipped**: no live DOM capture (it needs the user's OK to open an own item). The recipe matches by visible text: Delete = button with exact text `Delete` outside dialogs; owner page = `/items/<id>` of the stored link + an element containing `Edit listing`; modal = shown dialog containing `delete item` and `not sold`, its `Delete` button. Any mismatch throws a Guard and nothing is deleted. Tighten with real `data-testid`s after a capture. Test fixtures in `extension/test/recipe.test.js` are hand-written from the user's description, not captured markup.
+- Extra pure helpers: `checkOwnerItemPage`, `itemSettled` (wait up to 15 s for h1 / 404 text / redirect), `itemPathId`.
+- Dry run with the old item already gone continues to the create dry run ("old item already gone ... would publish it anew").
+- `waitgone` skips the page check (it only sleeps on Vinted's redirect page).
+- Flag transport: card / mystery rows carry `republish` in the confirm payload (not stored in `payload`); deck listing and mystery queue endpoints take `?republish=true`.
+- Fetcher publisher releases a `republish` entry and stops ("use the Chrome extension").
+- Young-listing warning uses the latest published queue entry time (< 24 h), else the listing's `listed_at` date equal to today.
+- Decks > Sell shows Republish only for a draft listing with a Vinted link; mystery only for an editable product with a link.
+
+**Numbers**: backend `scripts/test.sh all` 1578 passed, 4 skipped (53 s); FE `all` 512 passed (116 s); extension 61 passed; fetcher publisher tests 15 passed (run in `app-test` with a stubbed `playwright`); `tsc` clean. New tests: 7 backend, 1 fetcher, 12 extension, 9 FE.
+
+**Still the user's**: live dry run (popup Dry run ticked) and the first real republish, only after OK in chat.

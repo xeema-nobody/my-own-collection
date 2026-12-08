@@ -28,7 +28,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 | 2g | **Step 18 bundles** (built 2026-12-07, spec `docs/bundles.md`; 18H not built; **follow-up 18I-18M built 2026-12-07**, sections 13-14: sell the published copy / choose copies, net money): sell several items as one bundle for one price (Vinted multi-item offer), proportional final price per item, bundle purchase that splits what was paid into each item's cost; works for singles, slabs, sealed, others | 18 | build | user request 2026-12-07 |
 | 2h | **Step 19 UX, navigation, purchases, front-end structure and speed** (decided 2026-12-07 with the defaults, spec `docs/ux-navigation-and-refactor.md`, in progress): group the 14 top-bar links into 5 sections + a utility area (Overview, Collection, Decks, Trade, Catalog; bell, jobs pill, + Add, gear), move the selling workflow out of Settings into a new **Trade** section with **purchases** and spent-vs-received, keep every old URL as a redirect, remove duplicated code (money parsing x12, invalidation lists, selection, bundle dialogs, job polling), lazy-load pages, cut test time | 19 | build | user request 2026-12-07 |
 | 2i | **Step 20 finish Step 19** (built 2026-12-07, spec `docs/ux-followup.md`; FE-suite target not met, 100 s): faster FE tests + hook rule for type-only `lib/api` changes, Sold filters and paging (`/api/trade/sold`), `lib/api.ts` split by domain, shared bundle dialog pieces, `MoneyInput` / `BulkBar` / `useListState`, page folders + `Collection.tsx` split, page headers / breadcrumbs, `+ Add` opens the real dialogs | 20 | build | user request 2026-12-07 |
-| 2j | **Step 21 Republish on Vinted** (planned 2026-12-08, spec `docs/vinted-republish.md`, not built): next to Update, a Republish that makes the extension delete the old Vinted item, wait 20-30 s, verify it is gone and publish it again from the form (new queue mode `republish`, `POST /api/publish/queue/{id}/deleted`), so the item is on top of the latest items again | 21 | build | user request 2026-12-08: updates only reach people who liked the item |
+| 2j | **Step 21 Republish on Vinted** (built 2026-12-08 except the live verification, spec `docs/vinted-republish.md`): next to Update, a Republish that makes the extension delete the old Vinted item, wait 20-30 s, verify it is gone and publish it again from the form (new queue mode `republish`, `POST /api/publish/queue/{id}/deleted`), so the item is on top of the latest items again | 21 | built, live dry run by the user | user request 2026-12-08: updates only reach people who liked the item |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
 **Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
@@ -606,6 +606,15 @@ No functionality changes; every old URL redirects. Decisions D1-D7 answered 2026
 | 2026-12-07 | 19   | Decisions D1-D7 answered (all defaults). Docs updated; implementation starts with 19A. |
 | 2026-12-07 | 19   | Built 19A (money, invalidation groups, useSelection), 19B (nav table, shell, redirects), 19C routes, 19D Trade (backend + 5 pages), 19E (+ Add, jobs pill, bell), 19G (lazy routes 1.16 MB -> 374 KB, adaptive polling, debounce override). Not built: 19F shared components, page-file moves, hook rule T2. Numbers in the spec section 12. |
 
+## Step 21 — Republish on Vinted `[x]` built 2026-12-08, live verification by the user pending (spec, deviations and numbers in `docs/vinted-republish.md`)
+
+- [~] **21A** Read-only DOM capture of the Delete button and modal: **not done** (needs the user's OK to open an item). The recipe uses visible text; capture later and tighten.
+- [x] **21B** Backend: `republish` flag, third mode, `claim_next`, `POST /api/publish/queue/{id}/deleted` (+ shared `_drop_vinted`), fetcher refusal.
+- [x] **21C** Extension recipe: `findDeleteButton`, `checkOwnerItemPage`, `confirmDeleteDialog`, `isItemGone`, `itemSettled`, `checkPage` `allowNotFound`.
+- [x] **21D** Extension steps `delete`, `waitgone`, `verifygone`, `gone`; version 0.4.0.
+- [x] **21E** Web: Confirm republish button, status / hints, decks and mystery Republish buttons.
+- [x] **21F** Docs, full runs, push, summary.
+
 ## Step 20 — Finish Step 19 `[x]` built 2026-12-07, spec and numbers in `docs/ux-followup.md`
 
 No functionality changes. Decisions E1-E5 have defaults in the spec (section 2).
@@ -619,3 +628,4 @@ No functionality changes. Decisions E1-E5 have defaults in the spec (section 2).
 - [x] **20H** Remaining invalidation groups, docs, full runs, push, summary.
 | 2026-12-07 | 20 | Planned from the user's follow-up request: finish what Step 19 left out (spec `docs/ux-followup.md`, implementation prompt in its section 8). |
 | 2026-12-08 | 21 | Planned from the user's request: Republish on Vinted (delete the old item, verify gone, publish anew). Analysis, design, work plan 21A-21F and the implementation prompt in `docs/vinted-republish.md` (section 7). Nothing built yet. |
+| 2026-12-08 | 21 | Built 21B-21F (21A skipped, no live capture): `republish` queue mode, `/deleted` endpoint, extension 0.4.0 steps, web buttons and hints, docs. The user still verifies the live dry run and the first real republish. |

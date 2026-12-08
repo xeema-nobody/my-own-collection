@@ -198,5 +198,9 @@ When a buyer picks several of your publications and you agree on one price (offe
 
 **Step 19 (2026-12-07):** the Vinted publish queue moved from Settings > Data to **Trade > Vinted queue** (`/trade/queue`); `/settings?tab=data#publish-queue` redirects there. Reprice is **Trade > Listings**.
 
-## Republish (planned 2026-12-08)
-Delete the old item and publish it anew (Step 21, spec `docs/vinted-republish.md`). Delete button and "Delete item?" modal (Cancel / Delete, text "By deleting this item, you confirm you have not sold it on Vinted.") seen in the user's screenshots; selectors not captured yet (slice 21A).
+## Republish (built 2026-12-08, extension 0.4.0, not yet proven live)
+Delete the old item and publish it anew (Step 21, spec `docs/vinted-republish.md`). Queue mode `republish`; the extension runs `claim` (opens the stored item page) -> `delete` -> `waitgone` (random 20-30 s) -> `verifygone` (up to 2 re-checks, 15 s apart) -> `gone` (`POST /api/publish/queue/{id}/deleted`, entry becomes a plain create) -> the normal create steps on `/items/new`.
+
+**Selectors are NOT captured** (slice 21A skipped: it needs the user's OK to open an item). Built on what the user's screenshots show, by visible text: the Delete button = a `button` / `[role=button]` with exact text `Delete` outside any dialog; owner page check = `/items/<id>` path of the stored link plus an element whose text contains `Edit listing`; the modal = a shown `[role=dialog]` / `alertdialog` whose text contains `delete item` and `not sold`, its button with exact text `Delete` (Cancel is never clicked). Gone = 404 text, path no longer `/items/<id>`, or no `h1`. If Vinted changes these texts the run stops with a Guard (nothing is deleted unless the page and modal match). To tighten later: with the user's OK open an own item, read the `data-testid`s of Delete / the modal / its buttons, press Cancel, and note them here.
+
+Failure rule: every failure before the new Upload releases the entry (mode stays `republish` until `/deleted`); the next run opens the old link first, a 404 / redirect counts as already gone and the run continues. After `/deleted` a retry is a plain create. Dry run: opens the old item, checks the Delete button, does not click it, fills and reads back the create form on `/items/new`, releases ("DRY RUN OK: would delete ... then publish it anew").

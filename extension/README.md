@@ -8,7 +8,7 @@ Chrome MV3 extension that works the app's publish queue in your own logged-in Vi
 3. The extension ID must be `bimomfclaapdbjclnekkhegdlpjcnnkb` (pinned by the manifest key; the backend allows only this origin). Pin the extension icon to the toolbar.
 4. Be logged in to https://www.vinted.nl in this Chrome.
 
-After editing extension files: click the reload icon on its card in `chrome://extensions` **and refresh every open Vinted tab** (the old content script stays in tabs opened before the reload). Check the version: the banner on Vinted and the popup show `v<version>` (now 0.2.2); an old or missing version means a stale tab.
+After editing extension files: click the reload icon on its card in `chrome://extensions` **and refresh every open Vinted tab** (the old content script stays in tabs opened before the reload). Check the version: the banner on Vinted and the popup show `v<version>` (now 0.4.0); an old or missing version means a stale tab.
 
 Failures after Upload was clicked are reported as `after Upload: ...` and stop the run: the item is probably live, check the profile, then Mark as published in the app (Retry creates a second listing). "uploaded item not found" carries what the page held (`overlay= items= ids=[..] known= waited= ext=`); the search polls 30 s (scrolling), reloads the profile once, polls 20 s more.
 
@@ -26,6 +26,9 @@ A real run (Dry run unticked) clicks Upload, reads the item URL from your profil
 
 ## After Upload
 The extension reads the known listing ids from the app's queue, waits up to ~15 s on your profile for a card with a new (not yet known) id, takes the highest one, opens it and only accepts it when the item page title equals the uploaded title. The canonical item URL is reported. Any failure after Upload stops the run and marks the item failed ("check Vinted"): the run never continues by itself. If the listing is live, use **Mark as published** on the failed row in Settings > Data (paste the item URL); Retry creates a second listing and warns first.
+
+## Republish (v0.4.0, Step 21)
+"Confirm republish on Vinted" (drawer; Decks > Sell and mystery products have "Republish on Vinted") queues the item with mode `republish`. The run opens the stored item page, checks it is yours (Edit listing + Delete present), clicks Delete, confirms the "Delete item?" modal, waits a random 20-30 s, re-opens the old link and checks it is gone (up to 2 re-checks 15 s apart), tells the app (`/deleted`) and then publishes the item again with the normal create steps. Dry run (popup, default on): opens the old item, reports that it found Delete without clicking, fills the new form, reads it back and releases. Any failure before the new Upload releases the item; the next run notices the old item is already gone and continues. The Delete button and modal are matched by visible text (markup not captured). Upgrade: reload the extension in `chrome://extensions` and refresh every Vinted tab. The host publisher script cannot republish (it releases such entries).
 
 ## Stop
 Banner **Stop** button or popup **Stop run**: releases the claimed item and ends the run.
