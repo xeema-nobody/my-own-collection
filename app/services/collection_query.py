@@ -10,7 +10,7 @@ from app.services import acquisition, copies, ownership, placement, sale
 from app.services.collection import present
 
 SORTS = ("added", "value", "unit", "cost", "pl", "qty", "name", "set", "updated", "fetched", "asking", "listed", "place", "upside", "published")
-DEFAULT_DESC = {"published", "added", "value", "unit", "cost", "pl", "qty", "updated", "fetched", "listed", "upside"}
+DEFAULT_DESC = {"published", "added", "value", "unit", "cost", "pl", "qty", "updated", "fetched", "asking", "listed", "upside"}
 
 
 @dataclass

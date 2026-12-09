@@ -41,4 +41,25 @@ export function FetchedCell({ i }: { i: any }) {
   return f ? <span className="whitespace-nowrap text-xs text-muted" title="When this price was last fetched">{f}</span> : <span className="text-muted">—</span>;
 }
 
+/** Singles "Asking" cell: what the published copies are listed for. Same rule as the "asking" sort (server): per listed copy its
+ *  lowest asking price, summed in base currency; "n of N listed" when only some copies are published. */
+export function AskingCell({ i }: { i: any }) {
+  const ls: any[] = i.sale?.status === "listed" ? (i.sale.listings ?? []) : [];
+  const perCopy = new Map<number, any>();
+  for (const l of ls) {
+    const c = l.copy ?? 1;
+    if (i.sale.copies && i.sale.copies[String(c)] !== "listed") continue;
+    const cur = perCopy.get(c);
+    if (!cur || (l.asking_base ?? l.asking_price) < (cur.asking_base ?? cur.asking_price)) perCopy.set(c, l);
+  }
+  const picked = [...perCopy.values()];
+  if (picked.length === 0) return <span className="text-muted">—</span>;
+  const base = picked.every((l) => l.asking_base != null);
+  const cur = picked[0].currency ?? "EUR";
+  if (!base && picked.some((l) => (l.currency ?? "EUR") !== cur)) return <span className="text-muted">—</span>;
+  const total = picked.reduce((a, l) => a + (base ? l.asking_base : l.asking_price), 0);
+  return <span className="whitespace-nowrap" title="Asking price of the published copies">{money(total, base ? undefined : cur)}
+    {i.quantity > 1 && <div className="text-xs text-muted">{picked.length} of {i.quantity} listed</div>}</span>;
+}
+
 export const detail = (i: any) => i.card?.kind === "sealed" ? `${i.language.toUpperCase()} · Sealed` : `${variantTag(i.variant) ? `${variantTag(i.variant)} · ` : ""}${i.language.toUpperCase()} · ${i.grading ? `${i.grading.company} ${i.grading.grade}` : conditionText(i)}`;

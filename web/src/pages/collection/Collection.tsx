@@ -11,7 +11,7 @@ import ScanSession from "../../components/scan/ScanSession";
 import Filters from "../../components/collection/Filters";
 import Grid from "../../components/collection/Grid";
 import PresetBar from "../../components/collection/PresetBar";
-import { FetchedCell, Value, detail } from "../../components/collection/parts";
+import { AskingCell, FetchedCell, Value, detail } from "../../components/collection/parts";
 import { useListState } from "../../hooks/useListState";
 import { useStoredState } from "../../lib/storedState";
 import { OwnershipSwitch } from "../../components/OwnershipControl";
@@ -102,7 +102,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const t = list.data?.totals;
   const gd = list.data?.grading;
   const gradeCompany = gd?.company ?? (f.grade_company || "PSA");
-  const extraCols = (showGrading ? GRADE_KEYS.length + 1 : 0) + (singles ? 1 : 0);   // grading columns + Fetched
+  const extraCols = (showGrading ? GRADE_KEYS.length + 1 : 0) + (singles ? 2 : 0);   // grading columns + Asking + Fetched
   // Singles: no Details column (a stack of several copies has no single condition / variant; the drawer has it), plus Published
   const cols = singles ? [...COLS.filter((c) => c.label !== "Details").flatMap((c) => c.key === "value" ? [{ key: "published", label: "Published" }, c] : [c])] : COLS;
   const items: any[] = list.data?.items ?? [];
@@ -165,6 +165,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
               {c.key
                 ? <SortTh label={c.label} num={c.num} active={f.sort === c.key} dir={dir} onSort={() => sort(c.key)} />
                 : <Th>{c.label}</Th>}
+              {singles && c.key === "value" && <SortTh label="Asking" num active={f.sort === "asking"} dir={dir} onSort={() => sort("asking")} />}
               {singles && c.key === "value" && <SortTh label="Fetched" num active={f.sort === "fetched"} dir={dir} onSort={() => sort("fetched")} />}
               {showGrading && c.key === "value" && <>
                 {GRADE_KEYS.map((g) => <Th key={g} num>{gradeCompany} {g}</Th>)}
@@ -188,6 +189,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
                 <Td><PlaceChips i={i} /><div><OwnedBadge i={i} /></div></Td>
                 {singles && <Td>{i.ownership === "own" ? <span className="text-muted">Not for sale</span> : <SaleBadge sale={i.sale} quantity={i.quantity} />}</Td>}
                 <Td num><Value i={i} plain={singles} /></Td>
+                {singles && <Td num><AskingCell i={i} /></Td>}
                 {singles && <Td num><FetchedCell i={i} /></Td>}
                 {showGrading && GRADE_KEYS.map((g) => <Td key={g} num><GradeCellView cell={i.grade_upside?.grades?.[g]} pop={i.grade_upside?.pop} grade={g} company={i.grade_upside?.company} /></Td>)}
                 {showGrading && <Td num><BestNet u={i.grade_upside} />{i.grade_upside?.worth && <div><Badge tone="ok">Worth grading</Badge></div>}</Td>}
