@@ -321,6 +321,10 @@ describe("republish: confirmDeleteDialog", () => {
     document.body.innerHTML = ITEM_PAGE();                              // no modal: only the page's Delete
     expect(() => R.confirmDeleteDialog(document)).toThrow(/did not open/);
   });
+  it("uses Vinted's test ids for the modal and its Delete button", () => {
+    document.body.innerHTML = ITEM_PAGE(`<div role="dialog" data-testid="item-delete-modal"><h2>Delete item?</h2><h3>By deleting this item, you confirm you have not sold it on Vinted.</h3><button data-testid="item-delete-cancelation-button"><span>Cancel</span></button><button data-testid="item-delete-confirmation-button"><span><span>Delete</span></span></button></div>`);
+    expect(R.confirmDeleteDialog(document).getAttribute("data-testid")).toBe("item-delete-confirmation-button");
+  });
   it("ignores a hidden dialog", () => {
     document.body.innerHTML = MODAL().replace("<div", '<div hidden');
     expect(() => R.confirmDeleteDialog(document)).toThrow(/did not open/);

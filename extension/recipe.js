@@ -235,6 +235,9 @@
   const buttonsOf = (root) => [...root.querySelectorAll("button, [role=button], a[role=button]")];
   const itemPathId = (path) => { const m = /^\/items\/(\d+)(?:[-/]|$)/.exec(String(path || "").split("?")[0]); return m ? m[1] : null; };
 
+  /** Short description of an element for a failure banner (tag, test id, classes, visible text). */
+  const describeEl = (e) => e ? `<${e.tagName.toLowerCase()} data-testid=${e.getAttribute("data-testid")} class="${String(e.className).slice(0, 60)}"> "${textOf(e).slice(0, 30)}"` : "none";
+
   /** The owner's Delete button on the item page: exact visible text "Delete", shown, not inside a dialog. Guard when missing. */
   function findDeleteButton(doc) {
     const hit = buttonsOf(doc).find((b) => textOf(b).toLowerCase() === "delete" && !inDialog(b) && isShown(b));
@@ -271,6 +274,13 @@
 
   /** The open "Delete item?" modal: text must contain "delete item" and "not sold"; returns its Delete button (never Cancel). */
   function confirmDeleteDialog(doc) {
+    // Vinted's own test ids (markup captured live 2026-12-09): the modal and its Delete button; the text check still applies.
+    const m = doc.querySelector("[data-testid='item-delete-modal']");
+    if (m && isShown(m)) {
+      const t = textOf(m).toLowerCase();
+      const b = m.querySelector("[data-testid='item-delete-confirmation-button']");
+      if (t.includes("delete item") && t.includes("not sold") && b && textOf(b).toLowerCase() === "delete") return b;
+    }
     const dlgs = [...doc.querySelectorAll(DLG)].filter(isShown);
     if (!dlgs.length) {
       // Vinted's modal is not always marked role=dialog (live 2026-12-09: it opened but was not found): fall back to its text.
@@ -329,7 +339,7 @@
   }
   const capReached = (n, max) => max != null && n >= max;
 
-  const api = { isFeedbackModal, dismissFeedbackModal, UPDATE_GAP_S, UPLOAD_GAP_S, gapMs, countsInCap, GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
+  const api = { isFeedbackModal, dismissFeedbackModal, UPDATE_GAP_S, UPLOAD_GAP_S, gapMs, countsInCap, GONE_WAIT_S, GONE_RECHECK_S, GONE_MAX_RECHECKS, itemPathId, findDeleteButton, checkOwnerItemPage, confirmDeleteDialog, describeEl, isItemGone, itemSettled, itemId, isLiveRun, parseCap, capReached, TID, PARCEL_TID, ITEM_HREF, Guard, Mismatch, centsToEuros, parseCents, checkPage, readValue, typeInto, clickOption,
     setPhotos, readBack, fillForm, findItemLink, describeProfile, formErrors, idsOf, checkItemTitle, itemUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MocRecipe = api;

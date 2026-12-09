@@ -245,7 +245,7 @@
           catch (e) { if (!/did not open/.test(e.message)) throw e; await sleep(500); }
         }
       }
-      if (!ok) throw new R.Guard("delete confirmation dialog did not open");
+      if (!ok) throw new R.Guard(`delete confirmation dialog did not open after 4 clicks on ${R.describeEl(R.findDeleteButton(document))} (${[...document.querySelectorAll("[role=dialog]")].length} dialogs)`);
       ok.click();                                                              // only this modal's Delete; any other dialog throws
       const secs = Math.round(rand(R.GONE_WAIT_S[0], R.GONE_WAIT_S[1]));
       await bg({ t: "save", patch: { step: "waitgone", goneAt: Date.now() + secs * 1000 } });
