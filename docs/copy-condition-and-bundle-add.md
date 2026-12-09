@@ -186,7 +186,7 @@ When everything is built:
 
 **Commits (main):** 22A `42a95a8` (move paths), 22B `7883208` (Own condition select), 22C `760fd15` (CSV per condition), 22D-22G `12b262a` (models, plan / preview, buy, fetch test: one commit, they share the same service and test file), 22H `1a18c5e` (BundleBuy, Add menu), docs + shape-test fix in the last commit.
 
-**Numbers.** Backend `scripts/test.sh all`: 1622 passed, 4 skipped (about 72 s). New: `tests/test_copy_condition_moves.py` (10), `tests/test_bundles_new_items.py` (33 including the four worked examples of 7.1 to the cent), one test in `tests/test_portability.py`. Frontend `scripts/test.sh fe all`: 553 passed in 95 files; new: `CopyConditions.test.tsx` (2), `BundleBuy.test.tsx` (4), one Add menu test. `tsc --noEmit` clean.
+**Numbers.** Backend `scripts/test.sh all`: 1622 passed, 4 skipped (about 72 s). New: `tests/test_copy_condition_moves.py` (9), `tests/test_bundles_new_items.py` (27 collected, 25 functions, including the four worked examples of 7.1 to the cent), one test in `tests/test_portability.py`. Frontend `scripts/test.sh fe all`: 553 passed in 95 files; new: `CopyConditions.test.tsx` (2), `BundleBuy.test.tsx` (4), one Add menu test. `tsc --noEmit` clean.
 
 **Deviations from the spec (code wins, spec text above left as planned):**
 - API types and calls live in `web/src/lib/api/bundles.ts` (Step 20C split), not `lib/api/collection.ts`.
