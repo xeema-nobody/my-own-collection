@@ -45,7 +45,8 @@ export function Combobox({ value, selectedLabel, onChange, fetchPage, cacheKey, 
             {options.map((o) => (
               <li key={o.value} role="option" aria-selected={o.value === value}>
                 <button type="button" onClick={() => { onChange(o.value, o.label); setOpen(false); }}
-                  className={cx("w-full rounded px-2 py-1.5 text-left text-sm hover:bg-surface-2", o.value === value && "text-accent")}>{o.label}</button>
+                  className={cx("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-surface-2", o.value === value && "text-accent")}>
+                  {o.image && <img src={o.image} alt="" loading="lazy" className="h-12 w-9 shrink-0 rounded object-cover" />}{o.label}</button>
               </li>))}
           </ul>
           {res.isLoading && <p className="px-2 py-1.5 text-sm text-muted">Loading…</p>}

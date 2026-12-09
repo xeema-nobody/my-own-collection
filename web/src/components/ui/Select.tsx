@@ -2,7 +2,7 @@ import * as RS from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 import { cx } from "./cx";
 
-export type Option = { value: string; label: string; disabled?: boolean };
+export type Option = { value: string; label: string; disabled?: boolean; image?: string | null };
 /** Radix forbids an empty item value, so the "no filter" option uses this sentinel. */
 const NONE = "__none__";
 

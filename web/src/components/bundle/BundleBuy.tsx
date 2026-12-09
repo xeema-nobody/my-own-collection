@@ -38,7 +38,7 @@ export default function BundleBuy({ open, onClose, onDone }: { open: boolean; on
   const search = async (q: string, page: number) => {
     const r = await api.cards({ q, page, page_size: 20 });
     for (const c of r.items) found.current.set(c.id, c);
-    return { options: r.items.map((c: any) => ({ value: c.id, label: `${c.name} · ${c.set?.name ?? ""} #${c.number}` })), more: r.page * r.page_size < r.total };
+    return { options: r.items.map((c: any) => ({ value: c.id, label: `${c.name} · ${c.set?.name ?? ""} #${c.number}`, image: c.images?.small })), more: r.page * r.page_size < r.total };
   };
   const addCard = (id: string, label: string) => {
     if (!id) return;
