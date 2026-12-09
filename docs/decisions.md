@@ -765,3 +765,9 @@ Built-as-decided notes (2026-12-06): PSA public in the user's Chrome session (no
 - **Rejected**: Bump, Vinted's JSON API, publish-then-delete, scheduled auto-republish, host script / Claude recipe support. Risk accepted: favourites, views and item id are lost; repeated reposts may be flagged by Vinted (soft warning under 24 h).
 - **Built, deviations**: the Delete button / modal are found by visible text ("Delete", dialog text "delete item" + "not sold"), not by `data-testid`: the real markup was not captured (21A needs the user's OK to open an item). Cards, deck listings and mystery products all carry the flag (`republish` in the confirm row, `?republish=true` on the listing / mystery queue endpoints). Fetcher publisher releases a `republish` entry and stops.
 - Spec and plan: `docs/vinted-republish.md`.
+
+## Copy condition and "Buy a bundle" (Step 22, copy condition built 2026-12-08, rest planned 2026-12-09)
+
+- **Condition per copy lives inside the stack** (`copy_conditions`, only overrides), not as separate stacks: the user wants one row with qty 2 and the copies (photos, listings, condition) inside the drawer. The stack key keeps the stack's own condition, so scans keep merging by key. Cost: every path that removes or moves copies must carry / prune the numbers (Step 22A).
+- **Vinted title** shows the short condition code for raw cards (`NM`, `EX`, ...), the grade for slabs; the description keeps the full name. `EX` (Excellent) exists between NM and LP, Vinted "Very good" (same as every raw card), Cardmarket `EX`; the old assumed mapping LP -> EX was left alone.
+- **Step 22 (planned):** cards bought together are created in **Own** by default (switch in the dialog), a bundle purchase may add cards that are not owned yet, the total can be typed as money or as % of the market price, the split is proportional to the reference price (same as the sale); details G1-G8 in `docs/copy-condition-and-bundle-add.md` section 5.
