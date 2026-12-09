@@ -1,6 +1,6 @@
 # Step 21: Republish on Vinted (delete the old item, publish it again)
 
-**Status:** built 2026-12-08 (21B-21F); live verification by the user pending (dry run, then the first real republish). See section 8 for deviations and numbers. Ask: user, 2026-12-08. Related: `vinted-sell-flow.md` (form, recipe, queue), `extension/README.md`, roadmap 6e, decisions.md "Republish on Vinted".
+**Status:** built 2026-12-08 (21B-21F); live-verified by the user 2026-12-09 after the fixes in the live notes below (extension 0.5.5). See section 8 for deviations and numbers. Ask: user, 2026-12-08. Related: `vinted-sell-flow.md` (form, recipe, queue), `extension/README.md`, roadmap 6e, decisions.md "Republish on Vinted".
 
 ## 1. Ask and why
 
@@ -140,3 +140,11 @@ When everything is built: update all related docs (vinted-republish.md status + 
 ## Update all on Vinted (Trade > Listings, extension 0.5.0)
 
 Button next to "Check now": queues every listing that was confirmed on the Listings page (`needs_platform_update`, platform Vinted, has a Vinted link) as an `update` entry (same data as the drawer: stored title / description, the saved asking price) after one inline confirm, then opens one Vinted tab unless a run is already publishing. The extension updates them one by one with a 10-13 s gap (uploads and republishes keep 90-135 s), updates are not counted in the daily cap and are not blocked by it, and the tab closes itself 3 s after the queue runs empty following an update. Not live-verified yet: reload the extension (0.5.0) and refresh Vinted tabs first; try it with the extension in dry mode.
+
+## Live notes (2026-12-09, extension 0.5.2 - 0.5.5)
+
+First real republish failed three ways; all fixed:
+- **Delete click did nothing**: the item page is server-rendered, so the Delete button shows before the page's scripts are attached and an early click opens no modal. Now: wait 2 s, click Delete (looked up again each time), watch 4 s for the modal, up to 4 clicks (re-clicking only opens the confirm). The failure banner names the clicked element.
+- **Modal markup** (captured live): `role=dialog`, `data-testid=item-delete-modal`, confirm button `item-delete-confirmation-button`, cancel `item-delete-cancelation-button`. `confirmDeleteDialog` matches these first, then the text ("delete item" + "not sold"); a role-less modal is found by text as a fallback.
+- **404 after the delete**: `verifygone` hands over to `gone` without a reload, and the page check on `gone` rejected the 404 page (`allowNotFound` covered only `delete` and `verifygone`), so `/deleted` never ran and the old link stayed. `gone` now tolerates it.
+
