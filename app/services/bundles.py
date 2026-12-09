@@ -3,12 +3,13 @@
 Money = integer cents. The split is server-side and exact: shares always add up to the typed total.
 """
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import HTTPException
 
-from app.db.models import BundlePurchaseIn, BundleSaleIn
+from app.db.models import BundlePurchaseIn, BundleSaleIn, CollectionIn
 from app.game import current, gf
 from app.services import acquisition
 from app.services import collection as coll
@@ -42,6 +43,18 @@ def split_fees(amount: int | None, weights: list[int]) -> list[int | None]:
 def per_copy(share: int, quantity: int) -> int:
     """Per-copy cents of a stack share, half up (the exact share is kept elsewhere)."""
     return (2 * share + quantity) // (2 * quantity)
+
+
+def percent_to_total(reference: int, percent) -> int:
+    """Cents paid for `percent` % of a reference total, half up. Integer / Decimal maths, never float round."""
+    return int((Decimal(reference) * Decimal(str(percent)) / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def pct_of(part: int, whole: int | None) -> float | None:
+    """`part` as a percentage of `whole`, one decimal, half up (76.95 -> 77.0). None when `whole` is unknown or 0."""
+    if not whole:
+        return None
+    return float((Decimal(part) * 100 / Decimal(whole)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -269,6 +282,58 @@ async def sell(db, body: BundleSaleIn) -> dict:
 # --------------------------------------------------------------------------------------------------------------
 # Purchase bundle (18C): one price paid for several stacks, split by reference value into each stack's cost.
 
+async def _new_rows(db, body: BundlePurchaseIn, taken_ids: set[str]) -> list[dict]:
+    """Rows for the cards that are not owned yet (Step 22): checks, reference price through a virtual item, join info."""
+    news = body.new_items
+    if not news:
+        return []
+    seen: set = set()
+    keys = [n.key or f"n{i}" for i, n in enumerate(news)]
+    if len(set(keys)) != len(keys):
+        raise HTTPException(422, "two rows have the same key")
+    cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": list({n.card_id for n in news})}},
+                                                       {"name": 1, "images": 1, "kind": 1})}
+    virtual, rows = [], []
+    for k, n in zip(keys, news):
+        card = cards.get(n.card_id)
+        row: dict = {"id": k, "key": k, "new": True, "errors": [], "card_id": n.card_id, "variant": n.variant, "language": n.language,
+                     "condition": n.condition, "quantity": n.quantity, "ownership": body.ownership, "joins": None,
+                     "name": (card or {}).get("name") or n.card_id, "image": ((card or {}).get("images") or {}).get("small")}
+        rows.append(row)
+        ident = (n.card_id, n.variant, n.language, n.condition)
+        if ident in seen:
+            row["errors"].append(_err(422, "duplicate row: the same card, variant, language and condition is in the bundle twice"))
+        seen.add(ident)
+        if card is None:
+            row["errors"].append(_err(422, "card not found in the catalog"))
+        elif card.get("kind") in ("sealed", "other"):
+            row["errors"].append(_err(422, "only raw singles can be added here: add sealed products and Others first, then use Bundle purchase on the selection"))
+        else:
+            ci = CollectionIn(card_id=n.card_id, variant=n.variant, language=n.language, condition=n.condition,
+                              quantity=n.quantity, ownership=body.ownership)
+            twin = await db.collection_items.find_one({"stack_key": coll.stack_key(ci)}, {"quantity": 1})
+            if twin:
+                row["joins"] = {"stack_id": str(twin["_id"]), "quantity": twin["quantity"]}
+                if str(twin["_id"]) in taken_ids:
+                    row["errors"].append(_err(422, "this card joins a stack that is also in the bundle: use one of the two"))
+            virtual.append({"_id": k, "card_id": n.card_id, "variant": n.variant, "grading": None, "language": n.language,
+                            "condition": n.condition, "quantity": 1})
+    values = {str(v["item"]["_id"]): v["value"] for v in await coll.valuate_items(db, virtual)} if virtual else {}
+    for r, n in zip(rows, news):
+        market = values.get(r["key"])
+        r["market"] = market
+        if n.weight is not None:
+            w, src = n.weight, "manual"
+        elif market is not None:
+            w, src = market, "value"
+        else:
+            w, src = None, "missing"
+        if w is None and not r["errors"]:
+            r["errors"].append(_err(422, "no reference price: fetch it or type one"))
+        r.update(weight=w, weight_source=src)
+    return rows
+
+
 async def plan_purchase(db, body: BundlePurchaseIn) -> dict:
     ids = [i.id for i in body.items]
     if len(set(ids)) != len(ids):
@@ -299,30 +364,40 @@ async def plan_purchase(db, body: BundlePurchaseIn) -> dict:
         if w is None:
             row["errors"].append(_err(422, "no reference price: fetch it or type one"))
         a = it.get("acquired") or {}
-        row.update(card_id=it["card_id"], name=_label(card, it), quantity=q, weight=w, weight_source=src,
+        row.update(card_id=it["card_id"], name=_label(card, it), quantity=q, weight=w, weight_source=src, market=None if v is None else round(v / q),
                    image=((card or {}).get("images") or {}).get("small"), ownership=own.of(it),
                    replaces=a.get("price") if (a.get("price") or 0) > 0 else None,
                    replaces_currency=a.get("currency", "EUR") if (a.get("price") or 0) > 0 else None)
-    reference = adjustment = None
+        row["market_total"] = v
+    rows += await _new_rows(db, body, set(ids))
+    for r in rows:
+        if r.get("new") and r.get("market") is not None:
+            r["market_total"] = r["market"] * r["quantity"]
+        r.setdefault("market_total", None)
+    reference = adjustment = total = None
     if all(r["weight"] is not None for r in rows):
         wt = [r["weight"] * r["quantity"] for r in rows]
         if sum(wt) == 0 and not all(r["weight_source"] == "manual" for r in rows):
             for r in rows:
                 r["errors"].append(_err(422, "all reference prices are 0: type them"))
         else:
-            shares = allocate(body.total, wt)
+            reference = sum(wt)
+            total = body.total if body.total is not None else percent_to_total(reference, body.percent)
+            shares = allocate(total, wt)
             for r, w, sh in zip(rows, wt, shares):
                 pc = per_copy(sh, r["quantity"])
-                r.update(weight_total=w, share=sh, per_copy=pc, rounding=sh - pc * r["quantity"])
-            reference = sum(wt)
-            adjustment = reference - body.total
+                r.update(weight_total=w, share=sh, per_copy=pc, rounding=sh - pc * r["quantity"],
+                         market_pct=pct_of(sh, r["market_total"]))
+            adjustment = reference - total
     errors = [{"id": r["id"], "name": r.get("name"), **e} for r in rows for e in r["errors"]]
-    return {"kind": "purchase", "items": rows, "total": body.total, "currency": body.currency,
+    return {"kind": "purchase", "items": rows, "total": total, "currency": body.currency,
             "date": (body.date or datetime.now(timezone.utc).date()).isoformat(), "source": body.source, "note": body.note,
             "reference_total": reference, "adjustment": adjustment,
             "adjustment_pct": round(adjustment / reference * 100, 1) if reference else None,
+            "percent": pct_of(total, reference) if reference else None, "ownership": body.ownership,
             "rounding": sum(r.get("rounding", 0) for r in rows) if reference is not None else None,
             "replaces": sum(1 for r in rows if r.get("replaces") is not None),
+            "new_count": sum(1 for r in rows if r.get("new")), "joins_count": sum(1 for r in rows if r.get("joins")),
             "errors": errors, "ok": not errors}
 
 
@@ -340,23 +415,29 @@ async def buy(db, body: BundlePurchaseIn) -> dict:
     members, applied, status, failure = [], [], "ok", None
     for r in plan["items"]:
         try:
-            patch = {"type": "purchased", "price": r["per_copy"], "currency": body.currency, "date": plan["date"],
-                     "bundle_id": str(bid)}
-            if body.source is not None:
-                patch["source"] = body.source
-            done = await acquisition.apply_patch(db, ObjectId(r["id"]), patch, action="bundle")
-            if done is None:
-                raise HTTPException(409, "stack not found")
+            if r.get("new"):
+                member = await _add_new(db, r, plan, body, bid)
+            else:
+                patch = {"type": "purchased", "price": r["per_copy"], "currency": body.currency, "date": plan["date"],
+                         "bundle_id": str(bid)}
+                if body.source is not None:
+                    patch["source"] = body.source
+                done = await acquisition.apply_patch(db, ObjectId(r["id"]), patch, action="bundle")
+                if done is None:
+                    raise HTTPException(409, "stack not found")
+                member = {"stack_id": r["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
+                          "weight": r["weight"], "weight_source": r["weight_source"], "share": r["share"],
+                          "per_copy": r["per_copy"], "replaced": r["replaces"]}
         except Exception as e:   # noqa: BLE001 - recorded, then reported
             status, failure = "partial", f"{r['name']}: {getattr(e, 'detail', e)}"
             break
-        applied.append(r["id"])
-        members.append({"stack_id": r["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
-                        "weight": r["weight"], "weight_source": r["weight_source"], "share": r["share"],
-                        "per_copy": r["per_copy"], "replaced": r["replaces"]})
-    rec = {"_id": bid, "game": current(), "kind": "purchase", "status": status, "total": body.total, "currency": body.currency,
+        applied.append(member["stack_id"])
+        members.append(member)
+    rec = {"_id": bid, "game": current(), "kind": "purchase", "status": status, "total": plan["total"], "currency": body.currency,
            "date": plan["date"], "reference_total": plan["reference_total"], "adjustment": plan["adjustment"],
            "source": body.source, "note": body.note, "members": members, "created_at": datetime.now(timezone.utc)}
+    if plan["new_count"]:
+        rec["ownership"] = body.ownership
     if failure:
         rec["error"] = failure
     await db.collection_bundles.insert_one(rec)
@@ -364,6 +445,23 @@ async def buy(db, body: BundlePurchaseIn) -> dict:
         raise HTTPException(500, f"bundle stopped half way ({len(applied)} of {len(plan['items'])} stacks priced, record "
                                  f"{bid} is marked partial): {failure}")
     return present(rec) | {"applied": applied}
+
+
+async def _add_new(db, r: dict, plan: dict, body: BundlePurchaseIn, bid: ObjectId) -> dict:
+    """Create (or join) the stack of one new row with its exact cost. A stack the copies join is a mix of costs, so it
+    gets no `bundle_id` (the Bundle badge would lie); the record says `merged`."""
+    acq = {"type": "purchased", "price": r["per_copy"], "currency": body.currency, "date": plan["date"], "source": body.source}
+    if not r["joins"]:
+        acq["bundle_id"] = str(bid)
+    out = await coll.add(db, CollectionIn(card_id=r["card_id"], variant=r["variant"], language=r["language"],
+                                          condition=r["condition"], quantity=r["quantity"], ownership=body.ownership,
+                                          acquired=acq))
+    merged = out["quantity"] > r["quantity"]
+    return {"stack_id": out["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
+            "variant": r["variant"], "language": r["language"], "condition": r["condition"],
+            "weight": r["weight"], "weight_source": r["weight_source"], "share": r["share"], "per_copy": r["per_copy"],
+            "replaced": None, "created": not merged, "merged": merged, "ownership": body.ownership,
+            "conflict": bool(out.get("type_conflict"))}
 
 
 def present(rec: dict) -> dict:
