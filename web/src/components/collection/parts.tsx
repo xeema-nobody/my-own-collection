@@ -30,9 +30,14 @@ export function Value({ i, plain = false }: { i: any; plain?: boolean }) {
   if (i.needs_price) return <Badge tone="warn" title="A slab is not worth its raw copy, so it is left out of totals until a graded price is fetched">needs price</Badge>;
   if (i.value == null) return <span className="text-muted" title="No price for this grade">no price</span>;
   const why = whyEstimated(i);
-  return <span className="inline-flex items-center justify-end gap-1.5" title={i.headline_rule ?? ""}>
-    {why && <span title={why} className="text-warn">≈</span>}<span className="font-semibold">{money(i.value)}</span>
+  // Singles with several copies: the main figure is ONE copy's price (comparable with Asking), the whole stack in grey below.
+  const stack = plain && i.quantity > 1;
+  const main = stack ? Math.round(i.value / i.quantity) : i.value;
+  const row = <span className="inline-flex items-center justify-end gap-1.5" title={i.headline_rule ?? ""}>
+    {why && <span title={why} className="text-warn">≈</span>}<span className="font-semibold">{money(main)}</span>
     {!plain && <Badge tone={KIND_TONE[i.price_kind as keyof typeof KIND_TONE] ?? "neutral"}>{i.price_kind}</Badge>}</span>;
+  if (!stack) return row;
+  return <div>{row}<div className="text-xs text-muted" title={`${i.quantity} copies`}>{money(i.value)} for {i.quantity}</div></div>;
 }
 
 /** Singles "Fetched" cell: when the price behind the value was last fetched (own sortable column next to Value). */
