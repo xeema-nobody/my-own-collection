@@ -60,7 +60,7 @@ async def resolve_targets(db, cards: list[str] | None = None, sets: list[str] | 
 async def _last_ok(db) -> dict[str, datetime]:
     """Newest successful fetch per card (any source)."""
     last: dict[str, datetime] = {}
-    async for d in db.fetch_log.find({"status": "ok"}, {"card_id": 1, "fetched_at": 1}):
+    async for d in db.fetch_log.find({"status": "ok", "variant": None}, {"card_id": 1, "fetched_at": 1}):
         t = d["fetched_at"].replace(tzinfo=timezone.utc) if d["fetched_at"].tzinfo is None else d["fetched_at"]
         last[d["card_id"]] = max(t, last.get(d["card_id"], t))
     return last
@@ -145,9 +145,15 @@ async def stalest_owned(db, limit: int, wishlist: bool = True) -> list[str]:
     return owned[:limit]
 
 
-async def fetch_status(db, card_id: str) -> dict[str, dict | None]:
-    """Last `fetch_log` entry per scraped source; None when never fetched."""
-    rows = {d["source"]: d async for d in db.fetch_log.find({"card_id": card_id})}
+VARIANT_SOURCES = ("pricecharting", "altxyz")   # sources that can read one print; the others only know the base print
+
+
+async def fetch_status(db, card_id: str, variant: str | None = None) -> dict[str, dict | None]:
+    """Last `fetch_log` entry per scraped source; None when never fetched. `variant` (a non-base print) reads the log of fetching
+    that print; the base print reads the entries without a variant."""
+    v = canonical(variant)
+    v = v if v and v not in BASE_PRINT else None
+    rows = {d["source"]: d async for d in db.fetch_log.find({"card_id": card_id, "variant": v})}
     return {s: ({k: rows[s].get(k) for k in ("status", "detail", "url", "fetched_at")} if s in rows else None)
             for s in SCRAPED}
 
@@ -215,7 +221,7 @@ async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, fo
     db = get_db()
     card_ids = await scrapable(db, card_ids)
     client = client or FetcherClient()
-    sources = [s for s in SCRAPED if not sources or s in sources]
+    sources = [s for s in SCRAPED if (not sources or s in sources) and (not variant or s in VARIANT_SOURCES)]
     job = await jobs.start(db, "price_fetch", trigger)
     now = datetime.now(timezone.utc)
     stats = {"total": len(card_ids) * len(sources), "done": 0, "ok": 0, "failed": 0, "needs_match": 0,
@@ -346,10 +352,11 @@ async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict,
             stats["not_found"] += 1
         else:
             _fail(stats, card_id, source, res.status, res.detail, card.get("name"))
+        pv = card.get("_variant")      # a picked print is logged apart: the base print's status stays what it was
         await db.fetch_log.update_one(
-            {"_id": f"{card_id}|{source}"},
-            {"$set": {"card_id": card_id, "source": source, "status": res.status, "detail": res.detail,
-                      "url": res.url, "fetched_at": datetime.now(timezone.utc)}}, upsert=True)
+            {"_id": f"{card_id}|{source}" + (f"|{pv}" if pv else "")},
+            {"$set": {"card_id": card_id, "source": source, "variant": pv, "status": res.status, "detail": res.detail,
+                      "url": (res.variants or {}).get(pv) or res.url if pv else res.url, "fetched_at": datetime.now(timezone.utc)}}, upsert=True)
         if res.status == "error":
             try:
                 await client.status()

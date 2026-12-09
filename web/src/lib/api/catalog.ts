@@ -15,10 +15,10 @@ export type FetchScope = "collection" | "wishlist" | "both";
 export const catalogApi = {
   games: () => req<GamesResponse>("/api/games"),
   cards: (p: Record<string, unknown>) => req<any>("/api/cards" + qs(p)),
-  card: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}`),
-  priceHistory: (id: string, p: { source?: string[]; kind?: string; grade_key?: string; days?: number } = {}) =>
+  card: (id: string, variant?: string) => req<any>(`/api/cards/${encodeURIComponent(id)}` + qs({ variant })),
+  priceHistory: (id: string, p: { source?: string[]; kind?: string; grade_key?: string; days?: number; variant?: string } = {}) =>
     req<any[]>(`/api/cards/${encodeURIComponent(id)}/prices` + qs(p)),
-  priceMatrix: (id: string) => req<any>(`/api/cards/${encodeURIComponent(id)}/price-matrix`),
+  priceMatrix: (id: string, variant?: string) => req<any>(`/api/cards/${encodeURIComponent(id)}/price-matrix` + qs({ variant })),
   priceSources: () => req<any[]>("/api/admin/price-sources"),
   cardCompare: (id: string, p: { company?: string; grade?: number; variant?: string } = {}) =>
     req<any>(`/api/cards/${encodeURIComponent(id)}/compare` + qs(p)),
@@ -28,7 +28,7 @@ export const catalogApi = {
     req<any>(`/api/cards/${encodeURIComponent(id)}/match/${source}`, post({ url })),
   clearMatch: (id: string, source: string) =>
     req<void>(`/api/cards/${encodeURIComponent(id)}/match/${source}`, { method: "DELETE" }),
-  fetchStatus: (id: string) => req<Record<string, FetchLog | null>>(`/api/cards/${encodeURIComponent(id)}/fetch-status`),
+  fetchStatus: (id: string, variant?: string) => req<Record<string, FetchLog | null>>(`/api/cards/${encodeURIComponent(id)}/fetch-status` + qs({ variant })),
   sets: (withStats = false, language?: string) => req<any[]>("/api/sets" + qs({ with_stats: withStats || undefined, language })),
   filters: () => req<any>("/api/filters"),
   importCatalog: (sets?: string[], tcg?: string) => req<any>("/api/admin/catalog/import" + qs({ sets, tcg }), { method: "POST" }),

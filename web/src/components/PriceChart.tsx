@@ -18,7 +18,7 @@ export default function PriceChart({ cardId, pg }: { cardId: string; pg: PriceGr
   const [off, setOff] = useState<Set<string>>(new Set());
   const [ask, setAsk] = useState(false);
   const days = RANGES.find((r) => r[0] === range)![1] || undefined;
-  const hist = useQuery({ queryKey: ["hist", cardId, pg.grade, days], queryFn: () => api.priceHistory(cardId, { grade_key: pg.grade, days }) });
+  const hist = useQuery({ queryKey: ["hist", cardId, pg.grade, days, pg.variant ?? ""], queryFn: () => api.priceHistory(cardId, { grade_key: pg.grade, days, variant: pg.variant }) });
   const { data, series, cur } = useMemo(() => {
     const byDate: Record<string, any> = {};
     const names = new Set<string>();

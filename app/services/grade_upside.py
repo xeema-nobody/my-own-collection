@@ -81,7 +81,7 @@ async def annotate(db, rows: list[dict], company: str | None = None, fee: int | 
     since = now - timedelta(days=settings.sold_window_days)
     sales: dict[str, list[dict]] = {}
     if ids:
-        async for s in db.sales.find({"card_id": {"$in": ids}, "sold_at": {"$gte": since, "$lte": now},
+        async for s in db.sales.find({"card_id": {"$in": ids}, "variant": None, "sold_at": {"$gte": since, "$lte": now},
                                       "grade_key": {"$ne": "raw"}}):
             sales.setdefault(s["card_id"], []).append(s)
     return {str(r["item"]["_id"]): project(r["card"], r["item"], raw_unit_of(r), rates,

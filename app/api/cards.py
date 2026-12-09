@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from app.services.variants import row_variant_filter
 from statistics import mean
 
 from fastapi import Depends, APIRouter, HTTPException, Query
@@ -44,22 +45,27 @@ async def search_cards(q: str | None = None, tcg: str | None = None, set: str | 
 
 
 @router.get("/cards/{card_id}")
-async def card_detail(card_id: str):
+async def card_detail(card_id: str, variant: str | None = None):
+    """`variant`: the print selected on the card page; `sales` / `sales_stats` are then that print's (base print: no variant)."""
     db = get_db()
     c = await db.cards.find_one({"_id": card_id}, {"raw": 0})
     if not c:
         raise HTTPException(404, "card not found")
     stacks = [_out(i) async for i in db.collection_items.find({"card_id": card_id})]
+    shown = clean(c)
+    if variant is None and len(shown.get("variants") or []) > 1:
+        variant = shown["variants"][0]       # several prints: the sold list is the base print's unless another one is asked for
+    vf = row_variant_filter(variant)
     sales = [{**{k: v for k, v in s.items() if k != "_id"}, "id": str(s["_id"])}
-             async for s in db.sales.find({"card_id": card_id}).sort("sold_at", -1).limit(50)]
-    return {**clean(c), "owned": stacks, "sales": sales, "sales_stats": await _sales_stats(card_id)}
+             async for s in db.sales.find({"card_id": card_id, **({"variant": vf} if vf else {})}).sort("sold_at", -1).limit(50)]
+    return {**shown, "owned": stacks, "sales": sales, "sales_stats": await _sales_stats(card_id, vf=vf)}
 
 
-async def _sales_stats(card_id: str, last: int = 10, days: int = 90) -> list[dict]:
+async def _sales_stats(card_id: str, last: int = 10, days: int = 90, vf: dict | None = None) -> list[dict]:
     db = get_db()
     since = datetime.now(timezone.utc) - timedelta(days=days)
     groups: dict = {}
-    async for s in db.sales.find({"card_id": card_id, "sold_at": {"$gte": since}}).sort("sold_at", -1):
+    async for s in db.sales.find({"card_id": card_id, "sold_at": {"$gte": since}, **({"variant": vf} if vf else {})}).sort("sold_at", -1):
         groups.setdefault((s["source"], s["grade_key"], s["currency"]), []).append(s["price"])
     return [{"source": k[0], "grade_key": k[1], "currency": k[2], "count": len(v[:last]),
              "min": min(v[:last]), "max": max(v[:last]), "avg": round(mean(v[:last]))}
@@ -68,7 +74,7 @@ async def _sales_stats(card_id: str, last: int = 10, days: int = 90) -> list[dic
 
 @router.get("/cards/{card_id}/prices")
 async def price_history(card_id: str, source: list[str] | None = Query(None), kind: str | None = None,
-                        grade_key: str = "raw", days: int = Query(365, ge=1, le=3650)):
+                        grade_key: str = "raw", days: int = Query(365, ge=1, le=3650), variant: str | None = None):
     """Observation log, oldest first; one point per (series, observed_on). `market_base` = EUR-style
     base-currency cents (today's FX) so series in different currencies share one axis."""
     db = get_db()
@@ -78,6 +84,8 @@ async def price_history(card_id: str, source: list[str] | None = Query(None), ki
         flt["source"] = {"$in": source}
     if kind:
         flt["kind"] = kind
+    if (vf := row_variant_filter(variant)):
+        flt["variant"] = vf
     rows = [p async for p in db.prices.find(flt).sort("observed_on", 1)]
     rates = await rates_to_base(db, {p["currency"] for p in rows})
     return [{**{k: v for k, v in p.items() if k != "_id"}, "base_currency": settings.base_currency,
@@ -85,12 +93,13 @@ async def price_history(card_id: str, source: list[str] | None = Query(None), ki
 
 
 @router.get("/cards/{card_id}/price-matrix")
-async def price_matrix(card_id: str):
+async def price_matrix(card_id: str, variant: str | None = None):
     db = get_db()
     card = await db.cards.find_one({"_id": card_id}, {"variants": 1})
     if not card:
         raise HTTPException(404, "card not found")
-    rows = [p async for p in db.prices.find({"card_id": card_id})]
+    vf = row_variant_filter(variant)
+    rows = [p async for p in db.prices.find({"card_id": card_id, **({"variant": vf} if vf else {})})]
     rates = await rates_to_base(db, {p["currency"] for p in rows})
     return {**build_matrix(card, rows, rates), "base_currency": settings.base_currency}
 
@@ -160,10 +169,10 @@ async def find_variants(card_id: str):
 
 
 @router.get("/cards/{card_id}/fetch-status")
-async def card_fetch_status(card_id: str):
-    """Last scraped-fetch outcome per scraped source (null = never fetched)."""
+async def card_fetch_status(card_id: str, variant: str | None = None):
+    """Last scraped-fetch outcome per scraped source (null = never fetched); `variant` = the outcome of fetching that print."""
     await _require_card(card_id)
-    return await fetch_status(get_db(), card_id)
+    return await fetch_status(get_db(), card_id, variant)
 
 
 @router.get("/cards/{card_id}/compare")

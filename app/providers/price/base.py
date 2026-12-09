@@ -37,6 +37,7 @@ class Sale:
     currency: str
     sold_on: date
     title: str
+    variant: str | None = None     # a print other than the base one (Poké Ball, Energy...); None = base print
 
 
 @dataclass

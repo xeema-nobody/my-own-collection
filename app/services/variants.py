@@ -108,3 +108,14 @@ def title_variant(title: str | None) -> str | None:
         if re.search(rf"\b(?:{TITLE_PATTERNS[v]})\b", t, re.I):
             return v
     return None
+
+
+def row_variant_filter(selected: str | None) -> dict | None:
+    """Mongo filter on a stored `variant` for the print selected on the card page: the base print takes rows with no variant or
+    a base one (normal / holofoil), another print only its own rows (reverse is also stored as `reverse`). None = no filter."""
+    if selected is None:
+        return None
+    v = canonical(selected)
+    if v in BASE_PRINT:
+        return {"$in": [None, NORMAL, HOLO]}
+    return {"$in": [v, *[a for a, c in ALIASES.items() if c == v]]}

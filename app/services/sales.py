@@ -23,7 +23,7 @@ async def store_sales(db, card_id: str, sales: list[Sale]) -> int:
     now = datetime.now(timezone.utc)
     ops = [UpdateOne(
         {"card_id": card_id, "source": s.source, "listing_id": s.listing_id},
-        {"$set": {"variant": None, "grade_key": s.grade_key, "price": s.price, "currency": s.currency,
+        {"$set": {"variant": s.variant, "grade_key": s.grade_key, "price": s.price, "currency": s.currency,
                   "title": s.title, "sold_at": _utc(s.sold_on), "kind": "sold", "created_by": "scraper",
                   "fetched_at": now},
          "$setOnInsert": {"first_seen": now}}, upsert=True) for s in sales]

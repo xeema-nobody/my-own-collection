@@ -133,7 +133,7 @@ async def compare_card(db, card_id: str, grading: dict | None = None, variant: s
     if not card:
         return None
     now = datetime.now(timezone.utc)
-    sales = [s async for s in db.sales.find({"card_id": card_id, "sold_at": {
+    sales = [s async for s in db.sales.find({"card_id": card_id, "variant": None, "sold_at": {
         "$gte": now - timedelta(days=settings.sold_window_days), "$lte": now}})]
     it = {"card_id": card_id, "quantity": 1, "variant": variant, "grading": grading}
     best, sources = _resolve_all(card, it, await get_rates(db), sales, now)
@@ -211,7 +211,7 @@ async def valuate_items(db, items: list[dict], as_of: datetime | None = None) ->
         cards = {i: {**c, "latest_price": past.get(i, {})} for i, c in cards.items()}
     since = now - timedelta(days=settings.sold_window_days)
     sales: dict[str, list[dict]] = {}
-    async for s in db.sales.find({"card_id": {"$in": ids}, "sold_at": {"$gte": since, "$lte": now}}):
+    async for s in db.sales.find({"card_id": {"$in": ids}, "variant": None, "sold_at": {"$gte": since, "$lte": now}}):
         sales.setdefault(s["card_id"], []).append(s)
     out = []
     for it in items:

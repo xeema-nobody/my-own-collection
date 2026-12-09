@@ -23,14 +23,14 @@ function AltSummary({ url, sales }: { url?: string | null; sales: any[] }) {
 }
 
 /** Last fetch outcome per scraped source + product match picker. */
-export default function SourceStatus({ cardId, sales = [] }: { cardId: string; sales?: any[] }) {
+export default function SourceStatus({ cardId, sales = [], variant }: { cardId: string; sales?: any[]; variant?: string }) {
   const qc = useQueryClient();
-  const log = useQuery({ queryKey: ["fetch-status", cardId], queryFn: () => api.fetchStatus(cardId) });
+  const log = useQuery({ queryKey: ["fetch-status", cardId, variant ?? ""], queryFn: () => api.fetchStatus(cardId, variant) });
   const match = useQuery({ queryKey: ["match", cardId], queryFn: () => api.cardMatches(cardId) });
   const use = useMutation({
     mutationFn: async (a: { source: string; url: string }) => {
       await api.confirmMatch(cardId, a.source, a.url);
-      await api.fetchCardPrices(cardId, { sources: [a.source], force: true });
+      await api.fetchCardPrices(cardId, { sources: [a.source], force: true, ...(variant ? { variant } : {}) });
     },
     onSettled: () => { refreshCardPrices(qc, cardId); qc.invalidateQueries({ queryKey: ["jobs"] }); },
   });

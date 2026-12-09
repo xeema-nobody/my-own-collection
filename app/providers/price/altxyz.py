@@ -114,7 +114,7 @@ def parse_sold(html: str, card: dict) -> list[Sale]:
     # alt titles name the rarity only for some prints ("Hyper Rare"); filter on it only when they do
     rarity = norm(card.get("rarity"))
     check = any(tile_matches(card, t, False) and rarity in norm(t["title"]) for t in tiles)
-    return [Sale(SOURCE, t["id"], t["grade_key"], t["price"], "USD", t["sold_on"], t["title"])
+    return [Sale(SOURCE, t["id"], t["grade_key"], t["price"], "USD", t["sold_on"], t["title"], card.get("_variant"))
             for t in tiles if tile_matches(card, t, check)]
 
 
@@ -151,9 +151,8 @@ class AltXyzProvider:
             if stop:
                 break
         points = sold_points(sales, SOURCE, today, url)
-        if card.get("_variant"):    # a picked print: its graded prices only; its sales are not the base print's sold list
+        if card.get("_variant"):    # a picked print: its prices and sales carry the variant, the base print never sees them
             points = [{**p, "variant": card["_variant"]} for p in points]
-            sales = []
         if not points:
             return AdapterResult("not_found", sales=sales, url=url,
                                  detail="no graded sold listings for this print")

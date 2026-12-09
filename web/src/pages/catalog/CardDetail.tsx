@@ -1,7 +1,7 @@
 import { QueryError } from "../../components/QueryState";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import PriceChart from "../../components/PriceChart";
 import PriceMatrix from "../../components/PriceMatrix";
@@ -19,12 +19,15 @@ import { usePriceGrade } from "../../lib/priceGrade";
 
 export default function CardDetail() {
   const id = decodeURIComponent(useParams().id!);
-  const card = useQuery({ queryKey: ["card", id], queryFn: () => api.card(id) });
+  const [variant, setVariant] = useState("");
+  const card = useQuery({ queryKey: ["card", id, variant], queryFn: () => api.card(id, variant || undefined), placeholderData: keepPreviousData });
   const matches = useQuery({ queryKey: ["match", id], queryFn: () => api.cardMatches(id) });
   const owned = useQuery({ queryKey: ["owned-values", id], queryFn: () => api.ownedItems(id) });
-  const [variant, setVariant] = useState("");
   const rawCompare = useQuery({ queryKey: ["compare", id, variant], queryFn: () => api.cardCompare(id, variant ? { variant } : {}) });
-  const pg = usePriceGrade(id);
+  const multi = (card.data?.variants?.length ?? 0) > 1;
+  const sel = multi ? (variant || card.data.variants[0]) : undefined;      // the version every block below shows
+  const isBase = !multi || sel === card.data.variants[0];
+  const pg = usePriceGrade(id, sel);
 
   if (card.isLoading) return <p>Loading…</p>;
   if (card.error) return <QueryError q={card} label="Card" />;
@@ -39,28 +42,29 @@ export default function CardDetail() {
           {c.flavor_text && <p className="mt-1 text-sm italic">{c.flavor_text}</p>}</div>
 
         <Section title="Prices" collapsible id="card-prices">
-          <CatalogPrice card={c} />
-          <CardFetch cardId={id} variant={variant || undefined} variantLabel={variant && variant !== c.variants?.[0] ? variantLabel(variant) : undefined} />
           <div className="mb-1 flex flex-wrap items-center gap-3">
-            <h3 className="text-sm font-semibold">Compare sources</h3>
-            {(c.variants?.length ?? 0) > 1 && <SegmentedControl label="Variant" value={variant || c.variants[0]} onChange={setVariant}
+            <h3 className="text-sm font-semibold">Version</h3>
+            {multi && <SegmentedControl label="Version" value={sel} onChange={setVariant}
               options={c.variants.map((v: string) => ({ value: v, label: variantLabel(v) }))} />}
+            {!multi && <span className="text-sm text-muted">{variantLabel(c.variants?.[0])}</span>}
           </div>
           <div className="mb-3">
             {rawCompare.data ? <CompareCopies matches={matches.data} copies={[
-              { label: variant && variant !== c.variants?.[0] ? `Raw copy · ${variantLabel(variant)}` : "Raw copy", row: rawCompare.data },
+              { label: isBase ? "Raw copy" : `Raw copy · ${variantLabel(sel)}`, row: rawCompare.data },
               ...(owned.data?.items ?? []).filter((i: any) => i.grading).map((i: any) =>
                 ({ label: `Owned: ${i.grading.company} ${i.grading.grade} × ${i.quantity}`, row: i }))]} />
               : <p className="text-sm text-muted">Loading…</p>}
           </div>
+          <CatalogPrice card={c} />
+          <CardFetch cardId={id} variant={sel} variantLabel={multi && !isBase ? variantLabel(sel) : undefined} />
           <PriceMatrix pg={pg} />
         </Section>
 
-        <Section title="Sources" collapsible id="card-sources" defaultOpen={location.hash === "#card-sources"}><SourceStatus cardId={id} sales={c.sales ?? []} /></Section>
+        <Section title={multi && !isBase ? `Sources · ${variantLabel(sel)}` : "Sources"} collapsible id="card-sources" defaultOpen={location.hash === "#card-sources"}><SourceStatus cardId={id} sales={c.sales ?? []} variant={sel} /></Section>
 
         <SalesList sales={c.sales ?? []} stats={c.sales_stats ?? []} />
 
-        <Section title="Price history" collapsible id="card-history"><PriceChart cardId={id} pg={pg} /></Section>
+        <Section title={multi && !isBase ? `Price history · ${variantLabel(sel)}` : "Price history"} collapsible id="card-history"><PriceChart cardId={id} pg={pg} /></Section>
 
         <CardCollection card={c} />
         <CardWishlist card={c} />
