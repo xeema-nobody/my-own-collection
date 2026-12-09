@@ -6,8 +6,9 @@ import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
 import RemoveStack from "./RemoveStack";
 import { Badge, Button, Field, Input, MoneyInput, Select } from "../ui";
 import { AFTER_UPLOAD_HINT, MarkAsPublished, REPUBLISH_DONE_HINT, REPUBLISH_FAILED_HINT, REPUBLISH_STATE, afterUpload, useMarkPublished } from "./PublishQueue";
-import { afterListingChange, afterStackChange } from "../../lib/invalidate";
-import { COPY_CONDITIONS, copyCondition } from "../../lib/conditions";
+import { afterListingChange } from "../../lib/invalidate";
+import { copyCondition } from "../../lib/conditions";
+import CopyConditionSelect from "../stack/CopyConditionSelect";
 import { StackSection } from "../stack/StackSection";
 
 export { PLATFORMS, PLATFORM_LABEL };
@@ -83,7 +84,6 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
       notes: d.notes.trim() || null, shipping: d.shipping.trim() === "" ? null : parseEuros(d.shipping) })) }),
     onSuccess: () => { afterListingChange(qc); setEdit(false); },
   });
-  const setCond = useMutation({ mutationFn: (v: string) => api.setCopyCondition(id, copy ?? 1, v), onSuccess: () => afterStackChange(qc) });
   const upd = (i: number, p: Partial<Draft>) => setRows(rows.map((r, j) => j === i ? { ...r, ...p } : r));
   const valid = rows.every((r) => r.price.trim() !== "" && (parseEuros(r.price) ?? -1) >= 0);
   const open = () => { setRows(listings.map(toDraft)); setEdit(true); };
@@ -94,10 +94,7 @@ function CopySale({ id, copy, quantity = 1, name, status: cur, listings, thumbs,
         <h3 className="font-medium">{copy ? `Copy ${copy}` : "Publication"}</h3>
         <Button variant="secondary" size="sm" aria-label={`${edit ? "Cancel" : "Edit listings"}${sfx}`} aria-expanded={edit} onClick={() => edit ? setEdit(false) : open()}>{edit ? "Cancel" : "Edit listings"}</Button>
       </div>
-      {condition && <div className="flex items-center gap-2">
-        <span className="text-xs text-muted">Condition</span>
-        <div className="w-24"><Select aria-label={`Condition${sfx}`} value={condition} onChange={(v) => v !== condition && setCond.mutate(v)} options={COPY_CONDITIONS.map((c) => ({ value: c, label: c }))} /></div>
-        {setCond.error && <span role="alert" className="text-xs text-danger">{(setCond.error as Error).message}</span>}</div>}
+      {condition && <CopyConditionSelect id={id} copy={copy} condition={condition} />}
       {!!thumbs?.length && <div className="flex gap-1" aria-label={`Photos${sfx}`}>
         {thumbs.slice(0, 4).map((t) => <img key={t} src={photoUrl(t, "thumb")} alt="" className="h-12 w-9 rounded border border-line object-cover" />)}
         {thumbs.length > 4 && <span className="self-center text-xs text-muted">+{thumbs.length - 4}</span>}</div>}

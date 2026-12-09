@@ -17,6 +17,7 @@ import SalePanel from "../collection/SalePanel";
 import PhotosPanel from "../collection/PhotosPanel";
 import { Badge, Button } from "../ui";
 import { afterJobChange } from "../../lib/invalidate";
+import CopyConditions from "./CopyConditions";
 import CostSection from "./CostSection";
 import UnitPrice from "./UnitPrice";
 import { StackSection } from "./StackSection";
@@ -54,7 +55,10 @@ export default function StackDrawer({ i, onGone, onPublish }: { i: CollectionRow
       <CostSection i={i} />
       <StackSection label="Places" title="Where"><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></StackSection>
       {i.ownership === "own"
-        ? <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
+        ? <>
+            <p className="rounded border border-line p-3 text-sm text-muted"><Badge tone="accent">Own</Badge> Part of your own collection: it cannot be put on a sale list, published or packed. Move it to Selling first.</p>
+            {!i.grading && i.card?.kind !== "sealed" && i.card?.kind !== "other" && <CopyConditions id={i.id} quantity={i.quantity} condition={i.condition} copy_conditions={i.copy_conditions} />}
+          </>
         : <SalePanel key={i.id} id={i.id} sale={i.sale} quantity={i.quantity} name={i.card?.name ?? "card"} onPublish={onPublish}
             conditions={i.grading || i.card?.kind === "sealed" || i.card?.kind === "other" ? undefined : { condition: i.condition, copy_conditions: i.copy_conditions }} />}
       <PhotosPanel key={`photos-${i.id}`} id={i.id} graded={!!i.grading} quantity={i.quantity} />
