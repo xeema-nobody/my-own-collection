@@ -11,6 +11,12 @@ describe("AddMenu", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
     for (const i of ADD_ITEMS) expect(await screen.findByRole("link", { name: new RegExp(i.label) })).toHaveAttribute("href", i.to);
   });
+  it("Buy a bundle opens the bundle dialog on Singles (?add=bundle)", async () => {
+    renderPage(<AddMenu />);
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("link", { name: /Buy a bundle/ })).toHaveAttribute("href", "/collection/singles?add=bundle");
+    expect(ADD_ITEMS.map((i) => i.label as string)).not.toContain("Bundle purchase");
+  });
 });
 
 describe("JobsPill", () => {

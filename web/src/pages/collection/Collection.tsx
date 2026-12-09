@@ -30,6 +30,7 @@ import StackDrawer from "../../components/stack/StackDrawer";
 import { usePriceFetchJob } from "../../lib/fetchJob";
 import BundleSale from "../../components/bundle/BundleSale";
 import BundlePurchase from "../../components/bundle/BundlePurchase";
+import BundleBuy from "../../components/bundle/BundleBuy";
 import { useGame } from "../../lib/game";
 import BulkRemoveDrawer from "../../components/BulkRemoveDrawer";
 import ListingPackDrawer from "../../components/collection/ListingPackDrawer";
@@ -56,6 +57,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [sealedOpen, setSealedOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
+  const [buyOpen, setBuyOpen] = useState(false);
   const [view, setView] = useStoredState("collection.view", "table", VIEWS);
   const { f, set, dir, sortBy: sort } = useListState(COLLECTION_DEFAULTS, (s, o) => o ? (o as "asc" | "desc") : DEFAULT_DESC.includes(s) ? "desc" : "asc");
   const [sel, setSel] = useState<any>(null);
@@ -66,6 +68,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
   const otherView = kind === "other";
   useAddFlag("sealed", () => setSealedOpen(true), kind === "sealed");
   useAddFlag("other", () => setOtherOpen(true), kind === "other");
+  useAddFlag("bundle", () => setBuyOpen(true), kind === "singles");
   useAddFlag("scan", () => setPhoneOpen(true), kind === "singles" || kind === "slabs");
   const cardView = kind === "slabs" || kind === "singles";
   const facets = useQuery({ queryKey: ["collection", "facets", kind, f.ownership], queryFn: () => api.collectionFacets(kind, f.ownership), ...cached });
@@ -211,6 +214,7 @@ export default function Collection({ kind = "singles" }: { kind?: ListKind }) {
       {bundleBuyOpen && <BundlePurchase open rows={pickedIds.map((id) => ({ id, quantity: info.current.get(id)?.quantity ?? 1, name: info.current.get(id)?.name ?? id,
         card_id: info.current.get(id)?.card_id, manual: info.current.get(id)?.manual }))}
         onClose={() => setBundleBuyOpen(false)} onDone={() => setPicked(new Set())} />}
+      {buyOpen && <BundleBuy open onClose={() => setBuyOpen(false)} />}
       <ListingPackDrawer ids={packIds} open={packOpen} onClose={() => setPackOpen(false)} />
       <Drawer open={bulkOpen} onClose={() => { setBulkOpen(false); if (bulk.isSuccess) setPicked(new Set()); }} title={`Edit cost & type · ${picked.size} stack${picked.size === 1 ? "" : "s"}`}>
         <AcquiredForm bulk busy={bulk.isPending} submitLabel={`Apply to ${picked.size}`} onSubmit={(p) => bulk.mutate(p)} />

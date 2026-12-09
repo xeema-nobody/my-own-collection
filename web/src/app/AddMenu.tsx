@@ -9,7 +9,7 @@ export const ADD_ITEMS = [
   { label: "Add a sealed product", hint: "opens the Add sealed product dialog", to: "/collection/sealed?add=sealed" },
   { label: "Add an other item", hint: "opens the Add item dialog", to: "/collection/others?add=other" },
   { label: "Scan with the phone", hint: "opens the QR code to scan with the phone", to: "/collection/singles?add=scan" },
-  { label: "Bundle purchase", hint: "select 2+ stacks on Singles or Slabs", to: "/collection/singles" },
+  { label: "Buy a bundle", hint: "cards bought together for one price", to: "/collection/singles?add=bundle" },
 ] as const;
 
 export default function AddMenu() {
