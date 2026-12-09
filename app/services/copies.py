@@ -136,6 +136,31 @@ def condition_patch(item: dict, removed: set[int] = frozenset()) -> tuple[dict, 
     return {}, ({"copy_conditions": ""} if item.get("copy_conditions") else {})
 
 
+def conditions_of_copies(item: dict, numbers) -> list[str | None]:
+    """The conditions of these copies, in the order given."""
+    cur = conditions(item)
+    return [cur.get(n, item.get("condition")) for n in numbers]
+
+
+def appended_patch(target: dict, new_conditions: list[str | None]) -> tuple[dict, dict]:
+    """(`$set`, `$unset`) of `copy_conditions` on `target` after copies with these conditions were appended after
+    `target["quantity"]`. An entry equal to the target's own condition (or None) is not stored."""
+    base, qty = target.get("condition"), target.get("quantity") or 1
+    out = dict(target.get("copy_conditions") or {})
+    for i, c in enumerate(new_conditions, 1):
+        if c and c != base:
+            out[str(qty + i)] = c
+    if out:
+        return {"copy_conditions": out}, {}
+    return {}, ({"copy_conditions": ""} if target.get("copy_conditions") else {})
+
+
+def fresh_conditions(base: str | None, conditions_: list[str | None]) -> dict[str, str] | None:
+    """`copy_conditions` of a NEW stack (stack condition `base`) holding copies with these conditions."""
+    out = {str(n): c for n, c in enumerate(conditions_, 1) if c and c != base}
+    return out or None
+
+
 def item_ids(stack_id: str, copy: int) -> list[str]:
     """Queue `item_id` forms of one copy: canonical `<stack>#<copy>`; copy 1 also matches the old bare stack id."""
     return [stack_id, f"{stack_id}#1"] if copy == 1 else [f"{stack_id}#{copy}"]

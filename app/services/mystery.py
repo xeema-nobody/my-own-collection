@@ -19,7 +19,7 @@ from app.config import TCG_NAMES
 from app.db.models import CollectionIn, MysteryCreateIn, MysteryPatch, MysteryPick, MysteryProposeIn, MysterySettings, OtherIn
 from app.game import current, gf, stamp
 from app.services import collection as coll
-from app.services import deck_cards, others, placement, valuation_cache
+from app.services import copies as copies_svc, deck_cards, others, placement, valuation_cache
 from app.services import mystery_pick as mp
 from app.services import photos as photos_svc
 from app.services.listing_pack import with_footer
@@ -29,7 +29,7 @@ CONFIG_ID = "mystery"
 CATEGORY = "Trading card lots"
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "mystery"
 OPEN_STATES = ("active", "listed")           # states in which the contents / price may change
-SNAP_DROP = ("sale", "placements")           # a stack comes back unplaced and not for sale
+SNAP_DROP = ("sale", "placements", "copy_conditions")   # a stack comes back unplaced, not for sale, with one condition
 
 
 def oid(id_: str) -> ObjectId:
@@ -125,8 +125,11 @@ async def _shrink(db, source: str, it_id: str, qty: int) -> None:
     if left <= 0:
         await col.delete_one({"_id": it["_id"]})
     else:
-        await col.update_one({"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": now,
-                                                           "placements": placement.take(it["quantity"], it.get("placements"), qty)[0]}})
+        c_set, c_unset = (copies_svc.condition_patch(it, set(range(left + 1, it["quantity"] + 1)))
+                          if source == "collection" else ({}, {}))
+        await col.update_one({"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": now, **c_set,
+                                                           "placements": placement.take(it["quantity"], it.get("placements"), qty)[0]},
+                                                  **({"$unset": c_unset} if c_unset else {})})
 
 
 async def _move_in(db, product_id: ObjectId, picks: list[MysteryPick], pool: list[dict]) -> None:

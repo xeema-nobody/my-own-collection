@@ -41,9 +41,13 @@ async def _run(moves: list[OwnershipMove], to: str, one) -> dict:
             "copies": sum(r.get("moved", 0) for r in results if r["ok"]), "results": results}
 
 
-def _fresh(it: dict, key: str, qty: int, now: datetime) -> dict:
-    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key", "placements")}
-    return {**doc, "stack_key": key, "quantity": qty, "created_at": now, "updated_at": now}
+def _fresh(it: dict, key: str, qty: int, now: datetime, conds: list | None = None) -> dict:
+    """New stack for moved copies. `copy_conditions` is numbered for the SOURCE stack, so it is never copied: the
+    new stack gets the overrides of the copies that actually moved (`conds`, in order)."""
+    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key", "placements", "copy_conditions")}
+    fresh = copies_svc.fresh_conditions(it.get("condition"), conds or [])
+    return {**doc, **({"copy_conditions": fresh} if fresh else {}), "stack_key": key, "quantity": qty,
+            "created_at": now, "updated_at": now}
 
 
 # ---- collection stacks -------------------------------------------------------
@@ -76,14 +80,19 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
     if whole and twin is None:
         await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"ownership": to, "stack_key": key, "updated_at": now}})
         return {"moved": qty, "stack_id": m.id}
+    moved = list(range(it["quantity"] - qty + 1, it["quantity"] + 1))      # the top copies leave
+    conds = copies_svc.conditions_of_copies(it, moved)
     if twin is None:
         target = (await db.collection_items.insert_one(
-            _fresh(it, key, qty, now) | {"ownership": to, "placements": taken})).inserted_id
+            _fresh(it, key, qty, now, conds) | {"ownership": to, "placements": taken})).inserted_id
     else:
         merged, _ = acquisition.weighted_merge(twin.get("acquired"), it.get("acquired"), twin["quantity"], qty)
-        await db.collection_items.update_one({"_id": twin["_id"]}, {
-            "$inc": {"quantity": qty}, "$set": {"acquired": merged, "updated_at": now,
-                                                 "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty)}})
+        c_set, c_unset = copies_svc.appended_patch(twin, conds)         # they become the twin's copies after its own
+        upd = {"$inc": {"quantity": qty}, "$set": {"acquired": merged, "updated_at": now, **c_set,
+                                                    "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty)}}
+        if c_unset:
+            upd["$unset"] = c_unset
+        await db.collection_items.update_one({"_id": twin["_id"]}, upd)
         before = acquisition.norm(twin.get("acquired"))
         if merged != before:
             await acquisition.log_edit(db, twin, "merge", before, merged)
@@ -95,9 +104,11 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
         await db.photos.update_many({"stack_id": m.id}, {"$set": {"stack_id": str(target)}})
         await db.collection_items.delete_one({"_id": it["_id"]})
     else:
+        c_set, c_unset = copies_svc.condition_patch(it, set(moved))
         await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
-            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl}})
-        await copies_svc.drop(db, m.id, it["quantity"], set(range(it["quantity"] - qty + 1, it["quantity"] + 1)))   # top copies' photos
+            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl, **c_set},
+            **({"$unset": c_unset} if c_unset else {})})
+        await copies_svc.drop(db, m.id, it["quantity"], set(moved))   # top copies' photos
     return {"moved": qty, "stack_id": str(target)}
 
 

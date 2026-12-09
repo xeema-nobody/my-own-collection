@@ -205,9 +205,11 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
             await db.collection_items.delete_one({"_id": it["_id"]})
             await db.photos.delete_many({"stack_id": str(it["_id"])})
         else:
+            c_set, c_unset = copies_svc.condition_patch(it, set(range(left + 1, it["quantity"] + 1)))   # deck cards keep no condition
             await db.collection_items.update_one(
-                {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": datetime.now(timezone.utc),
-                                              "placements": placement.trim(it["quantity"], it.get("placements"), left)}})
+                {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": datetime.now(timezone.utc), **c_set,
+                                              "placements": placement.trim(it["quantity"], it.get("placements"), left)},
+                                     **({"$unset": c_unset} if c_unset else {})})
             await copies_svc.drop(db, str(it["_id"]), it["quantity"], set(range(left + 1, it["quantity"] + 1)))   # top copies' photos
     finally:
         valuation_cache.bump()
