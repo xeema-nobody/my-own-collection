@@ -232,13 +232,20 @@
         location.href = NEW_URL;
         return;
       }
-      del.click();
+      // The item page is server-rendered: the Delete button is visible before the page's scripts are attached, and an early click
+      // does nothing (live 2026-12-09: no modal after the click, a manual click later worked). So wait a moment first, and click
+      // again (it only opens the modal, never deletes) until the confirmation modal shows.
+      await sleep(2000);
       await bg({ t: "save", patch: { deleteClicked: true } });
-      let ok = null;                                                           // the modal opens a moment after the click
-      for (let w = 0; w < 10 && !ok; w++) {
-        try { ok = R.confirmDeleteDialog(document); }
-        catch (e) { if (!/did not open/.test(e.message) || w === 9) throw e; await sleep(500); }
+      let ok = null;
+      for (let attempt = 0; attempt < 4 && !ok; attempt++) {
+        R.findDeleteButton(document).click();                     // looked up again: hydration may have replaced the node
+        for (let w = 0; w < 8 && !ok; w++) {                                   // the modal opens a moment after the click
+          try { ok = R.confirmDeleteDialog(document); }
+          catch (e) { if (!/did not open/.test(e.message)) throw e; await sleep(500); }
+        }
       }
+      if (!ok) throw new R.Guard("delete confirmation dialog did not open");
       ok.click();                                                              // only this modal's Delete; any other dialog throws
       const secs = Math.round(rand(R.GONE_WAIT_S[0], R.GONE_WAIT_S[1]));
       await bg({ t: "save", patch: { step: "waitgone", goneAt: Date.now() + secs * 1000 } });
