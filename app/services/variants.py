@@ -4,8 +4,8 @@ Canonical keys: normal, holofoil, reverseHolofoil, pokeBall, masterBall. Catalog
 spell the reverse print `reverse` (TCGdex flag); `canonical()` folds that onto `reverseHolofoil`.
 """
 
-NORMAL, HOLO, REVERSE, POKE_BALL, MASTER_BALL = "normal", "holofoil", "reverseHolofoil", "pokeBall", "masterBall"
-LABELS = {NORMAL: "Normal", HOLO: "Holo", REVERSE: "Reverse Holo", POKE_BALL: "Poké Ball", MASTER_BALL: "Master Ball"}
+NORMAL, HOLO, REVERSE, POKE_BALL, MASTER_BALL, ENERGY = "normal", "holofoil", "reverseHolofoil", "pokeBall", "masterBall", "energy"
+LABELS = {NORMAL: "Normal", HOLO: "Holo", REVERSE: "Reverse Holo", POKE_BALL: "Poké Ball", MASTER_BALL: "Master Ball", ENERGY: "Energy"}
 ALIASES = {"reverse": REVERSE}
 # A source slot without a variant (`_`) describes the base print: these variants may use it unflagged.
 BASE_PRINT = {None, NORMAL, HOLO}
@@ -23,7 +23,9 @@ def is_base_print(variant: str | None, card_variants: list | None = None) -> boo
 # PriceCharting tags a print in the title: `Lampent [Reverse] #17`, `[Poke Ball]`, `[Master Ball]` (verified live 2026-12-06 on
 # White Flare, Black Bolt, Prismatic Evolutions). Other tags (`[Poster Holo]`, `[Cosmos Holo]`, `[Metal]`) are different prints, not ours.
 TAGS = {"reverse": REVERSE, "reverse holo": REVERSE, "reverse holofoil": REVERSE, "poke ball": POKE_BALL, "pokeball": POKE_BALL,
-        "master ball": MASTER_BALL, "masterball": MASTER_BALL}
+        "master ball": MASTER_BALL, "masterball": MASTER_BALL,
+        # Ascended Heroes (me2pt5) titles: `Raichu [Ball] #56` (Poké Ball pattern), `Raichu [Energy] #56` (Energy pattern)
+        "ball": POKE_BALL, "energy": ENERGY}
 
 
 def tag_variant(title: str | None) -> str | None:
@@ -42,7 +44,7 @@ def label(variant: str | None) -> str:
     return LABELS.get(canonical(variant) or "", variant or "Normal")
 
 
-ORDER = (NORMAL, HOLO, REVERSE, POKE_BALL, MASTER_BALL)
+ORDER = (NORMAL, HOLO, REVERSE, POKE_BALL, MASTER_BALL, ENERGY)
 
 
 def union(catalog: list | None, found: dict | None) -> list[str]:
@@ -70,3 +72,17 @@ def with_set_variants(catalog: list | None, set_id: str | None) -> list[str]:
     if (set_id or "").split(":")[-1] not in BALL_SETS or REVERSE not in {canonical(v) for v in base}:
         return base
     return union(base, {POKE_BALL: None, MASTER_BALL: None})
+
+
+# Ascended Heroes (me2pt5): its catalog source lists no variants at all, but PriceCharting (verified 2026-12-09 on Raichu #56) has a
+# plain print plus `[Ball]` and `[Energy]` pattern prints for the commons / uncommons. Static default so they can be picked before
+# "Find variants" has run; discovery from the search page (tags above) still adds whatever else exists.
+PATTERN_SETS = {"me2pt5": ((POKE_BALL, ENERGY), frozenset({"Common", "Uncommon"}))}
+
+
+def with_pattern_variants(catalog: list | None, set_id: str | None, rarity: str | None) -> list[str]:
+    """Catalog variants plus the pattern prints of PATTERN_SETS for a card of that rarity (a card with no variants starts at `normal`)."""
+    rule = PATTERN_SETS.get((set_id or "").split(":")[-1])
+    if not rule or rarity not in rule[1]:
+        return list(catalog or [])
+    return union(list(catalog or []) or [NORMAL], {v: None for v in rule[0]})

@@ -158,3 +158,13 @@ def test_ball_sets_add_ball_variants_only_to_cards_with_a_reverse():
     assert with_set_variants(["holofoil"], "sv8pt5") == ["holofoil"]            # ex / full art: no reverse, no ball
     assert with_set_variants(["normal", "reverseHolofoil"], "sv9") == ["normal", "reverseHolofoil"]
     assert with_set_variants(None, "sv8pt5") == []
+
+
+def test_ascended_heroes_ball_and_energy_tags_and_static_patterns():
+    from app.services.variants import with_pattern_variants
+    assert tag_variant("Raichu [Ball] #56") == "pokeBall" and tag_variant("Raichu [Energy] #56") == "energy"
+    assert tag_variant("Raichu #56") is None and label("energy") == "Energy"
+    assert with_pattern_variants([], "me2pt5", "Common") == ["normal", "pokeBall", "energy"]
+    assert with_pattern_variants(None, "pokemon:me2pt5", "Uncommon") == ["normal", "pokeBall", "energy"]
+    assert with_pattern_variants([], "me2pt5", "Double Rare") == []             # ex / rares: left to discovery
+    assert with_pattern_variants(["normal"], "sv9", "Common") == ["normal"]
