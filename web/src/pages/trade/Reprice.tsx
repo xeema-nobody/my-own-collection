@@ -13,10 +13,14 @@ import { Badge, Button, EmptyState, Input, MoneyInput, Pagination, Section, Sele
 const euros = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const key = (r: RepriceRow) => `${r.item_id}:${r.copy ?? 1}:${r.platform}`;
 
-type SortKey = "name" | "platform" | "asking" | "market" | "pc" | "avg" | "change" | "pcChange" | "suggested" | "fetched" | "sold";
+/** The reference price the suggestion is built on (PriceCharting, else the market headline) and its gap to the asking price. */
+const ref = (r: RepriceRow) => r.pricecharting?.value ?? r.market;
+const delta = (r: RepriceRow) => (r.pricecharting ? r.pc_change_pct ?? null : r.change_pct);
+
+type SortKey = "name" | "platform" | "asking" | "market" | "avg" | "change" | "suggested" | "fetched" | "sold";
 const SORT_VAL: Record<SortKey, (r: RepriceRow) => string | number | null> = {
-  name: (r) => (r.name ?? "").toLowerCase(), platform: (r) => r.platform, asking: (r) => r.asking_price, market: (r) => r.market,
-  pc: (r) => r.pricecharting?.value ?? null, avg: (r) => r.sold_avg?.avg ?? null, change: (r) => r.change_pct, pcChange: (r) => r.pc_change_pct ?? null, suggested: (r) => r.suggested,
+  name: (r) => (r.name ?? "").toLowerCase(), platform: (r) => r.platform, asking: (r) => r.asking_price, market: (r) => ref(r),
+  avg: (r) => r.sold_avg?.avg ?? null, change: (r) => delta(r), suggested: (r) => r.suggested,
   fetched: (r) => r.fetched ?? null,
   sold: (r) => r.last_sold?.price_base ?? null };
 
@@ -56,7 +60,7 @@ export default function Reprice() {
   const [size, setSize] = useState(50);
   const all = t.data?.rows ?? [];
   const threshold = t.data?.threshold_pct ?? 5;
-  const isBig = (r: RepriceRow) => r.change_pct !== null && Math.abs(r.change_pct) >= threshold;
+  const isBig = (r: RepriceRow) => { const d = delta(r); return d !== null && Math.abs(d) >= threshold; };
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const lo = min ? parseEuros(min, { positive: true }) : null, hi = max ? parseEuros(max, { positive: true }) : null;
@@ -100,7 +104,7 @@ export default function Reprice() {
                 title="Updates the confirmed prices on Vinted, one by one">Update all on Vinted ({pending.length})</Button>}
           <Button variant="secondary" size="sm" disabled={run.isPending} onClick={() => run.mutate()}><RefreshCw size={12} />Check now</Button></div>}>
         <p className="mb-3 text-sm text-muted">
-          Suggested price = PriceCharting + {t.data?.markup_pct ?? 10} % (market if PriceCharting has none; ≈ = base print price, no price for this variant). Δ = that price vs your asking price; inbox alerts still follow Market Δ. Confirm saves the new asking price here only; nothing is sent to a marketplace.
+          Suggested price = PriceCharting + {t.data?.markup_pct ?? 10} % (market if PriceCharting has none; ≈ = base print price, no price for this variant). Market = that reference price (a smaller "market" line appears when the headline market differs). Δ = it vs your asking price; inbox alerts still follow the market headline. Confirm saves the new asking price here only; nothing is sent to a marketplace.
           Update the platform afterwards ("Update on Vinted" has its own confirm).
         </p>
         <QueryError q={t} label="Reprice table" />
@@ -118,15 +122,15 @@ export default function Reprice() {
             <div className="w-36"><Select aria-label="Platform" value={platform} onChange={f(setPlatform)} allLabel="All platforms" options={platforms.map((v) => ({ value: v, label: v }))} /></div>
             <div className="w-44"><Select aria-label="Status" value={status} onChange={f(setStatus)} allLabel="Any status"
               options={[{ value: "big", label: `Moved ≥ ${threshold}%` }, { value: "update", label: "Needs platform update" }, { value: "noprice", label: "No market price" }]} /></div>
-            <MoneyInput aria-label="Asking min" className="w-24" placeholder="Min €" value={min} onChange={f(setMin)} />
-            <MoneyInput aria-label="Asking max" className="w-24" placeholder="Max €" value={max} onChange={f(setMax)} />
+            <div className="w-24"><MoneyInput aria-label="Asking min" placeholder="Min €" value={min} onChange={f(setMin)} /></div>
+            <div className="w-24"><MoneyInput aria-label="Asking max" placeholder="Max €" value={max} onChange={f(setMax)} /></div>
             {dirty && <Button variant="ghost" size="sm" onClick={() => { setQ(""); setSet(""); setPlatform(""); setStatus(""); setMin(""); setMax(""); setPage(1); }}>Clear filters</Button>}
           </div>)}
         {all.length > 0 && rows.length === 0 && <EmptyState title="No match">No listed card matches these filters.</EmptyState>}
         {rows.length > 0 && (
           <Table>
             <THead>
-              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["pc", "PriceCharting", true], ["avg", "Sold avg", true], ["pcChange", "PriceCharting Δ", true], ["change", "Market Δ", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
+              {([["name", "Card"], ["platform", "Platform"], ["asking", "Asking", true], ["market", "Market", true], ["avg", "Sold avg", true], ["change", "Δ vs asking", true], ["fetched", "Fetched"], ["suggested", "Suggested"], ["sold", "Last sold"]] as [SortKey, string, boolean?][]).map(([k, label, num]) =>
                 <SortTh key={k} label={label} num={num} active={sort?.by === k} dir={sort?.dir ?? "asc"} onSort={() => sortBy(k)} />)}
               <Th>{""}</Th></THead>
             <tbody>
@@ -139,12 +143,12 @@ export default function Reprice() {
                       <div className="text-xs text-muted">{r.set} {r.number}{r.grade_key !== "raw" ? ` · ${r.grade_key}` : ""}{r.quantity > 1 ? ` · copy ${r.copy ?? 1} of ${r.quantity}` : ""}</div></Td>
                     <Td>{r.url ? <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">{r.platform}</a> : r.platform}</Td>
                     <Td num>{money(r.asking_price, r.currency)}</Td>
-                    <Td num>{r.market === null ? <span className="text-muted">no price</span> : money(r.market)}</Td>
-                    <Td num className="whitespace-nowrap">{r.pricecharting ? <>{r.pricecharting.estimated ? "≈ " : ""}{money(r.pricecharting.value)}</> : <span className="text-muted">—</span>}
-                      </Td>
+                    <Td num className="whitespace-nowrap">{ref(r) === null ? <span className="text-muted">no price</span>
+                      : <>{r.pricecharting?.estimated ? "≈ " : ""}{money(ref(r)!)}
+                        {r.pricecharting && r.market !== null && r.market !== r.pricecharting.value &&
+                          <div className="text-xs text-muted" title="Headline market price (another source)">market {money(r.market)}</div>}</>}</Td>
                     <Td num className="whitespace-nowrap">{r.sold_avg ? <>{money(r.sold_avg.avg)} <span className="text-xs text-muted" title="Newest sold comps averaged">({r.sold_avg.n})</span></> : <span className="text-muted">—</span>}</Td>
-                    <Td num>{r.pc_change_pct == null ? "—" : <span className={Math.abs(r.pc_change_pct) >= threshold ? "text-warn" : "text-muted"}>{r.pc_change_pct > 0 ? "+" : ""}{r.pc_change_pct}%</span>}</Td>
-                    <Td num>{r.change_pct === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{r.change_pct > 0 ? "+" : ""}{r.change_pct}%</span>}</Td>
+                    <Td num>{delta(r) === null ? "—" : <span className={big ? "text-warn" : "text-muted"}>{delta(r)! > 0 ? "+" : ""}{delta(r)}%</span>}</Td>
                     <Td className="whitespace-nowrap text-xs text-muted" title="When the price behind Market was last fetched">{r.fetched ? fetchedLabel({ fetched_at: r.fetched.includes("T") ? r.fetched : null, observed_on: r.fetched.includes("T") ? null : r.fetched }) : "—"}</Td>
                     <Td><MoneyInput aria-label={`Suggested ${r.name} ${r.platform}${r.quantity > 1 ? ` copy ${r.copy ?? 1}` : ""}`} className="w-24" value={value(r)} placeholder="price"
                       onChange={(v) => setEdits((x) => ({ ...x, [key(r)]: v }))} /></Td>

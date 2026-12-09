@@ -24,8 +24,8 @@ describe("Reprice page", () => {
     expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
     await userEvent.click(screen.getByRole("button", { name: "Asking" }));
     expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
-    await userEvent.click(screen.getByRole("button", { name: "PriceCharting" }));
-    expect(names()[0]).toBe("Alpha");
+    await userEvent.click(screen.getByRole("button", { name: "Market" }));
+    expect(names()[2]).toBe("Alpha");   // reference = PriceCharting 1.33 for Alpha, market 5.00 for the others: highest first
   });
 
   it("Fetched column shows the fetch day and sorts, rows without it last", async () => {
