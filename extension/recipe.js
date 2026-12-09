@@ -250,10 +250,34 @@
     return findDeleteButton(doc);
   }
 
+  /** Modal without a dialog role: a shown "Delete" button inside the smallest ancestor that is short, says "delete item" + "not sold"
+   * and also holds a "Cancel" button. The owner's page-level Delete never qualifies (its ancestors are long and have no Cancel). */
+  function looseDeleteModal(doc) {
+    let best = null, bestLen = Infinity;
+    for (const b of buttonsOf(doc)) {
+      if (textOf(b).toLowerCase() !== "delete" || !isShown(b)) continue;
+      let n = b.parentElement;
+      for (let up = 0; n && up < 8; up++, n = n.parentElement) {
+        const t = textOf(n).toLowerCase();
+        if (t.length > 300) break;
+        if (t.includes("delete item") && t.includes("not sold") && buttonsOf(n).some((x) => textOf(x).toLowerCase() === "cancel")) {
+          if (t.length < bestLen) { best = b; bestLen = t.length; }   // the smallest container is the modal itself, not a page wrapper
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
   /** The open "Delete item?" modal: text must contain "delete item" and "not sold"; returns its Delete button (never Cancel). */
   function confirmDeleteDialog(doc) {
     const dlgs = [...doc.querySelectorAll(DLG)].filter(isShown);
-    if (!dlgs.length) throw new Guard("delete confirmation dialog did not open");
+    if (!dlgs.length) {
+      // Vinted's modal is not always marked role=dialog (live 2026-12-09: it opened but was not found): fall back to its text.
+      const hit = looseDeleteModal(doc);
+      if (hit) return hit;
+      throw new Guard("delete confirmation dialog did not open");
+    }
     const dlg = dlgs.find((d) => { const t = textOf(d).toLowerCase(); return t.includes("delete item") && t.includes("not sold"); });
     if (!dlg) throw new Guard(`unexpected dialog after Delete: "${textOf(dlgs[0]).slice(0, 80)}"`);
     const btn = buttonsOf(dlg).find((b) => textOf(b).toLowerCase() === "delete");
