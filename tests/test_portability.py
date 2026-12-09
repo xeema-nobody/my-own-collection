@@ -121,3 +121,22 @@ async def test_import_endpoint_streams_with_cap(db, monkeypatch):
         r = await c.post("/api/collection/import", content=b"x" * 101,
                          headers={"content-length": "5"})   # lying header: the stream cap still applies
         assert r.status_code in (413, 400)
+
+
+async def test_csv_writes_one_row_per_condition_and_round_trips_by_condition(db):
+    """Step 22C: a stack with per-copy conditions exports one CSV row per condition; import makes one stack per condition."""
+    await seed(db)
+    await db.collection_items.update_one({"card_id": "pokemon:a-1", "condition": "NM"},
+                                         {"$set": {"quantity": 4, "copy_conditions": {"2": "EX", "4": "EX"}}})
+    items = await pf.export_items(db)
+    raw = (await pf.to_csv(db, items)).encode()
+    rows = [r for r in pf.parse(raw, "csv") if r["card_id"] == "pokemon:a-1"]
+    got = sorted((r["condition"], int(r["quantity"])) for r in rows if r["condition"] in ("NM", "EX"))
+    assert ("EX", 2) in got and ("NM", 2) in got
+    await db.collection_items.delete_many({})
+    res = await pf.import_items(db, pf.parse(raw, "csv"))
+    assert res["errors"] == []
+    stacks = {(d["card_id"], d["condition"]): d["quantity"] async for d in db.collection_items.find()}
+    assert stacks[("pokemon:a-1", "NM")] == 2 and stacks[("pokemon:a-1", "EX")] == 2
+    assert sum(q for (cid, _), q in stacks.items() if cid == "pokemon:a-1") == 4 + sum(
+        q for (cid, c), q in stacks.items() if cid == "pokemon:a-1" and c not in ("NM", "EX"))

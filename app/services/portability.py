@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.services import valuation_cache
 from app.db.models import CollectionIn
 from app.services import acquisition
+from app.services import copies as copies_svc
 from app.services import slab
 from app.services.collection import stack_key
 
@@ -26,6 +27,8 @@ def _item_row(d: dict) -> dict:
                                  "quantity", "acquired", "notes")}
     row["ownership"] = "own" if d.get("ownership") == "own" else "selling"
     row["tags"] = d.get("tags") or []
+    if d.get("copy_conditions"):          # CSV splits the stack per condition; import ignores the key (stacks are per condition)
+        row["copy_conditions"] = d["copy_conditions"]
     row["created_at"] = d["created_at"].isoformat() if d.get("created_at") else None
     return row
 
@@ -41,6 +44,21 @@ def to_json(items: list[dict]) -> str:
                       ensure_ascii=False, indent=1)
 
 
+def _per_condition(items: list[dict]):
+    """(item, condition, copies): one entry per condition of a stack, so per-copy conditions survive a CSV round trip as
+    separate stacks (same key rule as the Cardmarket sheet). A stack without overrides stays one row."""
+    for i in items:
+        if not i.get("copy_conditions"):
+            yield i, i["condition"], i["quantity"]
+            continue
+        counts: dict[str | None, int] = {}
+        for cond in copies_svc.conditions({"quantity": i["quantity"], "condition": i["condition"],
+                                           "copy_conditions": i["copy_conditions"]}).values():
+            counts[cond] = counts.get(cond, 0) + 1
+        for cond, n in counts.items():
+            yield i, cond, n
+
+
 async def to_csv(db, items: list[dict]) -> str:
     ids = list({i["card_id"] for i in items})
     cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": ids}},
@@ -48,13 +66,13 @@ async def to_csv(db, items: list[dict]) -> str:
     out = io.StringIO()
     w = csv.DictWriter(out, CSV_COLUMNS, lineterminator="\n")
     w.writeheader()
-    for i in items:
+    for i, cond, qty in _per_condition(items):
         c, g, a = cards.get(i["card_id"], {}), i["grading"] or {}, i["acquired"] or {}
         w.writerow({
             "card_id": i["card_id"], "name": c.get("name"), "set": (c.get("set") or {}).get("name"),
             "number": c.get("number"), "variant": i["variant"], "language": i["language"],
-            "condition": i["condition"], "grade_company": g.get("company"), "grade": g.get("grade"),
-            "cert_number": g.get("cert_number"), "quantity": i["quantity"],
+            "condition": cond, "grade_company": g.get("company"), "grade": g.get("grade"),
+            "cert_number": g.get("cert_number"), "quantity": qty,
             "acquired_type": a.get("type"), "acquired_price": a.get("price"), "acquired_currency": a.get("currency"),
             "acquired_date": a.get("date"), "acquired_source": a.get("source"),
             "notes": i["notes"], "tags": ";".join(i["tags"]), "ownership": i.get("ownership") or "selling"})
