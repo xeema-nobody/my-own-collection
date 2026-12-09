@@ -1,6 +1,6 @@
 # Step 22: copy-condition follow-ups and "Buy a bundle" (add and price in one go)
 
-**Status:** planned 2026-12-09, nothing of Part A / Part B built yet. Section 3 ("What exists") describes what is already built and live.
+**Status:** **built 2026-12-09** (22A-22I, nothing skipped; deviations and numbers in section 13). Sections 1-12 are the spec as planned; section 3 ("What exists") describes the state BEFORE this step (checked 2026-12-09).
 **Rules that apply:** trunk-based on `main` (CLAUDE.md), tests first for every money rule and every API, run only the affected tests while working (`scripts/test.sh`, `scripts/test.sh fe <files relative to web/>`), `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing price = `None` never 0, FE uses the UI kit and theme tokens only.
 
 ## 1. The request (user, 2026-12-08 / 09)
@@ -135,17 +135,17 @@ Card not in the catalog (422 row error); sealed / other card id (422, G2); quant
 ## 8. Work plan (build in this order, tests first, one small commit per item, on `main`)
 
 Part A
-- **22A Fix the move paths (F1, F2, F3).** Pure helpers + `ownership_move`, `deck_cards.move_to_deck`, `mystery` changes of section 6.2. Tests (`tests/test_copy_condition_moves.py`): partial move of top copies with mixed conditions to a fresh stack, to a twin, whole stack to a twin (numbers appended after the twin's), source renumbered / pruned, deck move prunes, mystery snapshot drops `copy_conditions`, no stale override survives a later `+1 copy`.
-- **22B Own stacks condition select (F4).** `CopyConditionSelect`, `CopyConditions`, drawer wiring, tests.
-- **22C (optional) CSV export per condition (F5).**
+- [x] **22A Fix the move paths (F1, F2, F3).** Pure helpers + `ownership_move`, `deck_cards.move_to_deck`, `mystery` changes of section 6.2. Tests (`tests/test_copy_condition_moves.py`): partial move of top copies with mixed conditions to a fresh stack, to a twin, whole stack to a twin (numbers appended after the twin's), source renumbered / pruned, deck move prunes, mystery snapshot drops `copy_conditions`, no stale override survives a later `+1 copy`.
+- [x] **22B Own stacks condition select (F4).** `CopyConditionSelect`, `CopyConditions`, drawer wiring, tests.
+- [x] **22C (optional) CSV export per condition (F5).**
 
 Part B
-- **22D Models + pure maths.** `BundleNewItemIn`, `BundlePurchaseIn` validator (items / new_items / total xor percent / ownership), `percent -> total` helper (`round_half_up`, integer maths), `pct_of` helper. Tests for the four worked examples of 7.1 and the validators.
-- **22E Plan / preview for new items.** `plan_purchase` with `new_items` (virtual valuation, `joins`, per-row `market_pct`, bundle `percent`), errors per 7.4. Tests (API level through `/purchase/preview`).
-- **22F Apply.** `buy` creates the stacks with cost, ownership, merge rule, member record, partial failure. Tests (`tests/test_bundles_new_items.py`), plus the `Trade > Bought` check.
-- **22G Fetch missing prices for not-owned cards** (`card_ids` mode if needed). Tests.
-- **22H FE dialog `BundleBuy.tsx`, Add menu entry, `?add=bundle`, api calls and types (`lib/api/collection.ts`), tests** (`BundleBuy.test.tsx`: add two cards, type 70 %, preview shows 7.00 / 3.50 / 3.50, switch to Selling, confirm sends `new_items` + `ownership`; Add menu test).
-- **22I Docs, full runs, commit, push, summary** (section 11).
+- [x] **22D Models + pure maths.** `BundleNewItemIn`, `BundlePurchaseIn` validator (items / new_items / total xor percent / ownership), `percent -> total` helper (`round_half_up`, integer maths), `pct_of` helper. Tests for the four worked examples of 7.1 and the validators.
+- [x] **22E Plan / preview for new items.** `plan_purchase` with `new_items` (virtual valuation, `joins`, per-row `market_pct`, bundle `percent`), errors per 7.4. Tests (API level through `/purchase/preview`).
+- [x] **22F Apply.** `buy` creates the stacks with cost, ownership, merge rule, member record, partial failure. Tests (`tests/test_bundles_new_items.py`), plus the `Trade > Bought` check.
+- [x] **22G Fetch missing prices for not-owned cards** (`card_ids` mode if needed). Tests.
+- [x] **22H FE dialog `BundleBuy.tsx`, Add menu entry, `?add=bundle`, api calls and types (`lib/api/collection.ts`), tests** (`BundleBuy.test.tsx`: add two cards, type 70 %, preview shows 7.00 / 3.50 / 3.50, switch to Selling, confirm sends `new_items` + `ownership`; Add menu test).
+- [x] **22I Docs, full runs, commit, push, summary** (section 11).
 
 ## 9. Acceptance
 
@@ -181,3 +181,22 @@ When everything is built:
 4. Restart is not needed for the web (vite dev); for the backend run `docker compose restart app`.
 5. Finish with a short summary for the user: what changed (Part A, Part B), the files and commits, test results (counts), deviations from the spec, what was not built, anything the user must check by hand.
 ```
+
+## 13. As built (2026-12-09)
+
+**Commits (main):** 22A `42a95a8` (move paths), 22B `7883208` (Own condition select), 22C `760fd15` (CSV per condition), 22D-22G `12b262a` (models, plan / preview, buy, fetch test: one commit, they share the same service and test file), 22H `1a18c5e` (BundleBuy, Add menu), docs + shape-test fix in the last commit.
+
+**Numbers.** Backend `scripts/test.sh all`: 1622 passed, 4 skipped (about 72 s). New: `tests/test_copy_condition_moves.py` (10), `tests/test_bundles_new_items.py` (33 including the four worked examples of 7.1 to the cent), one test in `tests/test_portability.py`. Frontend `scripts/test.sh fe all`: 553 passed in 95 files; new: `CopyConditions.test.tsx` (2), `BundleBuy.test.tsx` (4), one Add menu test. `tsc --noEmit` clean.
+
+**Deviations from the spec (code wins, spec text above left as planned):**
+- API types and calls live in `web/src/lib/api/bundles.ts` (Step 20C split), not `lib/api/collection.ts`.
+- 22G needed **no backend change**: `POST /api/admin/prices/fetch {cards: [ids]}` already accepts any catalog card id (not only owned ones) and runs as a `price_fetch` job. A test proves it for a card that is not owned; the dialog button sends exactly `{cards: [...]}`.
+- `percent` is a `Decimal` in the model (0..1000), not a float, so no float maths touches the money.
+- Member records of EXISTING stacks in a mixed request are unchanged (no `created` key); only new rows carry `created / merged / ownership / conflict`, plus `variant / language / condition`.
+- The preview rows of existing stacks also got `market` and `market_pct` (the same fields as new rows), so the shared table logic is uniform. A row with a typed weight and no market price has `market_pct: null`.
+- A new row that would join a stack that is also listed in `items` is a 422 row error ("use one of the two"): not in the spec, needed so one stack is never priced twice.
+- The bundle record also stores `ownership` when it added cards; `total` in the record is the computed total (also for `percent` requests).
+- JSON export now carries `copy_conditions` per stack (read-only information; import ignores it). Only the CSV is split per condition (22C).
+- `web/src/lib/api.shape.test.ts` was red since the copy-condition commit (`setCopyCondition` missing from the expected list: the pre-commit hook only runs related tests); fixed here.
+
+**Not built / limits:** UI does not mix owned stacks and new cards in one dialog (API does, G3). Sealed, Others and slabs cannot be added in the dialog (G2). Pressing confirm twice creates two bundles (documented; the button is disabled while pending). Conditions of copies that went into a mystery box are not restored on dissolve; Deck cards keep no condition.

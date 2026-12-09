@@ -1,6 +1,6 @@
 # Bundles: sell and buy several items for one price (roadmap Step 18)
 
-**Status:** **built 2026-12-07** (18A-18G; 18H not built, needs the user's go). See section 12 for what was built and the deviations. **Follow-up built 2026-12-07 (18I-18M, sections 13 and 14):** choose which copies a bundle sells (default: the published ones), net money received, visibility on our side.
+**Status:** **built 2026-12-07** (18A-18G; 18H: the "add and price a bundle in one go" half was built in Step 22 on 2026-12-09, see `docs/copy-condition-and-bundle-add.md`; the cross-kind basket and bundle edit / undo are still not built). See section 12 for what was built and the deviations. **Follow-up built 2026-12-07 (18I-18M, sections 13 and 14):** choose which copies a bundle sells (default: the published ones), net money received, visibility on our side.
 **Rules that apply:** trunk-based on `main` (CLAUDE.md), tests first for the money maths and every API, run only the affected tests while working (`scripts/test.sh`, `scripts/test.sh fe <files>`), `timeout` on long runs, never `docker compose down -v`, never read `.env`, money = integer cents, missing price = `None` never 0.
 
 ## 1. The request (user, 2026-12-07)
@@ -46,7 +46,7 @@ On Vinted a buyer can pick several of my publications, make **one offer** for al
 - **D8 Ownership.** Own-collection rows cannot be sold in a bundle (same guard as a sale). They can be part of a bundle **purchase** (cost only).
 - **D9 No undo for a sale** (same as `remove` today; the bundle record keeps the full data). A purchase is restorable through the existing stack edit log (action `bundle`), and a bundle purchase can be re-applied to a stack that already has a cost after an explicit confirmation shown in the preview ("replaces cost 4.00").
 - **D10 Same Collection page only (v1).** The selection lives in the list of one kind (Singles, Slabs, Sealed, Others), so a bundle holds one kind per dialog. Mixing kinds in one Vinted bundle (cards + a sealed box) needs a selection basket across pages: written down as 18H (optional, needs the user's go).
-- **D11 Purchases of items not owned yet** (add + price in one go) are 18H too. In v1 the user adds the items first (scan / add, cost left empty) and then selects them and runs "Bundle purchase"; the list already has the "cost missing" filter for exactly this.
+- **D11 Purchases of items not owned yet** (add + price in one go): **built in Step 22 (2026-12-09)** as `+ Add > Buy a bundle` (`BundleBuy.tsx`, `BundlePurchaseIn.new_items`, total or % of market, new stacks in Own by default); spec and decisions in `docs/copy-condition-and-bundle-add.md`. Before that the user added the items first and then selected them for "Bundle purchase" (that flow still exists for owned stacks).
 - **D12 Not bundles:** decks (`deck_listings` have their own sold flow), wishlist, per-copy listings on other platforms. Delist hints work like a normal sale (platforms still listing a sold stack are returned and shown).
 
 ## 4. Data model
@@ -141,7 +141,7 @@ The two worked examples of 1.1 come out to the cent in the API and on screen; a 
 - `manualSealed` in the existing drawer reads `card.tcg`, which the list rows do not carry; the bundle dialog uses the active game instead (sealed in a game other than Pokémon = manual price).
 - The sale dialog lets you lower the copies of a stack (quantity) but not pick a single copy number; `copy` works on the API.
 
-**Not done.** 18H (basket across kinds, add-and-price a bundle for items not owned yet, undo / edit of a bundle). A sale cannot be undone (D9). Bundle purchase has no history list of its own (the records are in `GET /api/collection/bundles?kind=purchase`; each stack shows its change in the edit history).
+**Not done.** 18H (basket across kinds, undo / edit of a bundle; the add-and-price half was built in Step 22, see D11). A sale cannot be undone (D9). Bundle purchase has no history list of its own (the records are in `GET /api/collection/bundles?kind=purchase`; each stack shows its change in the edit history).
 
 ## 11. Prompt for the implementation session
 

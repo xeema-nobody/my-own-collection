@@ -27,7 +27,7 @@ const KEYS = [
     "publishRemoveVinted", "refreshCardPrice", "refreshPrices", "removeFromCollection", "removeWish", "repointCatalogImages", "reprice",
     "repriceConfirm", "repriceEvaluate", "restoreCatalogImages", "restoreEdit", "retryIncompleteImports", "runCatalogEnrich", "salesReport",
     "savePreset", "scanAdd", "scanAddDeck", "scanCert", "scanCloseSession", "scanEvents", "scanGames", "scanIdentify", "scanLookup", "scanMe",
-    "scanPhoto", "scanSearch", "scanSession", "scanStartSession", "scanStatus", "scanUndo", "sealedTypes", "setPlaceRule", "setSale", "setUnitPrice",
+    "scanPhoto", "scanSearch", "scanSession", "scanStartSession", "scanStatus", "scanUndo", "sealedTypes", "setCopyCondition", "setPlaceRule", "setSale", "setUnitPrice",
     "sets", "snapshot", "stackHistory", "status", "tradePurchases", "tradeReport", "tradeSold", "uploadListingPhoto", "uploadMysteryPhoto",
     "uploadPhoto", "wishlist", "wishlistPrices",
 ];

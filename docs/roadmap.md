@@ -29,7 +29,7 @@ Work top to bottom. Items marked **you** need the user's hands or OK; the rest a
 | 2h | **Step 19 UX, navigation, purchases, front-end structure and speed** (decided 2026-12-07 with the defaults, spec `docs/ux-navigation-and-refactor.md`, in progress): group the 14 top-bar links into 5 sections + a utility area (Overview, Collection, Decks, Trade, Catalog; bell, jobs pill, + Add, gear), move the selling workflow out of Settings into a new **Trade** section with **purchases** and spent-vs-received, keep every old URL as a redirect, remove duplicated code (money parsing x12, invalidation lists, selection, bundle dialogs, job polling), lazy-load pages, cut test time | 19 | build | user request 2026-12-07 |
 | 2i | **Step 20 finish Step 19** (built 2026-12-07, spec `docs/ux-followup.md`; FE-suite target not met, 100 s): faster FE tests + hook rule for type-only `lib/api` changes, Sold filters and paging (`/api/trade/sold`), `lib/api.ts` split by domain, shared bundle dialog pieces, `MoneyInput` / `BulkBar` / `useListState`, page folders + `Collection.tsx` split, page headers / breadcrumbs, `+ Add` opens the real dialogs | 20 | build | user request 2026-12-07 |
 | 2j | **Step 21 Republish on Vinted** (built 2026-12-08 except the live verification, spec `docs/vinted-republish.md`): next to Update, a Republish that makes the extension delete the old Vinted item, wait 20-30 s, verify it is gone and publish it again from the form (new queue mode `republish`, `POST /api/publish/queue/{id}/deleted`), so the item is on top of the latest items again | 21 | built, live dry run by the user | user request 2026-12-08: updates only reach people who liked the item |
-| 2k | **Step 22 Copy condition follow-ups + Buy a bundle** (planned 2026-12-09, spec `docs/copy-condition-and-bundle-add.md`): fix the move paths of the per-copy condition, condition select for Own stacks, and a bundle purchase that adds and prices cards not owned yet (total or % of market, default Own) | 22 | planned | user request 2026-12-09 |
+| 2k | **Step 22 Copy condition follow-ups + Buy a bundle** (built 2026-12-09, spec `docs/copy-condition-and-bundle-add.md`): fix the move paths of the per-copy condition, condition select for Own stacks, and a bundle purchase that adds and prices cards not owned yet (total or % of market, default Own) | 22 | built | user request 2026-12-09 |
 | 3 | Housekeeping: delete remote `feat/phase8-reviews` (default branch is main now), push when asked | git | you | trivial |
 
 **Parked by the user 2026-11-13 (do not start unless the user asks):** deck-vs-deck battle simulation (2026-11-14: a crude race estimate from attack damage / energy curves, turns to take 6 Prizes; a full rules engine is not feasible offline; plan with the user before any code); sealed alert kinds + scanner hand-off for pulled cards (7 slice 5); scan accuracy leftovers (ACE dark label + 5 slab grade misses, IMG_3037/3039 cel25c, `test_scan_accuracy` OCR timeout); Cardmarket sealed search parser (blocked by Cloudflare, paste product urls meanwhile); Slowking / Mew metal card (upstream data gaps, user reports if it bites); real Cardmarket upload format (needs a sample); Vinted sealed category in the extension recipe (user does not sell sealed on Vinted for now).
@@ -607,18 +607,18 @@ No functionality changes; every old URL redirects. Decisions D1-D7 answered 2026
 | 2026-12-07 | 19   | Decisions D1-D7 answered (all defaults). Docs updated; implementation starts with 19A. |
 | 2026-12-07 | 19   | Built 19A (money, invalidation groups, useSelection), 19B (nav table, shell, redirects), 19C routes, 19D Trade (backend + 5 pages), 19E (+ Add, jobs pill, bell), 19G (lazy routes 1.16 MB -> 374 KB, adaptive polling, debounce override). Not built: 19F shared components, page-file moves, hook rule T2. Numbers in the spec section 12. |
 
-## Step 22 — Copy condition follow-ups and "Buy a bundle" `[ ]` planned 2026-12-09 (spec, decisions G1-G8, work plan and the implementation prompt in `docs/copy-condition-and-bundle-add.md`)
+## Step 22 — Copy condition follow-ups and "Buy a bundle" `[x]` built 2026-12-09 (spec, decisions G1-G8, work plan and the implementation prompt in `docs/copy-condition-and-bundle-add.md`)
 
 The per-copy condition itself is built (2026-12-08, `8c70050`); this step fixes its gaps and adds the missing half of Step 18 (bundle purchase of cards that are not owned yet).
-- [ ] **22A** Fix the move paths: partial ownership move copied the source's `copy_conditions` onto the new stack (bug), twin merges / mystery / deck moves do not carry or prune the numbers.
-- [ ] **22B** Condition select per copy for Own stacks (`CopyConditions`, shared `CopyConditionSelect`).
-- [ ] **22C** (optional) CSV export one row per condition.
-- [ ] **22D** `BundlePurchaseIn`: `new_items`, `total` xor `percent`, `ownership` (default own); pure maths + tests (worked examples of section 7.1).
-- [ ] **22E** Plan / preview for new items (virtual valuation, `joins`, `market_pct`, bundle `percent`).
-- [ ] **22F** `buy` creates the stacks with cost in Own (or Selling), merge rule, record, partial failure; `Trade > Bought` check.
-- [ ] **22G** Fetch missing prices for cards not owned (job, button only).
-- [ ] **22H** FE `BundleBuy` dialog, `+ Add > Buy a bundle`, tests.
-- [ ] **22I** Docs, full runs once, commit, push, summary.
+- [x] **22A** Fix the move paths: partial ownership move copied the source's `copy_conditions` onto the new stack (bug), twin merges / mystery / deck moves do not carry or prune the numbers.
+- [x] **22B** Condition select per copy for Own stacks (`CopyConditions`, shared `CopyConditionSelect`).
+- [x] **22C** CSV export one row per condition (built, not skipped).
+- [x] **22D** `BundlePurchaseIn`: `new_items`, `total` xor `percent`, `ownership` (default own); pure maths + tests (worked examples of section 7.1).
+- [x] **22E** Plan / preview for new items (virtual valuation, `joins`, `market_pct`, bundle `percent`).
+- [x] **22F** `buy` creates the stacks with cost in Own (or Selling), merge rule, record, partial failure; `Trade > Bought` check.
+- [x] **22G** Fetch missing prices for cards not owned (job, button only): the existing `POST /api/admin/prices/fetch {cards}` already accepts any catalog card id, so only a test and the button were added.
+- [x] **22H** FE `BundleBuy` dialog, `+ Add > Buy a bundle`, tests.
+- [x] **22I** Docs, full runs once, commit, push, summary.
 
 ## Step 21 — Republish on Vinted `[x]` built 2026-12-08, live verification by the user pending (spec, deviations and numbers in `docs/vinted-republish.md`)
 
@@ -644,3 +644,4 @@ No functionality changes. Decisions E1-E5 have defaults in the spec (section 2).
 | 2026-12-08 | 21 | Planned from the user's request: Republish on Vinted (delete the old item, verify gone, publish anew). Analysis, design, work plan 21A-21F and the implementation prompt in `docs/vinted-republish.md` (section 7). Nothing built yet. |
 | 2026-12-08 | 21 | Built 21B-21F (21A skipped, no live capture): `republish` queue mode, `/deleted` endpoint, extension 0.4.0 steps, web buttons and hints, docs. The user still verifies the live dry run and the first real republish. |
 | 2026-12-09 | 22 | Planned from the user's request: condition per copy follow-ups (found a bug in the shipped partial ownership move) and a bundle purchase that adds and prices new cards (% of market, cards go to Own by default). Spec, decisions, work plan 22A-22I and the implementation prompt in `docs/copy-condition-and-bundle-add.md`. Nothing of 22A-22I built yet. |
+| 2026-12-09 | 22 | Built 22A-22I: move paths fixed (bug F1-F3), Own condition select, CSV per condition, `Buy a bundle` (new_items, total xor percent, Own default, market_pct, join rule, partial record), Fetch missing prices for unowned cards, docs. Numbers and deviations in `docs/copy-condition-and-bundle-add.md` section 13. |
