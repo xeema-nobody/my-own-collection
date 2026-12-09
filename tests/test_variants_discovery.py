@@ -102,6 +102,8 @@ async def test_job_passes_owned_and_wishlisted_variants_and_stores_discovery_and
     await db.wishlist.insert_one({"card_id": cid, "variant": "reverse", "wish_key": "w"})
     await db.collection_items.insert_one({"card_id": cid, "variant": "normal", "quantity": 1, "stack_key": "b"})
     assert await pf.wanted_variants(db, cid) == ["masterBall", "reverseHolofoil"]            # base print and alias folded
+    # the card page asks for every print: the provider keeps the ones the search page lists
+    assert await pf.wanted_variants(db, cid, all_variants=True) == ["energy", "masterBall", "pokeBall", "reverseHolofoil"]
     f = FakeFetcher(PAGES)
     res = await pricecharting.PriceChartingProvider().fetch(
         {**LAMPENT, "_wanted_variants": await pf.wanted_variants(db, cid)}, f, today=TODAY)

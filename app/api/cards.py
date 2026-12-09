@@ -136,7 +136,7 @@ async def fetch_card_prices(card_id: str, body: CardFetchIn | None = None):
         await FetcherClient().status()
     except FetcherUnavailable as e:
         raise HTTPException(503, str(e)) from None
-    spawn(fetch_prices([card_id], body.sources, body.force))
+    spawn(fetch_prices([card_id], body.sources, body.force, all_variants=True))
     return {"started": True, "cards": 1}
 
 

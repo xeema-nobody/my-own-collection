@@ -14,7 +14,7 @@ from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
 from app.services.pricing import store_scraped_points, tracked_card_ids
 from app.services.sales import store_chart_seed, store_grade_pop, store_sales
-from app.services.variants import BASE_PRINT, canonical
+from app.services.variants import BASE_PRINT, ORDER, canonical
 from app.services.snapshots import evaluate_alerts_all, take_all
 
 log = logging.getLogger(__name__)
@@ -207,7 +207,9 @@ def summary_text(stats: dict) -> str:
 
 async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, force: bool = False,
                        provider_for=get_provider, client: FetcherClient | None = None, trigger: str = "manual",
-                       mode: str | None = None, scope: str | None = None) -> dict:
+                       mode: str | None = None, scope: str | None = None, all_variants: bool = False) -> dict:
+    """`all_variants`: also read every print page (Reverse / Ball / Energy...) the search page lists, not only the ones owned or
+    wishlisted: used by the card page, where the user wants to compare the prints."""
     db = get_db()
     card_ids = await scrapable(db, card_ids)
     client = client or FetcherClient()
@@ -246,7 +248,7 @@ async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, fo
                 else:
                     stats["current"] = {"card_id": card_id, "source": source}
                     await jobs.progress(db, job, stats)
-                    res = await _fetch_one(db, client, provider_for(source), card, source, stats)
+                    res = await _fetch_one(db, client, provider_for(source), card, source, stats, all_variants)
                     stats["fetched"] += 1
                     card_ok = card_ok or res == "ok"
                     streak[source] = streak.get(source, 0) + 1 if res == "error" else 0
@@ -300,20 +302,23 @@ async def _after_run(db, owned_ok: bool, since: datetime, stats: dict):
         log.exception("post-fetch snapshot/alert evaluation failed")
 
 
-async def wanted_variants(db, card_id: str) -> list[str]:
-    """Variants of this card the user owns or wishlists that are not the base print (their pages get fetched)."""
+async def wanted_variants(db, card_id: str, all_variants: bool = False) -> list[str]:
+    """Variants of this card the user owns or wishlists that are not the base print (their pages get fetched); with `all_variants`
+    every known print (the provider keeps the ones its search page actually lists)."""
+    if all_variants:
+        return sorted(v for v in ORDER if v not in BASE_PRINT)
     seen = set(await db.collection_items.distinct("variant", {"card_id": card_id})) | set(
         await db.wishlist.distinct("variant", {"card_id": card_id}))
     return sorted({v for v in map(canonical, seen) if v and v not in BASE_PRINT})
 
 
-async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict) -> str:
+async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict, all_variants: bool = False) -> str:
     """Run one adapter, persist + tally. Returns the adapter status, 'failed' or 'unreachable'."""
     card_id = card["_id"]
     try:
         known = await matching.known_url(db, card_id, source) if source in matching.MATCHABLE else None
         if source == "pricecharting":   # Step 16C: variant pages only for copies / wishlist entries of that variant
-            card = {**card, "_wanted_variants": await wanted_variants(db, card_id),
+            card = {**card, "_wanted_variants": await wanted_variants(db, card_id, all_variants),
                     "_variants_known": await matching.known_variants(db, card_id, source)}
         res = await provider.fetch(card, client, known)
         await matching.record_result(db, card_id, source, res)
