@@ -16,20 +16,21 @@ const errText = (e: unknown) => {
   return String(e instanceof Error ? e.message : e);
 };
 
-export default function CardFetch({ cardId }: { cardId: string }) {
+/** `variant`: the print selected in Compare sources; a non-base print is fetched on its own (its page / search words), the cache is skipped. */
+export default function CardFetch({ cardId, variant, variantLabel }: { cardId: string; variant?: string; variantLabel?: string }) {
   const qc = useQueryClient();
   const [sources, setSources] = useState<string[]>([...SCRAPED_SOURCES]);
   const [force, setForce] = useState(false);
   const { running, latest } = usePriceFetchJob(() => refreshCardPrices(qc, cardId));
   const go = useMutation({
-    mutationFn: () => api.fetchCardPrices(cardId, { sources, force }),
+    mutationFn: () => api.fetchCardPrices(cardId, { sources, force, ...(variant ? { variant } : {}) }),
     onSettled: () => afterJobChange(qc),
   });
   const toggle = (s: string) => setSources((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
   return (
     <div className="mb-3 border-b border-line pb-3">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Button disabled={!!running || go.isPending || !sources.length} onClick={() => go.mutate()}>Fetch prices</Button>
+        <Button disabled={!!running || go.isPending || !sources.length} onClick={() => go.mutate()}>{variantLabel ? `Fetch prices · ${variantLabel}` : "Fetch prices"}</Button>
         {SCRAPED_SOURCES.map((s) => <Chip key={s} active={sources.includes(s)} onClick={() => toggle(s)}>{s}</Chip>)}
         <Checkbox label="force" title="Ignore the 24 h cache" checked={force} onChange={(e) => setForce(e.target.checked)} />
         <FetcherBadge />

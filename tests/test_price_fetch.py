@@ -191,16 +191,20 @@ async def client(db):
 
 @pytest.fixture
 def fetcher_up(monkeypatch):
-    calls = []
+    class Calls(list):
+        kw: list
+    calls, calls_kw = Calls(), []
 
     async def fake(card_ids, sources=None, force=False, **kw):
         calls.append((card_ids, sources, force))
+        calls_kw.append(kw)
 
     async def status(self):
         return {"sites": {}}
     monkeypatch.setattr("app.providers.fetcher.FetcherClient.status", status)
     monkeypatch.setattr("app.api.admin.fetch_prices", fake)
     monkeypatch.setattr("app.api.cards.fetch_prices", fake)
+    calls.kw = calls_kw
     return calls
 
 
@@ -583,3 +587,15 @@ async def test_fetch_run_never_evaluates_reprice(db, monkeypatch):
     p = FakeProvider("pricecharting")
     stats = await pf.fetch_prices([a, w], ["pricecharting"], provider_for=providers(pricecharting=p), client=FakeClient())
     assert stats["ok"] == 2 and await db.collection_snapshots.count_documents({}) == 1
+
+
+async def test_card_page_fetch_passes_the_selected_print_and_skips_the_cache_for_it(client, db, fetcher_up):
+    [c] = await seed(db, "1")
+    await client.post(f"/api/cards/{c}/fetch-prices", json={"variant": "pokeBall"})
+    await client.post(f"/api/cards/{c}/fetch-prices", json={"variant": "normal"})
+    await client.post(f"/api/cards/{c}/fetch-prices", json={})
+    import asyncio
+    await asyncio.sleep(0.05)
+    assert fetcher_up.kw[0] == {"all_variants": False, "variant": "pokeBall"} and fetcher_up[0][2] is True    # cache skipped
+    assert fetcher_up.kw[1] == {"all_variants": True, "variant": None} and fetcher_up[1][2] is False        # base print selected
+    assert fetcher_up.kw[2] == {"all_variants": True, "variant": None}

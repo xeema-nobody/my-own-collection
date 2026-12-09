@@ -51,6 +51,6 @@ export const catalogApi = {
   fetchControl: (action: "pause" | "resume" | "cancel") =>
     req<{ ok: boolean }>("/api/admin/prices/fetch/control", post({ action })),
   fetchRetry: () => req<{ started: boolean; cards: number }>("/api/admin/prices/fetch/retry", { method: "POST" }),
-  fetchCardPrices: (id: string, b: { sources?: string[]; force?: boolean } = {}) =>
+  fetchCardPrices: (id: string, b: { sources?: string[]; force?: boolean; variant?: string } = {}) =>
     req<{ started: boolean; cards: number }>(`/api/cards/${encodeURIComponent(id)}/fetch-prices`, post(b)),
 };

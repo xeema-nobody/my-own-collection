@@ -14,6 +14,7 @@ from app.providers.price.base import (
 from app.providers.price.match import (
     PROMO_PREFIXES, STAR, _tokens, language_of, norm, promo_number, same_number, search_name, strip_variant)
 from app.providers.price.resolve import safe_fetch
+from app.services.variants import SEARCH_WORDS, title_variant
 
 SOURCE = "altxyz"
 BASE = "https://alt.xyz"
@@ -29,6 +30,8 @@ def search_url(card: dict) -> str:
     if promo_number(number):    # promo: alt tiles say '#SWSH294' and the set words only narrow it to nothing
         set_name = ""            # the code alone ('Hisuian Electrode V swsh294') finds them
     parts = [search_name(card["name"]), number, " ".join(set_name.split())]
+    if card.get("_variant"):             # a picked print: its words narrow the search ("Raichu 56 Ascended Heroes Poke Ball")
+        parts.append(SEARCH_WORDS.get(card["_variant"], ""))
     return f"{BASE}/browse?query={quote(' '.join(p for p in parts if p))}"
 
 
@@ -84,7 +87,6 @@ def _set_tokens(text: str) -> set[str]:
     return {t.removesuffix("s") for t in _tokens(text) if t not in PROMO_PREFIXES}
 
 
-VARIANT_TITLE = re.compile(r"\b(poke\s?ball|pok\u00e9\s?ball|master\s?ball|reverse(\s+holo(foil)?)?)\b", re.I)
 
 
 def tile_matches(card: dict, t: dict, check_rarity: bool = True) -> bool:
@@ -98,7 +100,8 @@ def tile_matches(card: dict, t: dict, check_rarity: bool = True) -> bool:
         return False
     if language_of(t["title"]) != (card.get("language") or "en"):
         return False
-    if VARIANT_TITLE.search(t["title"]):   # a Poké Ball / Master Ball / Reverse slab is another print: it would pollute the base print's graded prices
+    # a Poké Ball / Master Ball / Energy / Reverse slab is another print: the base print only takes untagged tiles, a picked print only its own
+    if title_variant(t["title"]) != card.get("_variant"):
         return False
     if not _set_tokens((card.get("set") or {}).get("name") or "") <= _set_tokens(t["title"]):
         return False
@@ -148,6 +151,9 @@ class AltXyzProvider:
             if stop:
                 break
         points = sold_points(sales, SOURCE, today, url)
+        if card.get("_variant"):    # a picked print: its graded prices only; its sales are not the base print's sold list
+            points = [{**p, "variant": card["_variant"]} for p in points]
+            sales = []
         if not points:
             return AdapterResult("not_found", sales=sales, url=url,
                                  detail="no graded sold listings for this print")

@@ -207,8 +207,10 @@ def summary_text(stats: dict) -> str:
 
 async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, force: bool = False,
                        provider_for=get_provider, client: FetcherClient | None = None, trigger: str = "manual",
-                       mode: str | None = None, scope: str | None = None, all_variants: bool = False) -> dict:
-    """`all_variants`: also read every print page (Reverse / Ball / Energy...) the search page lists, not only the ones owned or
+                       mode: str | None = None, scope: str | None = None, all_variants: bool = False,
+                       variant: str | None = None) -> dict:
+    """`variant`: the print the user selected on the card page (not the base print): its page / search words are used and the
+    freshness cache is skipped for it. `all_variants`: also read every print page (Reverse / Ball / Energy...) the search page lists, not only the ones owned or
     wishlisted: used by the card page, where the user wants to compare the prints."""
     db = get_db()
     card_ids = await scrapable(db, card_ids)
@@ -248,7 +250,7 @@ async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, fo
                 else:
                     stats["current"] = {"card_id": card_id, "source": source}
                     await jobs.progress(db, job, stats)
-                    res = await _fetch_one(db, client, provider_for(source), card, source, stats, all_variants)
+                    res = await _fetch_one(db, client, provider_for(source), card, source, stats, all_variants, variant)
                     stats["fetched"] += 1
                     card_ok = card_ok or res == "ok"
                     streak[source] = streak.get(source, 0) + 1 if res == "error" else 0
@@ -312,13 +314,17 @@ async def wanted_variants(db, card_id: str, all_variants: bool = False) -> list[
     return sorted({v for v in map(canonical, seen) if v and v not in BASE_PRINT})
 
 
-async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict, all_variants: bool = False) -> str:
+async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict, all_variants: bool = False,
+                     variant: str | None = None) -> str:
     """Run one adapter, persist + tally. Returns the adapter status, 'failed' or 'unreachable'."""
     card_id = card["_id"]
     try:
         known = await matching.known_url(db, card_id, source) if source in matching.MATCHABLE else None
+        want = canonical(variant)
+        if want and want not in BASE_PRINT:    # the user picked a print: sources that know prints read that one
+            card = {**card, "_variant": want}
         if source == "pricecharting":   # Step 16C: variant pages only for copies / wishlist entries of that variant
-            card = {**card, "_wanted_variants": await wanted_variants(db, card_id, all_variants),
+            card = {**card, "_wanted_variants": [card["_variant"]] if card.get("_variant") else await wanted_variants(db, card_id, all_variants),
                     "_variants_known": await matching.known_variants(db, card_id, source)}
         res = await provider.fetch(card, client, known)
         await matching.record_result(db, card_id, source, res)

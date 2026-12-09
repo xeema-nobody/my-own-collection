@@ -136,7 +136,11 @@ async def fetch_card_prices(card_id: str, body: CardFetchIn | None = None):
         await FetcherClient().status()
     except FetcherUnavailable as e:
         raise HTTPException(503, str(e)) from None
-    spawn(fetch_prices([card_id], body.sources, body.force, all_variants=True))
+    from app.services.variants import BASE_PRINT, canonical
+    var = canonical(body.variant)
+    var = var if var and var not in BASE_PRINT else None
+    # a picked print is fetched even when the base print is fresh (the cache is per card + source)
+    spawn(fetch_prices([card_id], body.sources, body.force or bool(var), all_variants=var is None, variant=var))
     return {"started": True, "cards": 1}
 
 

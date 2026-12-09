@@ -338,6 +338,7 @@ class MatchIn(BaseModel):
 class CardFetchIn(BaseModel):
     sources: list[str] | None = None
     force: bool = False
+    variant: str | None = Field(default=None, max_length=40, description="the print selected on the card page; the base print is the default")
 
     @model_validator(mode="after")
     def _sources(self):

@@ -40,7 +40,7 @@ export default function CardDetail() {
 
         <Section title="Prices" collapsible id="card-prices">
           <CatalogPrice card={c} />
-          <CardFetch cardId={id} />
+          <CardFetch cardId={id} variant={variant || undefined} variantLabel={variant && variant !== c.variants?.[0] ? variantLabel(variant) : undefined} />
           <div className="mb-1 flex flex-wrap items-center gap-3">
             <h3 className="text-sm font-semibold">Compare sources</h3>
             {(c.variants?.length ?? 0) > 1 && <SegmentedControl label="Variant" value={variant || c.variants[0]} onChange={setVariant}

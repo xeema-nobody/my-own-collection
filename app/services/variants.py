@@ -86,3 +86,25 @@ def with_pattern_variants(catalog: list | None, set_id: str | None, rarity: str 
     if not rule or rarity not in rule[1]:
         return list(catalog or [])
     return union(list(catalog or []) or [NORMAL], {v: None for v in rule[0]})
+
+
+# Words that name a print in a sold-listing title / search query (alt.xyz). `energy` alone is a card word, so it is only a print
+# when it is followed by `pattern` / `reverse` or preceded by `reverse`.
+SEARCH_WORDS = {REVERSE: "Reverse", POKE_BALL: "Poke Ball", MASTER_BALL: "Master Ball", ENERGY: "Energy Pattern"}
+TITLE_PATTERNS = {
+    MASTER_BALL: r"master\s?ball",
+    POKE_BALL: r"(?:poke|pok\u00e9)\s?ball",
+    ENERGY: r"energy\s+(?:pattern|reverse)|reverse\s+energy",
+    REVERSE: r"reverse(?:\s+holo(?:foil)?)?",
+}
+
+
+def title_variant(title: str | None) -> str | None:
+    """The print a sold-listing title names (`... Poke Ball Pattern ...` -> pokeBall), None for the base print. Ball / energy
+    patterns win over a plain `Reverse` (`Reverse Poke Ball`)."""
+    import re
+    t = title or ""
+    for v in (MASTER_BALL, POKE_BALL, ENERGY, REVERSE):
+        if re.search(rf"\b(?:{TITLE_PATTERNS[v]})\b", t, re.I):
+            return v
+    return None

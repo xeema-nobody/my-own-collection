@@ -446,3 +446,20 @@ def test_cm_search_reprint_code_with_two_tokens_is_parsed_and_wins():
 def test_cm_search_single_token_codes_are_unchanged():
     cands = cardmarket.parse_search("<html><body>" + _hit("Base-Set/Pikachu-V1-BS58", "Pikachu (BS 58)") + _hit("Obsidian-Flames/Charizard-ex", "Charizard ex (OBF 125)") + "</body></html>")
     assert [(c.name, c.number) for c in cands] == [("Pikachu", "58"), ("Charizard ex", "125")]
+
+
+def test_alt_picked_print_matches_only_its_own_tiles_and_adds_words_to_the_search():
+    from app.providers.price.altxyz import search_url, tile_matches
+    from app.services.variants import title_variant
+    card = {"name": "Raichu", "number": "56", "language": "en", "set": {"name": "Ascended Heroes"}}
+    base = {"number": "56", "name": "Raichu", "title": "2026 Pokemon Ascended Heroes #56 Raichu PSA 10"}
+    ball = {**base, "title": "2026 Pokemon Ascended Heroes #56 Raichu Poke Ball Pattern PSA 10"}
+    energy = {**base, "title": "2026 Pokemon Ascended Heroes #56 Raichu Energy Pattern PSA 10"}
+    rev = {**base, "title": "2026 Pokemon Ascended Heroes #56 Raichu Reverse Holo PSA 10"}
+    assert [title_variant(t["title"]) for t in (base, ball, energy, rev)] == [None, "pokeBall", "energy", "reverseHolofoil"]
+    assert title_variant("Reverse Poke Ball Raichu") == "pokeBall" and title_variant("Energy Retrieval PSA 10") is None
+    assert tile_matches(card, base, False) and not any(tile_matches(card, t, False) for t in (ball, energy, rev))
+    pick = {**card, "_variant": "pokeBall"}
+    assert tile_matches(pick, ball, False) and not any(tile_matches(pick, t, False) for t in (base, energy, rev))
+    assert search_url(card).endswith("Raichu%2056%20Ascended%20Heroes")
+    assert search_url({**card, "_variant": "energy"}).endswith("Ascended%20Heroes%20Energy%20Pattern")
