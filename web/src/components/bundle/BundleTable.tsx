@@ -5,8 +5,8 @@ import { Badge, Button, MoneyInput, Table, THead, Th } from "../ui";
 export const SOURCE_LABEL: Record<string, string> = { listing: "Listed", value: "Our price", manual: "Typed", missing: "No price" };
 
 /** Table shell of a bundle dialog; `heads` marks the right-aligned number columns. */
-export function BundleTable({ heads, children }: { heads: { label: string; num?: boolean }[]; children: ReactNode }) {
-  return <Table><THead>{heads.map((h) => <Th key={h.label} num={h.num}>{h.label}</Th>)}</THead><tbody>{children}</tbody></Table>;
+export function BundleTable({ heads, children }: { heads: { label: string; num?: boolean; className?: string }[]; children: ReactNode }) {
+  return <Table><THead>{heads.map((h) => <Th key={h.label} num={h.num} className={h.className}>{h.label}</Th>)}</THead><tbody>{children}</tbody></Table>;
 }
 
 /** The weight input of one row with the badge that says where the weight comes from (listed, our price, typed, none). */
@@ -15,7 +15,7 @@ export function WeightInput({ label, width, value, placeholder, source, onChange
 }) {
   return <div className="flex items-center justify-end gap-2">
     <div className={width}><MoneyInput aria-label={label} className="text-right" value={value} placeholder={source === "missing" ? placeholder : ""} onChange={onChange} /></div>
-    {source && <Badge tone={source === "missing" ? "warn" : source === "manual" ? "accent" : "neutral"}>{SOURCE_LABEL[source]}</Badge>}
+    {source && <span className="inline-block min-w-[4.5rem] whitespace-nowrap text-left"><Badge tone={source === "missing" ? "warn" : source === "manual" ? "accent" : "neutral"}>{SOURCE_LABEL[source]}</Badge></span>}
   </div>;
 }
 

@@ -73,7 +73,7 @@ export default function BundleBuy({ open, onClose, onDone }: { open: boolean; on
   const sideLabel = (s?: Side) => s === "selling" ? "Selling" : "Own";
 
   return (
-    <Modal open={open} onClose={close} title="Buy a bundle"
+    <Modal wide open={open} onClose={close} title="Buy a bundle"
       footer={<BundleFooter done={!!result} can={can} pending={confirm.isPending} error={confirm.error} onConfirm={() => confirm.mutate()} onClose={close}
         label={`Add ${rows.length} card${rows.length === 1 ? "" : "s"} for ${p?.total != null ? money(p.total) : "…"}`} pendingLabel="Adding…" />}>
       {result ? <BundleResult
@@ -107,29 +107,29 @@ export default function BundleBuy({ open, onClose, onDone }: { open: boolean; on
             {running && <span className="text-muted">Fetching… the table updates when it ends.</span>}
             {fetchMissing.error && <span role="alert" className="text-danger">{(fetchMissing.error as Error).message}</span>}
           </div>}
-          <BundleTable heads={[{ label: "Card" }, { label: "Variant" }, { label: "Language" }, { label: "Condition" }, { label: "Copies", num: true }, { label: "Market / copy (EUR)", num: true },
+          <BundleTable heads={[{ label: "Card", className: "min-w-[16rem]" }, { label: "Variant", className: "min-w-[8rem]" }, { label: "Language" }, { label: "Condition" }, { label: "Copies", num: true }, { label: "Market / copy (EUR)", num: true, className: "min-w-[14rem]" },
             { label: "Cost per copy", num: true }, { label: "Row cost", num: true }, { label: "% of market", num: true }, { label: "" }]}>
             {rows.map((r) => {
               const x = byId.get(r.key);
               const w = weights[r.key] ?? centsToInput(x?.weight);
               return <Tr key={r.key}>
-                <Td><div className="flex items-center gap-2">{r.image && <img src={r.image} alt="" className="h-10 rounded" />}
+                <Td className="min-w-[16rem]"><div className="flex items-center gap-2">{r.image && <img src={r.image} alt="" className="h-10 shrink-0 rounded" />}
                   <div>{r.label}
                     {x?.joins && <div><Badge tone="accent">joins your stack of {x.joins.quantity}</Badge></div>}
                     {x?.errors.map((e, i) => x.weight_source !== "missing" && <div key={i} className="text-xs text-danger">{e.msg}</div>)}</div></div></Td>
-                <Td>{r.variants.length > 1
+                <Td className="min-w-[8rem] whitespace-nowrap">{r.variants.length > 1
                   ? <div className="w-32"><Select aria-label={`Variant of ${r.label}`} value={r.variant ?? r.variants[0]} onChange={(v) => upd(r.key, { variant: v })} options={r.variants.map((v) => ({ value: v, label: variantLabel(v) }))} /></div>
                   : <span className="text-muted">{variantLabel(r.variant)}</span>}</Td>
                 <Td><div className="w-28"><Select aria-label={`Language of ${r.label}`} value={r.language} onChange={(v) => upd(r.key, { language: v })} options={LANGS} /></div></Td>
                 <Td><div className="w-20"><Select aria-label={`Condition of ${r.label}`} value={r.condition} onChange={(v) => upd(r.key, { condition: v })} options={COPY_CONDITIONS.map((c) => ({ value: c, label: c }))} /></div></Td>
-                <Td num><Stepper label={`Copies of ${r.label}`} value={r.quantity} min={1} max={99} onChange={(v) => upd(r.key, { quantity: v })} /></Td>
+                <Td num className="whitespace-nowrap"><Stepper label={`Copies of ${r.label}`} value={r.quantity} min={1} max={99} onChange={(v) => upd(r.key, { quantity: v })} /></Td>
                 <Td num><WeightInput label={`Market price of ${r.label}`} width="w-24" value={w} placeholder="no price" source={x?.weight_source}
                   onChange={(v) => setWeights({ ...weights, [r.key]: v })} /></Td>
-                <Td num className="font-medium">{x?.per_copy == null ? "—" : money(x.per_copy)}
+                <Td num className="whitespace-nowrap font-medium">{x?.per_copy == null ? "—" : money(x.per_copy)}
                   {!!x?.rounding && <div className="text-xs font-normal text-muted" title="Cost is stored per copy in whole cents">{x.rounding > 0 ? "+" : ""}{money(x.rounding)} rounding</div>}</Td>
-                <Td num>{x?.share == null ? "—" : money(x.share)}</Td>
-                <Td num aria-label={`% of market of ${r.label}`}>{x?.market_pct == null ? "—" : `${x.market_pct} %`}</Td>
-                <Td><Button size="sm" variant="secondary" aria-label={`Remove ${r.label}`} onClick={() => drop(r.key)}>Remove</Button></Td>
+                <Td num className="whitespace-nowrap">{x?.share == null ? "—" : money(x.share)}</Td>
+                <Td num className="whitespace-nowrap" aria-label={`% of market of ${r.label}`}>{x?.market_pct == null ? "—" : `${x.market_pct} %`}</Td>
+                <Td className="whitespace-nowrap"><Button size="sm" variant="secondary" aria-label={`Remove ${r.label}`} onClick={() => drop(r.key)}>Remove</Button></Td>
               </Tr>; })}
           </BundleTable>
           <PreviewError error={pv.error} />

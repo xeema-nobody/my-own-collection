@@ -20,12 +20,12 @@ export function Drawer({ open, onClose, title, children }: { open: boolean; onCl
 }
 
 /** Large centered dialog: fixed header + footer, only `children` scrolls (Radix Dialog: focus trap, Esc to close). */
-export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   return (
     <RD.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <RD.Portal>
         <RD.Overlay className="fixed inset-0 z-40 bg-black/60" />
-        <RD.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-50 flex h-[92vh] w-[96vw] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-line bg-bg shadow-lg">
+        <RD.Content aria-describedby={undefined} className={`fixed left-1/2 top-1/2 z-50 flex h-[92vh] w-[96vw] ${wide ? "max-w-[96rem]" : "max-w-6xl"} -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-line bg-bg shadow-lg`}>
           <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-3">
             <RD.Title className="text-lg font-semibold">{title}</RD.Title>
             <RD.Close aria-label="Close" className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><X size={18} /></RD.Close>
