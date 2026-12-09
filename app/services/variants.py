@@ -88,9 +88,23 @@ def with_pattern_variants(catalog: list | None, set_id: str | None, rarity: str 
     return union(list(catalog or []) or [NORMAL], {v: None for v in rule[0]})
 
 
+def effective_variants(card: dict) -> list | None:
+    """The prints a catalog card has: stored catalog variants + the ones found at price sources + static set patterns (BALL_SETS,
+    PATTERN_SETS). None = the card carries no variants at all. Used by the card API and by valuation (a no-variant price slot
+    is the base print's, so a pattern print must see the pattern list, not just the stored one)."""
+    v = card.get("variants")
+    if card.get("variants_found"):
+        v = union(v, card["variants_found"])
+    set_id = (card.get("set") or {}).get("id") or card.get("set_id")
+    if v:
+        v = with_set_variants(v, set_id)
+    pat = with_pattern_variants(v, set_id, card.get("rarity"))
+    return pat if (pat or v is not None) else None
+
+
 # Words that name a print in a sold-listing title / search query (alt.xyz). `energy` alone is a card word, so it is only a print
 # when it is followed by `pattern` / `reverse` or preceded by `reverse`.
-SEARCH_WORDS = {REVERSE: "Reverse", POKE_BALL: "Poke Ball", MASTER_BALL: "Master Ball", ENERGY: "Energy Pattern"}
+SEARCH_WORDS = {REVERSE: "Reverse", POKE_BALL: "Reverse Poke Ball", MASTER_BALL: "Master Ball", ENERGY: "Reverse Energy"}
 TITLE_PATTERNS = {
     MASTER_BALL: r"master\s?ball",
     POKE_BALL: r"(?:poke|pok\u00e9)\s?ball",

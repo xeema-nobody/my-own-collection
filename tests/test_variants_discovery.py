@@ -138,7 +138,7 @@ async def api(db):
 
 async def test_find_variants_endpoint_records_and_the_card_payload_lists_the_union(api, db, monkeypatch):
     from app.api import cards as cards_api
-    monkeypatch.setattr("app.api.deps.with_set_variants", lambda v, s: list(v or []))   # the static BALL_SETS list is tested apart
+    monkeypatch.setattr("app.services.variants.with_set_variants", lambda v, s: list(v or []))   # the static BALL_SETS list is tested apart
     cid = "pokemon:rsv10pt5-17"
     await db.cards.insert_one({"_id": cid, "name": "Lampent", "number": "17", "tcg": "pokemon", "kind": "card", "language": "en",
                                "variants": ["normal", "reverseHolofoil"], "set": {"id": "rsv10pt5", "name": "White Flare"}})

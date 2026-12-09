@@ -462,4 +462,4 @@ def test_alt_picked_print_matches_only_its_own_tiles_and_adds_words_to_the_searc
     pick = {**card, "_variant": "pokeBall"}
     assert tile_matches(pick, ball, False) and not any(tile_matches(pick, t, False) for t in (base, energy, rev))
     assert search_url(card).endswith("Raichu%2056%20Ascended%20Heroes")
-    assert search_url({**card, "_variant": "energy"}).endswith("Ascended%20Heroes%20Energy%20Pattern")
+    assert search_url({**card, "_variant": "energy"}).endswith("Ascended%20Heroes%20Reverse%20Energy")

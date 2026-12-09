@@ -256,3 +256,13 @@ async def test_valuation_reverse_with_no_price_is_none_and_normal_unchanged():
     assert resolve_item(_card(), {"quantity": 1, "variant": "reverseHolofoil", "grading": None}, RATES, [])["value"] is None
     r = resolve_item(c, {"quantity": 1, "variant": "normal", "grading": None}, RATES, [])
     assert (r["value"], r["estimated"]) == (100, False)
+
+
+def test_pattern_print_of_a_card_with_no_stored_variants_is_flagged_estimated_on_the_base_slot():
+    """Ascended Heroes commons store no catalog variants (the patterns are static): a `_` slot (Cardmarket) must still be
+    the base print's price for the Energy print, not 'exact'."""
+    from app.services.pricing import price_entry
+    card = {"set": {"id": "me2pt5"}, "rarity": "Uncommon", "variants": [],
+            "latest_price": {"cardmarket_web": {"market": {"raw": {"_": {"market": 5, "currency": "EUR"}}}}}}
+    assert price_entry(card, "cardmarket_web", "energy")[1] is True
+    assert price_entry(card, "cardmarket_web", "normal")[1] is False
