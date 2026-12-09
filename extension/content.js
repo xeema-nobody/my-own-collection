@@ -67,7 +67,7 @@
     banner(`${run.dry ? "DRY RUN" : republishing ? "REPUBLISH" : "publishing"}: ${REPUBLISH_TEXT[run.step] || run.step}${run.item ? " - " + run.item.payload.title : ""}`, "info", stopByUser);
     await bg({ t: "badge", text: run.dry ? "dry" : "on" });
     env.allowDialog = run.step === "uploading" ? ["item listed"] : null;   // Vinted's success dialog after Upload
-    env.allowNotFound = run.step === "delete" || run.step === "verifygone";   // the old item may be gone: 404 is the expected answer
+    env.allowNotFound = ["delete", "verifygone", "gone"].includes(run.step);   // the old item may be gone: 404 is the expected answer (also on the page "gone" runs on: verifygone hands over without a reload)
     if (run.step !== "waitgone") R.checkPage(env);                          // waitgone only sleeps; Vinted's redirect page is not read
 
     if (run.step === "claim") {
