@@ -18,6 +18,12 @@ export default function CollectionKpis({ kind, title, kindS, cardView, own, runn
           hint={kindS?.pl_ex_pulled != null && kindS.cost_basis_cost_ex_pulled ? `${kindS.pl_ex_pulled >= 0 ? "+" : ""}${((kindS.pl_ex_pulled / kindS.cost_basis_cost_ex_pulled) * 100).toFixed(1)}% of cost` : undefined} />
         <Kpi label="Needs price / estimated" value={`${kindS?.needs_price ?? 0} / ${kindS?.estimated ?? 0}`} />
       </div>}
+      {cardView && !own && <div className="grid grid-cols-2 gap-3 md:grid-cols-3" aria-label="Published">
+        <Kpi label={`${title} published`} value={kindS?.listed_units ?? 0} hint={`of ${kindS?.units ?? 0} · ${kindS?.listed_stacks ?? 0} stacks`} />
+        <Kpi label="Published market value" value={money(kindS?.listed_market ?? 0)} hint={kindS?.value ? `of ${money(kindS.value)} stock value` : undefined} />
+        <Kpi label="Published asking (Vinted)" value={money(kindS?.listed_asking ?? 0)}
+          hint={kindS?.listed_market ? `${kindS.listed_asking >= kindS.listed_market ? "+" : ""}${(((kindS.listed_asking - kindS.listed_market) / kindS.listed_market) * 100).toFixed(1)}% vs market` : undefined} />
+      </div>}
       {!(cardView && !own) && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label={`${title} value`} value={money(kindS?.value)} hint={kindS?.unpriced > 0 ? `${kindS.unpriced} stack${kindS.unpriced === 1 ? "" : "s"} without a price` : own ? "not part of the selling stock" : kind === "sealed" || kind === "other" ? "not part of the card Value" : undefined} />
         <Kpi label={`${title} cost`} value={money(kindS?.cost)} hint={kindS?.cost_missing > 0 ? `${kindS.cost_missing} stack${kindS.cost_missing === 1 ? "" : "s"} without cost` : undefined} />

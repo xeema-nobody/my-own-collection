@@ -127,3 +127,14 @@ async def test_other_cannot_be_published(db, client):
                                                                    "price": 100, "condition": "Good", "parcel": "small"}]})
     assert r.status_code == 201 and r.json()["queued"] == 0 and "other" in r.json()["results"][0]["error"]
     assert await db.publish_queue.count_documents({}) == 0
+
+
+async def test_summary_published_units_market_and_asking_per_kind(db, client):
+    card, _ = await seed(db)
+    it = await db.collection_items.find_one({"card_id": card["_id"], "grading": None})
+    await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {"quantity": 2, "sale": {"status": "listed", "copies": {"1": "listed"},
+        "listings": [{"platform": "vinted", "asking_price": 12000, "currency": "EUR", "asking_base": 12000, "copy": 1}]}}})
+    s = (await client.get("/api/collection/summary")).json()["singles"]
+    assert (s["units"], s["listed_units"], s["listed_stacks"]) == (2, 1, 1)
+    assert s["listed_asking"] == 12000 and s["listed_market"] == s["value"] // 2
+    assert (await client.get("/api/collection/summary")).json()["slabs"]["listed_units"] == 0

@@ -199,7 +199,11 @@ async def kind_summaries(ownership: str) -> dict:
         out[k] = {**acquisition.cost_stats(rows), "stacks": len(rows), "units": sum(r["item"]["quantity"] for r in rows),
                   "value": sum(r["value"] or 0 for r in rows), "unpriced": sum(1 for r in rows if r["value"] is None),
                   "needs_price": sum(1 for r in rows if r["needs_price"]), "estimated": sum(1 for r in rows if r["estimated"]),
-                  "ref_raw_value": sum(r["ref_raw_value"] or 0 for r in rows)}
+                  "ref_raw_value": sum(r["ref_raw_value"] or 0 for r in rows),
+                  "listed_stacks": sum(1 for r in rows if sale.listed_units(r["item"])),
+                  "listed_units": sum(sale.listed_units(r["item"]) for r in rows),
+                  "listed_market": sum(sale.listed_market(r) for r in rows),
+                  "listed_asking": sum(sale.listed_base(r["item"]) for r in rows)}
     return out
 
 

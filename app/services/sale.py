@@ -43,6 +43,17 @@ def listed_base(item: dict) -> int:
     return total
 
 
+def listed_units(item: dict) -> int:
+    """Copies of a stack that are published (listed)."""
+    return sum(1 for st in copies.copy_statuses(item).values() if st == "listed")
+
+
+def listed_market(row: dict) -> int:
+    """Market value (headline) of the published copies of a valuated stack: the stack value is for all copies, so pro rata."""
+    qty = row["item"].get("quantity") or 1
+    return round((row["value"] or 0) * listed_units(row["item"]) / qty)
+
+
 async def set_sale(db, item_id: str, body: StackSaleIn) -> dict:
     """Set the sale of one copy (`body.copy_no`) or, without it, of the whole stack: a non-listed status applies to every
     copy; `listed` marks the copies named in the listings (a listing without `copy` is for every copy: one listing per
