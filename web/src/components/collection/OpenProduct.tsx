@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type OpenResult, type PullIn } from "../../lib/api";
 import { errorText } from "../QueryState";
-import { ActionError, Button, Combobox, Field, InlineAction, Input } from "../ui";
+import { ActionError, Button, Combobox, Field, InlineAction, Input, Select } from "../ui";
 import { afterStackChange } from "../../lib/invalidate";
+import { COPY_CONDITIONS } from "../../lib/conditions";
+import { variantLabel } from "../../lib/variants";
 
-type Staged = PullIn & { label: string };
+type Staged = PullIn & { label: string; image?: string | null; variants: string[] };
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** "I opened this" for a sealed stack: takes units out (history row 'Opened'), stores the opening, adds the pulled
@@ -29,14 +31,18 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
   const [added, setAdded] = useState(0);
   const n = Math.min(Math.max(parseInt(qty, 10) || 1, 1), quantity);
   const refresh = () => { afterStackChange(qc); qc.invalidateQueries({ queryKey: ["openings"] }); }
+  const found = useRef(new Map<string, any>());
   const fetchCards = async (q: string, page: number) => {
     const r = await api.cards({ q, page, page_size: 20, language, set: allSets ? undefined : sets.map((x) => x.id).join(",") || undefined });
-    return { options: r.items.map((c: any) => ({ value: c.id, label: `${c.name} · ${c.set?.name ?? ""} #${c.number}` })), more: r.page * r.page_size < r.total };
+    for (const c of r.items) found.current.set(c.id, c);
+    return { options: r.items.map((c: any) => ({ value: c.id, label: `${c.name} · ${c.set?.name ?? ""} #${c.number}`, image: c.images?.small })), more: r.page * r.page_size < r.total };
   };
   const stage = (card_id: string, label: string) => {
     if (!card_id) return;
-    setStaged((s) => s.some((x) => x.card_id === card_id) ? s.map((x) => x.card_id === card_id ? { ...x, quantity: x.quantity + 1 } : x)
-      : [...s, { card_id, label, quantity: 1, condition: "NM", language }]);
+    const c = found.current.get(card_id);
+    const variants: string[] = c?.variants ?? [];
+    setStaged((s) => s.some((x) => x.card_id === card_id && x.condition === "NM") ? s.map((x) => x.card_id === card_id && x.condition === "NM" ? { ...x, quantity: x.quantity + 1 } : x)
+      : [...s, { card_id, label, image: c?.images?.small, variants, variant: variants[0] ?? null, quantity: 1, condition: "NM", language }]);
     setPickId(""); setPickLabel("");
   };
   const fetchSets = async (q: string) => {
@@ -45,7 +51,7 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
     return { options: all.filter((x) => !sets.some((y) => y.id === x.external_id) && (!t || x.name.toLowerCase().includes(t) || x.external_id.toLowerCase().includes(t)))
       .map((x) => ({ value: x.external_id, label: `${x.name} (${x.external_id})` })), more: false };
   };
-  const pulls = (): PullIn[] => staged.map(({ label: _l, ...p }) => p);
+  const pulls = (): PullIn[] => staged.map(({ label: _l, image: _i, variants: _v, ...p }) => p);
   const reset = () => { setStaged([]); setExtras(""); setNote(""); setQty("1"); };
   const openM = useMutation({
     mutationFn: () => api.openProduct(id, { quantity: n, date, note: note.trim() || null, extras: extras.trim() || null, pulled: pulls() }),
@@ -74,15 +80,21 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
           fetchPage={fetchCards} onChange={(v, l) => stage(v, l)} />
       </Field>
       {staged.length > 0 && <ul className="divide-y divide-line text-sm">
-        {staged.map((p) => (
-          <li key={p.card_id} className="flex items-center justify-between gap-2 py-1">
-            <span className="truncate">{p.label}</span>
+        {staged.map((p, i) => {
+          const upd = (patch: Partial<Staged>) => setStaged((s) => s.map((x, j) => j === i ? { ...x, ...patch } : x));
+          return (
+          <li key={`${p.card_id}-${i}`} className="flex items-center justify-between gap-2 py-1">
+            <span className="flex min-w-0 items-center gap-2">{p.image && <img src={p.image} alt="" className="h-12 shrink-0 rounded" />}<span className="truncate">{p.label}</span></span>
             <span className="flex shrink-0 items-center gap-2">
+              {p.variants.length > 1 && <div className="w-32"><Select aria-label={`Variant of ${p.label}`} value={p.variant ?? p.variants[0]} onChange={(v) => upd({ variant: v })}
+                options={p.variants.map((v) => ({ value: v, label: variantLabel(v) }))} /></div>}
+              <div className="w-20"><Select aria-label={`Condition of ${p.label}`} value={p.condition ?? "NM"} onChange={(v) => upd({ condition: v })}
+                options={COPY_CONDITIONS.map((c) => ({ value: c, label: c }))} /></div>
               <Input aria-label={`Copies of ${p.label}`} className="w-16" type="number" min={1} max={99} value={p.quantity}
-                onChange={(e) => setStaged((s) => s.map((x) => x.card_id === p.card_id ? { ...x, quantity: Math.max(1, parseInt(e.target.value, 10) || 1) } : x))} />
-              <Button size="sm" variant="ghost" type="button" onClick={() => setStaged((s) => s.filter((x) => x.card_id !== p.card_id))}>Remove</Button>
+                onChange={(e) => upd({ quantity: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
+              <Button size="sm" variant="ghost" type="button" onClick={() => setStaged((s) => s.filter((_, j) => j !== i))}>Remove</Button>
             </span>
-          </li>))}
+          </li>); })}
       </ul>}
       <p className="text-xs text-muted">Pulled cards carry no cost: out of P/L, counted in collection value.</p>
     </div>);
