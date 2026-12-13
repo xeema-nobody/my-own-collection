@@ -53,6 +53,7 @@ async def rows(db) -> list[dict]:
     for x in exits:
         r = _row(x, cards.get(x["card_id"]), EXIT_STATUS.get(x.get("reason"), "removed"), x["quantity"], x.get("acquired"), x.get("date") or x.get("created_at"), str(x["_id"]))
         r["sold_date"] = x.get("date")
+        r["reason"] = x.get("reason")
         out.append(r)
     return out
 
@@ -104,6 +105,19 @@ def _month(day: str | None) -> str | None:
     return day[:7] if day else None
 
 
+async def _given_away_boxes(db, since: str | None, until: str | None) -> int:
+    """Cost of opened boxes (EUR) whose pulled copies were all gifted / removed: nothing held, nothing sold, nothing came back."""
+    from app.services import ledger
+    lines, _ = await ledger._lines(db)
+    total = 0
+    for ln in lines.values():
+        c = ln["copies"]
+        if ln["line"] == "opening" and ln["cost"] and ln["currency"] == "EUR" and c["total"] > 0 and _in_period(ln["date"], since, until) \
+                and c["given"] >= c["total"] and not (c["sold"] or c["held_own"] or c["held_selling"] or c["held_deck"] or c["held_mystery"]):
+            total += ln["cost"]
+    return total
+
+
 async def report(db, since: str | None = None, until: str | None = None) -> dict:
     """Spent (what was paid), received (sold net), net cash, realised profit, owned at cost, unrecovered. Period filters
     purchases by their date and sales by the sale date; other currencies are listed apart."""
@@ -112,10 +126,17 @@ async def report(db, since: str | None = None, until: str | None = None) -> dict
     eur = [r for r in spent_rows if r["currency"] == "EUR"]
     spent = sum(r["total"] for r in eur)
     owned_at_cost = sum(r["total"] for r in eur if r["status"] == "owned")
-    unrecovered = sum(r["total"] for r in eur if r["status"] in ("gifted", "removed"))
+    # F2: an opened box is not lost money: its pulls are tracked on the ledger line. Unrecovered = copies gifted / removed
+    # plus the cost of boxes whose pulls were all given away.
+    opened_cost = sum(r["total"] for r in eur if r.get("reason") == "opened")
+    unrecovered = sum(r["total"] for r in eur if r["status"] in ("gifted", "removed") and r.get("reason") != "opened")
+    unrecovered += await _given_away_boxes(db, since, until)
     sold = [x async for x in db.collection_exits.find(gf(reason="sold"))]
     sold = [x for x in sold if _in_period(x.get("date"), since, until) and x.get("currency", "EUR") == "EUR"]
     received = sum(coll.exit_net(x) or 0 for x in sold)
+    # linked = the sold copy has a recorded cost or an origin (opening / bundle); unlinked = no input record at all
+    unlinked = [x for x in sold if cost_state(x.get("acquired")) != "spent" and not x.get("origins")]
+    received_unlinked = sum(coll.exit_net(x) or 0 for x in unlinked)
     known = [x["realised"] for x in sold if x.get("realised") is not None]
     by_month: dict[str, dict] = {}
     for r in eur:
@@ -135,6 +156,7 @@ async def report(db, since: str | None = None, until: str | None = None) -> dict
     in_p = [r for r in allrows if _in_period(r["date"], since, until)]
     return {
         "since": since, "until": until, "spent": spent, "received": received, "net_cash": received - spent,
+        "received_linked": received - received_unlinked, "received_unlinked": received_unlinked, "opened_cost": opened_cost,
         "realised": sum(known) if known else None, "owned_at_cost": owned_at_cost, "unrecovered": unrecovered,
         "exits_cost": spent - owned_at_cost,
         "free_count": sum(r["quantity"] for r in in_p if r["cost"] == "free"),
