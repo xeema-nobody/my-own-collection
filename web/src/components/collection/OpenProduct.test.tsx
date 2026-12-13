@@ -47,3 +47,16 @@ it("limits the pull search to the product's set; sets can be removed or all sets
   expect(screen.getByText("all sets")).toBeTruthy();
   expect(screen.queryByLabelText("Add set")).toBeNull();
 });
+
+it("a collection box starts with every set released the same day (30th Celebration = me55 + me55c + 30th-c)", async () => {
+  const sets = [{ external_id: "30th-c", name: "30th Classic Collection", release_date: "2026-09-16T00:00:00+00:00" },
+    { external_id: "me55", name: "30th Celebration", release_date: "2026-09-16T00:00:00+00:00" },
+    { external_id: "me55c", name: "30th Celebration: Classic Collection", release_date: "2026-09-16T00:00:00+00:00" },
+    { external_id: "sv3", name: "Obsidian Flames", release_date: "2023-08-11T00:00:00+00:00" }];
+  vi.stubGlobal("fetch", reply(sets));
+  wrap(<OpenProduct id="s1" quantity={1} name="Box" setId="30th-c" setName="30th Classic Collection" />);
+  await userEvent.click(screen.getByRole("button", { name: "Open product" }));
+  expect(await screen.findByText(/30th Celebration \(me55\)/)).toBeTruthy();
+  expect(screen.getByText(/30th Celebration: Classic Collection \(me55c\)/)).toBeTruthy();
+  expect(screen.queryByText(/Obsidian Flames/)).toBeNull();
+});

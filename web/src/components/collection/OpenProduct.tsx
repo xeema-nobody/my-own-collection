@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type OpenResult, type PullIn } from "../../lib/api";
 import { errorText } from "../QueryState";
 import { ActionError, Button, Combobox, Field, InlineAction, Input, Select } from "../ui";
@@ -29,6 +29,18 @@ export default function OpenProduct({ id, quantity, name, setId, setName, langua
   const [extraId, setExtraId] = useState("");
   const [result, setResult] = useState<OpenResult | null>(null);
   const [added, setAdded] = useState(0);
+  // A collection box holds cards of sibling sets (30th Celebration = me55 + me55c + 30th-c): start with every set released the same day as the product's set.
+  const allSetList = useQuery({ queryKey: ["sets", "open-product", language], queryFn: () => api.sets(false, language), enabled: open && !!setId, staleTime: 5 * 60_000 });
+  const siblingsDone = useRef(false);
+  useEffect(() => {
+    const all: any[] | undefined = allSetList.data;
+    if (!Array.isArray(all) || !setId || siblingsDone.current) return;
+    siblingsDone.current = true;
+    const day = all.find((x) => x.external_id === setId)?.release_date?.slice(0, 10);
+    if (!day) return;
+    const sib = all.filter((x) => x.release_date?.slice(0, 10) === day && x.external_id !== setId);
+    if (sib.length) setSets((v) => [...v, ...sib.filter((x) => !v.some((y) => y.id === x.external_id)).map((x) => ({ id: x.external_id, label: `${x.name} (${x.external_id})` }))]);
+  }, [allSetList.data, setId]);
   const n = Math.min(Math.max(parseInt(qty, 10) || 1, 1), quantity);
   const refresh = () => { afterStackChange(qc); qc.invalidateQueries({ queryKey: ["openings"] }); }
   const found = useRef(new Map<string, any>());
