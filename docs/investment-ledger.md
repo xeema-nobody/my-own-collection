@@ -1,6 +1,6 @@
 # Step 23 — Investment ledger: money spent vs. what came back (opened boxes, bundles, purchases)
 
-Status: **planned 2026-12-13, nothing built yet.** Spec, decisions, work plan 23A-23J and the implementation prompt (section 11).
+Status: **built 2026-12-13** (23A-23J). Spec, decisions, work plan and the implementation prompt (section 11); what was built, deviations and numbers in section 12.
 
 ## 1. The request (user, 2026-12-12 / 13)
 
@@ -99,16 +99,16 @@ Stack with 1 pulled + 2 untracked sells 1 -> untracked first (no recovery); sell
 - **O4** Deck cards in the portfolio: valued at market like any card? [yes, as a separate group, never double counted.]
 
 ## 8. Work plan (build in this order, tests first, one small commit per item, on `main`)
-- [ ] **23A** `services/origins.py` pure helpers + tests (the table of section 6.1 and the edge cases that need no Mongo).
-- [ ] **23B** Write path: openings, bundle buy, `coll.add` join merge, `collection.remove` (`take` + exit snapshot `origins`), quantity PATCH. Tests per path.
-- [ ] **23C** Move paths: ownership move (collection and deck), mystery, scan undo, edit-log restore, portability JSON. Tests per path.
-- [ ] **23D** Backfill migration (H8) + test (idempotent, no guessing on ambiguous names).
-- [ ] **23E** Ledger service + `GET /api/trade/ledger(/…)` + tests with worked numbers (section 9).
-- [ ] **23F** Portfolio service + endpoint (single counting of reserved / deck copies) + tests.
-- [ ] **23G** Report changes (F2, linked / unlinked received) + tests; fix `Trade > Overview` numbers.
-- [ ] **23H** FE: api types (`lib/api/trade.ts`), `Trade > Ledger`, `Portfolio`, drawer origin line, Sold chip, Overview changes, routes in `sections.ts`, queryKeys + invalidation (a sale, an opening, a move must refresh the ledger), vitest.
-- [ ] **23I** Docs: this file section 12 "As built", README usage, architecture (data model + rules), decisions, roadmap, CLAUDE.md pointer.
-- [ ] **23J** Full test run once (`all`), commit, push, summary.
+- [x] **23A** `services/origins.py` pure helpers + tests (the table of section 6.1 and the edge cases that need no Mongo).
+- [x] **23B** Write path: openings, bundle buy, `coll.add` join merge, `collection.remove` (`take` + exit snapshot `origins`), quantity PATCH. Tests per path.
+- [x] **23C** Move paths: ownership move (collection and deck), mystery, scan undo, edit-log restore, portability JSON. Tests per path.
+- [x] **23D** Backfill migration (H8) + test (idempotent, no guessing on ambiguous names).
+- [x] **23E** Ledger service + `GET /api/trade/ledger(/…)` + tests with worked numbers (section 9).
+- [x] **23F** Portfolio service + endpoint (single counting of reserved / deck copies) + tests.
+- [x] **23G** Report changes (F2, linked / unlinked received) + tests; fix `Trade > Overview` numbers.
+- [x] **23H** FE: api types (`lib/api/trade.ts`), `Trade > Ledger`, `Portfolio`, drawer origin line, Sold chip, Overview changes, routes in `sections.ts`, queryKeys + invalidation (a sale, an opening, a move must refresh the ledger), vitest.
+- [x] **23I** Docs: this file section 12 "As built", README usage, architecture (data model + rules), decisions, roadmap, CLAUDE.md pointer.
+- [x] **23J** Full test run once (`all`), commit, push, summary.
 
 ## 9. Worked example (use as a test)
 Buy 2 x "30th Celebration Collection Box" at 88.00 each (cost 176.00). Open 1 (cost snapshot 88.00): pulls Charizard (market 60.00) and Pikachu (market 5.00), both NM, Own.
@@ -138,5 +138,27 @@ Run only the affected tests while working (scripts/test.sh, scripts/test.sh fe, 
 When everything is built: update docs (spec section 12 with numbers and deviations, README usage, architecture data model + rules, decisions, roadmap status, CLAUDE.md pointer), commit, then `git push` (this repo deploys from main; push is authorised for this task), and give me a summary of the changes: what was built, deviations, test numbers, what I should verify by hand (open a box, move and sell a pulled card, look at Trade > Ledger, Portfolio and Trade > Overview).
 ```
 
-## 12. As built
-(not built yet)
+## 12. As built (2026-12-13)
+
+**Commits** (one per work item on `main`): 23A `services/origins.py` + `tests/test_origins.py` (10); 23B + 23C write and move paths + `tests/test_origins_paths.py` (15); 23D `db/migrate_origins_v1.py` + `tests/test_migrate_origins.py` (4); 23E `services/ledger.py` + `tests/test_ledger.py` (9); 23F `services/portfolio.py` + `tests/test_portfolio.py` (4); 23G report + `tests/test_trade_report_ledger.py` (5); 23H FE (`pages/trade/Ledger.tsx`, `pages/overview/Portfolio.tsx`, `components/stack/OriginLine.tsx`, tests); 23I docs.
+
+**Numbers.** Backend `scripts/test.sh all`: 1678 tests, 4 skipped, 55 s (4 workers; one failure on the first run was my own test comparing exit origins without the labels the API adds, fixed). Frontend `scripts/test.sh fe all`: 98 files, 563 tests, 87 s. `tsc --noEmit` clean. Real data after a `scripts/backup.sh` and an app restart: the boot backfill ran, `GET /api/trade/ledger` and `/api/trade/portfolio` answer on the real collection (a bundle line and an item line seen, groups add up).
+
+**API as built.** `GET /api/trade/ledger?kind&status&since&until&q&limit&offset`, `GET /api/trade/ledger/{opening|bundle|item}/{id}` (404 for an unknown line), `GET /api/trade/portfolio`. `GET /api/trade/report` gains `received_linked`, `received_unlinked`, `opened_cost`; `unrecovered` fixed. Stack rows (`GET /api/collection`) and exit rows (`/collection/exits`, `/trade/sold`) carry `origins` with `label`, `cost`, `currency`, `date` resolved.
+
+**Deviations from the spec (code wins, listed so you can veto):**
+1. **Bundle on an owned stack priced by the bundle** (`buy` for `items`): the bundle origin covers only the stack's UNTRACKED copies (`min(untracked)`), not the whole stack, so an opening's pulls inside the same stack keep their opening link. Spec said "the stack quantity".
+2. **Backfill of old exit rows** needs one opening with that box name AND the card among its pulls (spec: only the name). Stricter, never a wrong link. Old exits that match no opening get `origins: []` (key written, so later runs skip them).
+3. **Bought-item lines** (H4) cost only the copies no origin claims: `unit price x (quantity - sum of origins)`. Without this a bundle stack would be counted twice (item line + bundle line). Exit rows of an opened box (reason `opened`) are not item lines: their cost is on the opening line.
+4. **Deck cards**: the Pokémon "deck cards" are a separate inventory (`deck_cards`, no cost, no reservation of a stack id in the collection). They carry `origins` (moves to / from the collection, ownership move, patch, remove, deck listing sale all use `take`). The portfolio group "Deck cards" is that whole inventory, whether or not a deck reserves it; a collection stack reserved by an MTG deck stays in its own group. So a reserved copy is counted once by construction (tests: reserved deck card).
+5. **Mystery boxes** (O3 default "keep"): the snapshot of an item now keeps `origins` of the copies that went in (`items[].origins`, `origins` is added to `SNAP_DROP` for the stack snapshot); dissolve / remove-item puts them back. While a product is `active` / `listed` the ledger counts those copies as `held_mystery` valued at the item's `unit_value`. When the product is sold, its cards are "not traced" on their line (the proceeds belong to the Others entry, no link).
+6. **Deck listing sales** (`deck_sale`) delete deck cards with no exit row: those copies leave their line as "not traced", no recovery is claimed.
+7. **Edit-log restore** needed no code: it restores only `acquired`; origins live in their own field. **CSV** unchanged, **JSON** export carries `origins`, import ignores it.
+8. **Portfolio groups** are a partition: deck cards -> sealed -> slabs -> Others -> raw singles by side (own / selling). So "Own" and "Selling" are raw singles; Sealed and Slabs are not split by side. Mystery products are an Others entry at their asking price (the cards inside already left their stacks).
+9. **Received per sold copy** of an origin = `net x origin copies / exit copies`, half up, integer (`origins.share`); several origins in one exit row may differ from the row net by a cent.
+10. `unrecovered` (F2): gifted / removed rows (not opened boxes) + the cost of an opening whose pulls were ALL given away (nothing held, sold or mystery). The old number counted every opened box.
+11. Money in other currencies than EUR: a line keeps its own currency, totals add EUR only, `currency_other` lists the rest, `result` / `recovered_pct` are `null` for a non-EUR line.
+
+**Known limits.** A stack where untracked copies were sold first shows no recovery for the pulled copy until it is sold (H3, by design). `purchases.rows` / the ledger scan every stack and exit row on each request (about one valuation pass, cached rows reused); fine for one user. Copies cannot be identified, so a stack of 3 with 1 pulled cannot say which copy number is the pulled one.
+
+**Verify by hand:** open a sealed box with pulls (Singles > the box > Open), move a pulled card Own -> Selling, sell it with fees, then look at Trade > Ledger (line recovered %), Overview > Portfolio (groups add up), Trade > Overview (received linked vs without a record, box no longer "unrecovered").

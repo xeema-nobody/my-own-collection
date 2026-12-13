@@ -92,7 +92,7 @@ async def test_gift_and_remove_also_snapshot_origins(db, client):
     ex = await db.collection_exits.find_one({"reason": "gifted"})
     assert ex["origins"] == [o(OP, op, 1)] and (await stack(db))["origins"] == [o(OP, op, 1)]
     ex_api = (await client.get("/api/collection/exits")).json()
-    assert any(e["origins"] == [o(OP, op, 1)] for e in ex_api)
+    assert any([(x["kind"], x["id"], x["quantity"]) for x in e["origins"]] == [(OP, op, 1)] and e["origins"][0]["label"] for e in ex_api)
 
 
 async def test_bundle_new_items_link_even_when_they_join_a_stack(db, client):
