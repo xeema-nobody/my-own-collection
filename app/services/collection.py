@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from app.game import current, gf
 from app.config import DEFAULT_GAME
 from app.db.models import CollectionIn
-from app.services import acquisition, copies as copy_svc
+from app.services import acquisition, copies as copy_svc, origins as og
 from app.services import ownership as own
 from app.services import photos as photos_svc, placement, reservation
 from app.services import slab
@@ -49,11 +49,12 @@ def stack_key(i: CollectionIn) -> str:
     return make_stack_key(i.card_id, i.variant, i.language, i.condition, i.grading, i.ownership)
 
 
-async def add(db, i: CollectionIn) -> dict:
+async def add(db, i: CollectionIn, origins: list[dict] | None = None) -> dict:
+    """`origins` (Step 23): where the new copies came from (an opening or a bundle), merged into the stack's own."""
     from app.services import places  # local: places imports this module
     await places.check_place(db, i.place_id)
     try:
-        out = await _add(db, i)
+        out = await _add(db, i, origins)
         if i.place_id and not out.get("duplicate"):
             await places.place_copies(db, "collection_items", oid(out["id"]), i.place_id, i.quantity)
             out["placements"] = (await db.collection_items.find_one({"_id": oid(out["id"])}, {"placements": 1})).get("placements")
@@ -62,7 +63,7 @@ async def add(db, i: CollectionIn) -> dict:
         valuation_cache.bump()
 
 
-async def _add(db, i: CollectionIn) -> dict:
+async def _add(db, i: CollectionIn, origins: list[dict] | None = None) -> dict:
     if not await db.cards.find_one({"_id": i.card_id}, {"_id": 1}):
         raise HTTPException(404, "card not found")
     now = datetime.now(timezone.utc)
@@ -78,6 +79,8 @@ async def _add(db, i: CollectionIn) -> dict:
     doc = i.model_dump(mode="json", exclude={"quantity", "place_id"})
     if doc.get("grading"):
         doc["grading"] = await slab.enrich_grading(db, doc["grading"])
+    if origins and og.norm(origins, i.quantity):
+        doc["origins"] = og.norm(origins, i.quantity)
     if existing is None:
         await db.collection_items.update_one(
             {"stack_key": key},
@@ -89,6 +92,8 @@ async def _add(db, i: CollectionIn) -> dict:
     merged, conflict = acquisition.weighted_merge(
         existing.get("acquired"), doc.get("acquired"), existing["quantity"], i.quantity)
     upd = {"$inc": {"quantity": i.quantity}, "$set": {"acquired": merged, "updated_at": now}}
+    if doc.get("origins"):      # the joined stack keeps its own origins; the new copies add theirs
+        upd["$set"]["origins"] = og.norm(og.merge(existing.get("origins"), doc["origins"]), existing["quantity"] + i.quantity)
     cc_set, cc_unset = copy_svc.condition_patch(existing)      # drop stale overrides above the old quantity: new copies start at the stack's condition
     upd["$set"].update(cc_set)
     if cc_unset:
@@ -346,6 +351,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
     pub = copy_svc.published_platforms(it)
     published_on = sorted({p for c in removed for p in pub.get(c, [])})
     left = it["quantity"] - qty
+    taken, o_set, o_unset = og.after_take(it, qty)    # which origins leave with these copies (untracked first)
     listed_days = None
     if sold:
         starts = [l["listed_at"] for l in listings if l.get("listed_at") and (not platform or l["platform"] == platform)]
@@ -364,7 +370,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         "shipping_paid": shipping_paid if sold else None,
         "realised": realised(it.get("acquired"), qty, price, currency, fees, shipping_paid, total) if sold else None,
         "listed_days": listed_days, "opening_id": opening_id,
-        "copies": sorted(removed), "published_on": published_on,
+        "copies": sorted(removed), "published_on": published_on, "origins": taken,
         "net": net_of(total, fees, shipping_paid) if sold else None,
         # other platforms still listing a stack that is now gone: the user must delist there
         "delist": sorted({l["platform"] for l in listings if l["platform"] != platform}) if sold else []})
@@ -374,14 +380,16 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
             await db.photos.delete_many({"stack_id": str(it["_id"])})  # photos go with the stack
             await copy_svc.drop(db, str(it["_id"]), it["quantity"], removed)  # queue entries of the stack end too
         else:
-            upd: dict = {"$set": {"quantity": left, "updated_at": now,
+            upd: dict = {"$set": {"quantity": left, "updated_at": now, **o_set,
                                   "placements": placement.trim(it["quantity"], it.get("placements"), left)}}
+            if o_unset:
+                upd["$unset"] = dict(o_unset)
             if it.get("sale"):    # the copies above a removed one renumber, listings with them
                 sale_doc = copy_svc.sale_after(it, removed)
                 if sale_doc:
                     upd["$set"]["sale"] = sale_doc
                 else:
-                    upd["$unset"] = {"sale": ""}
+                    upd.setdefault("$unset", {})["sale"] = ""
             cc_set, cc_unset = copy_svc.condition_patch(it, removed)   # per-copy conditions renumber too
             upd["$set"].update(cc_set)
             if cc_unset:
@@ -431,7 +439,7 @@ async def exit_views(db, rows: list[dict]) -> list[dict]:
             "card_id", "quantity", "reason", "price", "currency", "date", "note", "condition", "grading", "acquired",
             "platform", "fees", "shipping_paid", "realised", "listed_days", "delist", "opening_id",
             "total", "bundle_id", "bundle_share", "copies", "published_on")},
-            "net": exit_net(r), "created_at": r["created_at"].isoformat(),
+            "origins": og.clean(r.get("origins")), "net": exit_net(r), "created_at": r["created_at"].isoformat(),
             "card": {"name": c.get("name"), "number": c.get("number"), "set": (c.get("set") or {}).get("name"),
                      "image": (c.get("images") or {}).get("small")} if c else None})
     return out

@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from app.db.models import BundlePurchaseIn, BundleSaleIn, CollectionIn
 from app.game import current, gf
 from app.services import acquisition
+from app.services import origins as og
 from app.services import collection as coll
 from app.services import copies, reservation
 from app.services import ownership as own
@@ -425,6 +426,7 @@ async def buy(db, body: BundlePurchaseIn) -> dict:
                 done = await acquisition.apply_patch(db, ObjectId(r["id"]), patch, action="bundle")
                 if done is None:
                     raise HTTPException(409, "stack not found")
+                await _link_owned(db, done, bid)
                 member = {"stack_id": r["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
                           "weight": r["weight"], "weight_source": r["weight_source"], "share": r["share"],
                           "per_copy": r["per_copy"], "replaced": r["replaces"]}
@@ -447,6 +449,16 @@ async def buy(db, body: BundlePurchaseIn) -> dict:
     return present(rec) | {"applied": applied}
 
 
+async def _link_owned(db, stack: dict, bid: ObjectId) -> None:
+    """An owned stack priced by the bundle: its untracked copies now come from the bundle (copies that already carry
+    another origin keep it, the bundle cost is not theirs). Idempotent per stack and bundle."""
+    n = og.untracked(stack.get("origins"), stack["quantity"])
+    if n <= 0:
+        return
+    o = og.norm(og.merge(stack.get("origins"), og.with_origin("bundle", bid, n)), stack["quantity"])
+    await db.collection_items.update_one({"_id": stack["_id"]}, {"$set": {"origins": o}})
+
+
 async def _add_new(db, r: dict, plan: dict, body: BundlePurchaseIn, bid: ObjectId) -> dict:
     """Create (or join) the stack of one new row with its exact cost. A stack the copies join is a mix of costs, so it
     gets no `bundle_id` (the Bundle badge would lie); the record says `merged`."""
@@ -455,7 +467,7 @@ async def _add_new(db, r: dict, plan: dict, body: BundlePurchaseIn, bid: ObjectI
         acq["bundle_id"] = str(bid)
     out = await coll.add(db, CollectionIn(card_id=r["card_id"], variant=r["variant"], language=r["language"],
                                           condition=r["condition"], quantity=r["quantity"], ownership=body.ownership,
-                                          acquired=acq))
+                                          acquired=acq), origins=og.with_origin("bundle", bid, r["quantity"]))
     merged = out["quantity"] > r["quantity"]
     return {"stack_id": out["id"], "card_id": r["card_id"], "name": r["name"], "quantity": r["quantity"],
             "variant": r["variant"], "language": r["language"], "condition": r["condition"],

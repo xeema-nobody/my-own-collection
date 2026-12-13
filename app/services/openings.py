@@ -14,6 +14,7 @@ from app.game import current, gf
 from app.config import settings
 from app.db.models import CollectionIn, OpenIn, PullIn
 from app.services import collection as coll
+from app.services import origins as og
 from app.services import ownership as own
 from app.services.pricing import get_rates
 
@@ -52,7 +53,8 @@ async def _add_pulls(db, opening: dict, pulled: list[PullIn]) -> list[dict]:
     for p in pulled:
         r = await coll.add(db, CollectionIn(card_id=p.card_id, variant=p.variant, language=p.language,
                                             condition=p.condition, quantity=p.quantity, acquired=acquired,
-                                            ownership=opening.get("ownership") or "selling"))
+                                            ownership=opening.get("ownership") or "selling"),
+                           origins=og.with_origin("opening", opening["_id"], p.quantity))
         out.append({"card_id": p.card_id, "variant": p.variant, "language": p.language, "condition": p.condition,
                     "quantity": p.quantity, "stack_id": r["id"], "type_conflict": r.get("type_conflict", False)})
     if out:

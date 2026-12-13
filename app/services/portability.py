@@ -29,6 +29,8 @@ def _item_row(d: dict) -> dict:
     row["tags"] = d.get("tags") or []
     if d.get("copy_conditions"):          # CSV splits the stack per condition; import ignores the key (stacks are per condition)
         row["copy_conditions"] = d["copy_conditions"]
+    if d.get("origins"):                  # Step 23: JSON keeps the link to openings / bundles; import ignores it (like copy_conditions)
+        row["origins"] = d["origins"]
     row["created_at"] = d["created_at"].isoformat() if d.get("created_at") else None
     return row
 

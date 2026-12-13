@@ -9,6 +9,7 @@ from app.config import settings
 from app.db.models import (CopyConditionIn, BulkAcquiredIn, BulkRemoveIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
                            PresetIn, RemoveIn, StackSaleIn)
 from app.services import acquisition, grade_upside
+from app.services import origins as og
 from app.services import collection_query as cq
 from app.services import copies, listing_pack as listing_svc, photos as photos_svc, presets, sale
 from app.services import collection as svc
@@ -274,12 +275,16 @@ async def patch_item(item_id: str, body: CollectionPatch):
         gone: set[int] = set()
         if before and fields["quantity"] < before["quantity"]:      # fewer copies: the top ones leave with their state
             gone = set(range(fields["quantity"] + 1, before["quantity"] + 1))
+            _, o_set, o_unset = og.after_take(before, len(gone))     # origins: untracked copies leave first
+            fields.update(o_set)
+            if o_unset:
+                upd.setdefault("$unset", {}).update(o_unset)
             if before.get("sale"):
                 sale_doc = copies.sale_after(before, gone)
                 if sale_doc:
                     fields["sale"] = sale_doc
                 else:
-                    upd["$unset"] = {"sale": ""}
+                    upd.setdefault("$unset", {})["sale"] = ""
             cc_set, cc_unset = copies.condition_patch(before, gone)
             fields.update(cc_set)
             if cc_unset:

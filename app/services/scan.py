@@ -21,6 +21,7 @@ from app.services import artmatch
 from app.services import collection as collection_svc
 from app.services import deck_cards as deck_svc
 from app.services import copies, placement, reservation
+from app.services import origins as og
 from app.services import slab as slab_svc
 from app.services import valuation_cache
 from app.services.search import build_query, exclude_sealed, find_page
@@ -623,13 +624,17 @@ async def undo(db, event_id: str) -> dict:
             if ev.get("existed") and not deck:
                 fields["acquired"] = ev.get("prev_acquired")  # undo the weighted-average cost merge too
             upd: dict = {"$set": fields}
+            _, o_set, o_unset = og.after_take(stack, ev["quantity_added"])   # scanned copies carry no origin: untracked leave first
+            fields.update(o_set)
+            if o_unset:
+                upd["$unset"] = dict(o_unset)
             gone = set(range(left + 1, stack["quantity"] + 1))   # the copies just added are the top ones
             if not deck and stack.get("sale"):
                 sale_doc = copies.sale_after(stack, gone)
                 if sale_doc:
                     fields["sale"] = sale_doc
                 else:
-                    upd["$unset"] = {"sale": ""}
+                    upd.setdefault("$unset", {})["sale"] = ""
             if not deck:
                 cc_set, cc_unset = copies.condition_patch(stack, gone)
                 fields.update(cc_set)

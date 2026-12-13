@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.game import current, gf
 from app.db.models import DeckListingIn, DeckListingPatch, DeckSaleSettings, DeckSellIn
 from app.services import decks as decks_svc
+from app.services import origins as og
 from app.services import ownership as own
 from app.services import photos as photos_svc
 from app.services.listing_pack import with_footer
@@ -298,7 +299,9 @@ async def sell(db, id_: str, b: DeckSellIn) -> dict:
         if left <= 0:
             await db.deck_cards.delete_one({"_id": stacks[sid]["_id"]})
         else:
-            await db.deck_cards.update_one({"_id": stacks[sid]["_id"]}, {"$set": {"quantity": left, "updated_at": now}})
+            _, o_set, o_unset = og.after_take(stacks[sid], n)
+            await db.deck_cards.update_one({"_id": stacks[sid]["_id"]}, {"$set": {"quantity": left, "updated_at": now, **o_set},
+                                                                         **({"$unset": o_unset} if o_unset else {})})
     await db.publish_queue.update_many({"item_id": f"listing:{id_}", "state": {"$in": ["confirmed", "publishing"]}},
                                        {"$set": {"state": "cancelled", "updated_at": now}})
     await db.deck_listings.update_one({"_id": d["_id"]}, {"$set": {"state": "sold", "deck_ids": ids, "updated_at": now}})

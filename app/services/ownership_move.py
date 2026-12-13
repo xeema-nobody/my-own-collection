@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from app.db.models import OwnershipMove
 from app.game import gf
 from app.services import acquisition, deck_cards, valuation_cache
+from app.services import origins as og
 from app.services import collection as coll
 from app.services import ownership as own
 from app.services import copies as copies_svc, placement, reservation
@@ -44,7 +45,7 @@ async def _run(moves: list[OwnershipMove], to: str, one) -> dict:
 def _fresh(it: dict, key: str, qty: int, now: datetime, conds: list | None = None) -> dict:
     """New stack for moved copies. `copy_conditions` is numbered for the SOURCE stack, so it is never copied: the
     new stack gets the overrides of the copies that actually moved (`conds`, in order)."""
-    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key", "placements", "copy_conditions")}
+    doc = {k: v for k, v in it.items() if k not in ("_id", "sale", "stack_key", "placements", "copy_conditions", "origins")}
     fresh = copies_svc.fresh_conditions(it.get("condition"), conds or [])
     return {**doc, **({"copy_conditions": fresh} if fresh else {}), "stack_key": key, "quantity": qty,
             "created_at": now, "updated_at": now}
@@ -82,14 +83,17 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
         return {"moved": qty, "stack_id": m.id}
     moved = list(range(it["quantity"] - qty + 1, it["quantity"] + 1))      # the top copies leave
     conds = copies_svc.conditions_of_copies(it, moved)
+    o_taken, o_left = og.take(it.get("origins"), it["quantity"], qty)     # origins follow the copies (untracked leave first)
     if twin is None:
         target = (await db.collection_items.insert_one(
-            _fresh(it, key, qty, now, conds) | {"ownership": to, "placements": taken})).inserted_id
+            _fresh(it, key, qty, now, conds) | {"ownership": to, "placements": taken} | ({"origins": o_taken} if o_taken else {}))).inserted_id
     else:
         merged, _ = acquisition.weighted_merge(twin.get("acquired"), it.get("acquired"), twin["quantity"], qty)
         c_set, c_unset = copies_svc.appended_patch(twin, conds)         # they become the twin's copies after its own
         upd = {"$inc": {"quantity": qty}, "$set": {"acquired": merged, "updated_at": now, **c_set,
                                                     "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty)}}
+        if o_taken:
+            upd["$set"]["origins"] = og.norm(og.merge(twin.get("origins"), o_taken), twin["quantity"] + qty)
         if c_unset:
             upd["$unset"] = c_unset
         await db.collection_items.update_one({"_id": twin["_id"]}, upd)
@@ -105,9 +109,11 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
         await db.collection_items.delete_one({"_id": it["_id"]})
     else:
         c_set, c_unset = copies_svc.condition_patch(it, set(moved))
+        o_set, o_unset = og.set_fields(o_left, it["quantity"] - qty)
+        unset = {**c_unset, **o_unset}
         await db.collection_items.update_one({"_id": it["_id"]}, {"$set": {
-            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl, **c_set},
-            **({"$unset": c_unset} if c_unset else {})})
+            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl, **c_set, **o_set},
+            **({"$unset": unset} if unset else {})})
         await copies_svc.drop(db, m.id, it["quantity"], set(moved))   # top copies' photos
     return {"moved": qty, "stack_id": str(target)}
 
@@ -147,15 +153,20 @@ async def _one_deck(db, m: OwnershipMove, to: str) -> dict:
     if qty > free:                  # a new stack id would drop the reservation: only free copies may leave
         held = it["quantity"] - free
         raise HTTPException(409, f"{held} cop{'y is' if held == 1 else 'ies are'} reserved by decks: only {free} can move")
+    o_taken, o_left = og.take(it.get("origins"), it["quantity"], qty)
     if twin is None:
-        target = (await db.deck_cards.insert_one(_fresh(it, key, qty, now) | {"ownership": to, "placements": taken})).inserted_id
+        target = (await db.deck_cards.insert_one(_fresh(it, key, qty, now) | {"ownership": to, "placements": taken}
+                                                 | ({"origins": o_taken} if o_taken else {}))).inserted_id
     else:
         await db.deck_cards.update_one({"_id": twin["_id"]}, {"$inc": {"quantity": qty}, "$set": {
-            "updated_at": now, "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty)}})
+            "updated_at": now, "placements": placement.norm(placement.merge(twin.get("placements"), taken), twin["quantity"] + qty),
+            **({"origins": og.norm(og.merge(twin.get("origins"), o_taken), twin["quantity"] + qty)} if o_taken else {})}})
         target = twin["_id"]
     if whole:
         await db.deck_cards.delete_one({"_id": it["_id"]})
     else:
+        o_set, o_unset = og.set_fields(o_left, it["quantity"] - qty)
         await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {
-            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl}})
+            "quantity": it["quantity"] - qty, "updated_at": now, "placements": left_pl, **o_set},
+            **({"$unset": o_unset} if o_unset else {})})
     return {"moved": qty, "stack_id": str(target)}

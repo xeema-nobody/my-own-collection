@@ -267,11 +267,11 @@ async def test_partial_failure_keeps_created_stacks_and_marks_the_record(db, cli
     ids = [await ncard(db, "1", 1000), await ncard(db, "2", 500), await ncard(db, "3", 500)]
     real, calls = coll.add, []
 
-    async def flaky(db_, i):
+    async def flaky(db_, i, origins=None):
         calls.append(i.card_id)
         if len(calls) == 2:
             raise RuntimeError("boom")
-        return await real(db_, i)
+        return await real(db_, i, origins)
     monkeypatch.setattr(coll, "add", flaky)
     r = await client.post(BUY, json=req([new(c) for c in ids], total=1400))
     assert r.status_code == 500 and "half way" in r.json()["detail"]

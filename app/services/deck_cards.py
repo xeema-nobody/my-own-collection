@@ -13,6 +13,7 @@ from app.config import enabled_games
 from app.db.models import CollectionIn, DeckCardIn
 from app.services import collection as collection_svc
 from app.services import collection_query as cq
+from app.services import origins as og
 from app.services import ownership as own
 from app.services import copies as copies_svc, placement, reservation
 from app.services import sale, valuation_cache
@@ -29,7 +30,7 @@ def oid(id_: str) -> ObjectId:
         raise HTTPException(404, "deck card not found")
 
 
-async def add(db, i: DeckCardIn) -> dict:
+async def add(db, i: DeckCardIn, origins: list[dict] | None = None) -> dict:
     """Upsert on the natural key and add the copies (re-running with the same input only adds again by design:
     quantity is the user's confirmed count, same as the collection)."""
     if not await db.cards.find_one({"_id": i.card_id}, {"_id": 1}):
@@ -45,6 +46,10 @@ async def add(db, i: DeckCardIn) -> dict:
                           "ownership": i.ownership, "condition": None, "grading": None, "notes": i.notes, "created_at": now}},
         upsert=True)
     stack = await db.deck_cards.find_one(gf(stack_key=key))
+    if origins and og.norm(origins, i.quantity):     # Step 23: copies that came from an opening / bundle keep the link
+        merged = og.norm(og.merge(stack.get("origins"), og.norm(origins, i.quantity)), stack["quantity"])
+        await db.deck_cards.update_one({"_id": stack["_id"]}, {"$set": {"origins": merged}})
+        stack = await db.deck_cards.find_one({"_id": stack["_id"]})
     if i.place_id:
         await places.place_copies(db, "deck_cards", stack["_id"], i.place_id, i.quantity)
         stack = await db.deck_cards.find_one({"_id": stack["_id"]})
@@ -139,15 +144,18 @@ async def summary(db, ownership: str = "all") -> dict:
 
 async def patch(db, id_: str, quantity: int | None, notes: str | None) -> dict:
     upd = {k: v for k, v in (("quantity", quantity), ("notes", notes)) if v is not None}
+    o_unset: dict = {}
     if not upd:
         raise HTTPException(422, "nothing to change")
     if quantity is not None:
         await _guard_reserved(db, id_, quantity)
-        cur = await db.deck_cards.find_one({"_id": oid(id_)}, {"quantity": 1, "placements": 1})
+        cur = await db.deck_cards.find_one({"_id": oid(id_)}, {"quantity": 1, "placements": 1, "origins": 1})
         if cur and quantity < cur["quantity"]:
             upd["placements"] = placement.trim(cur["quantity"], cur.get("placements"), quantity)
+            _, o_set, o_unset = og.after_take(cur, cur["quantity"] - quantity)
+            upd.update(o_set)
     upd["updated_at"] = datetime.now(timezone.utc)
-    r = await db.deck_cards.find_one_and_update({"_id": oid(id_)}, {"$set": upd}, return_document=True)
+    r = await db.deck_cards.find_one_and_update({"_id": oid(id_)}, {"$set": upd, **({"$unset": o_unset} if o_unset else {})}, return_document=True)
     if not r:
         raise HTTPException(404, "deck card not found")
     return out(r)
@@ -164,8 +172,10 @@ async def remove(db, id_: str, quantity: int | None = None) -> dict:
     if left <= 0:
         await db.deck_cards.delete_one({"_id": it["_id"]})
     else:
+        _, o_set, o_unset = og.after_take(it, qty)
         await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {
-            "quantity": left, "updated_at": datetime.now(timezone.utc), "placements": placement.trim(it["quantity"], it.get("placements"), left)}})
+            "quantity": left, "updated_at": datetime.now(timezone.utc), "placements": placement.trim(it["quantity"], it.get("placements"), left),
+            **o_set}, **({"$unset": o_unset} if o_unset else {})})
     return {"deleted": left <= 0, "quantity": max(left, 0), "removed": qty}
 
 
@@ -193,10 +203,11 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
     qty = min(quantity, it["quantity"])
     await reservation.guard_reserved(db, item_id, it["quantity"] - qty)
     _, taken = placement.take(it["quantity"], it.get("placements"), qty)
+    o_taken, o_left = og.take(it.get("origins"), it["quantity"], qty)
     await _log_move(db, "to_deck", it, qty, {"condition": it.get("condition"), "acquired": it.get("acquired"),
-                                               "from_stack_id": str(it["_id"]), "placements": taken})
+                                               "from_stack_id": str(it["_id"]), "placements": taken, "origins": o_taken})
     stack = await add(db, DeckCardIn(card_id=it["card_id"], variant=it.get("variant"), language=it.get("language") or "en",
-                                     quantity=qty, ownership=own.of(it)))
+                                     quantity=qty, ownership=own.of(it)), origins=o_taken)
     from app.services import places
     await places.merge_into(db, "deck_cards", ObjectId(stack["id"]), taken)
     left = it["quantity"] - qty
@@ -206,10 +217,12 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
             await db.photos.delete_many({"stack_id": str(it["_id"])})
         else:
             c_set, c_unset = copies_svc.condition_patch(it, set(range(left + 1, it["quantity"] + 1)))   # deck cards keep no condition
+            o_set, o_unset = og.set_fields(o_left, left)
+            unset = {**c_unset, **o_unset}
             await db.collection_items.update_one(
-                {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": datetime.now(timezone.utc), **c_set,
+                {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": datetime.now(timezone.utc), **c_set, **o_set,
                                               "placements": placement.trim(it["quantity"], it.get("placements"), left)},
-                                     **({"$unset": c_unset} if c_unset else {})})
+                                     **({"$unset": unset} if unset else {})})
             await copies_svc.drop(db, str(it["_id"]), it["quantity"], set(range(left + 1, it["quantity"] + 1)))   # top copies' photos
     finally:
         valuation_cache.bump()
@@ -224,10 +237,12 @@ async def move_to_collection(db, id_: str, quantity: int, condition: str) -> dic
     qty = min(quantity, it["quantity"])
     await _guard_reserved(db, id_, it["quantity"] - qty)
     _, taken = placement.take(it["quantity"], it.get("placements"), qty)
-    await _log_move(db, "to_collection", it, qty, {"condition": condition, "from_stack_id": str(it["_id"]), "placements": taken})
+    o_taken, _ = og.take(it.get("origins"), it["quantity"], qty)
+    await _log_move(db, "to_collection", it, qty, {"condition": condition, "from_stack_id": str(it["_id"]), "placements": taken,
+                                                   "origins": o_taken})
     stack = await collection_svc.add(db, CollectionIn(card_id=it["card_id"], variant=it.get("variant"),
                                                       language=it.get("language") or "en", condition=condition, quantity=qty,
-                                                      ownership=own.of(it)))
+                                                      ownership=own.of(it)), origins=o_taken)
     from app.services import places
     await places.merge_into(db, "collection_items", ObjectId(stack["id"]), taken)
     res = await remove(db, id_, qty)

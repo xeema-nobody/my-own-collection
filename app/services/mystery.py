@@ -20,6 +20,7 @@ from app.db.models import CollectionIn, MysteryCreateIn, MysteryPatch, MysteryPi
 from app.game import current, gf, stamp
 from app.services import collection as coll
 from app.services import copies as copies_svc, deck_cards, others, placement, valuation_cache
+from app.services import origins as og
 from app.services import mystery_pick as mp
 from app.services import photos as photos_svc
 from app.services.listing_pack import with_footer
@@ -29,7 +30,7 @@ CONFIG_ID = "mystery"
 CATEGORY = "Trading card lots"
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "mystery"
 OPEN_STATES = ("active", "listed")           # states in which the contents / price may change
-SNAP_DROP = ("sale", "placements", "copy_conditions")   # a stack comes back unplaced, not for sale, with one condition
+SNAP_DROP = ("sale", "placements", "copy_conditions", "origins")   # a stack comes back unplaced, not for sale, with one condition
 
 
 def oid(id_: str) -> ObjectId:
@@ -110,8 +111,9 @@ async def _take(db, source: str, stack_id: str, qty: int, unit_value: int | None
         raise HTTPException(409, "a picked stack changed: propose again")
     card = await db.cards.find_one({"_id": it["card_id"]}, {"name": 1, "kind": 1, "mystery_id": 1})
     _, taken = placement.take(it["quantity"], it.get("placements"), qty)
+    o_taken, _ = og.take(it.get("origins"), it["quantity"], qty)   # Step 23: the item keeps the origins of its copies
     return {"source": source, "stack_id": stack_id, "card_id": it["card_id"], "name": (card or {}).get("name") or it["card_id"],
-            "kind": _kind_of(source, it, card), "quantity": qty, "unit_value": unit_value, "taken": taken,
+            "kind": _kind_of(source, it, card), "quantity": qty, "unit_value": unit_value, "taken": taken, "origins": o_taken,
             "stack": {k: x for k, x in it.items() if k not in SNAP_DROP and k != "quantity"}}
 
 
@@ -127,9 +129,11 @@ async def _shrink(db, source: str, it_id: str, qty: int) -> None:
     else:
         c_set, c_unset = (copies_svc.condition_patch(it, set(range(left + 1, it["quantity"] + 1)))
                           if source == "collection" else ({}, {}))
-        await col.update_one({"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": now, **c_set,
+        _, o_set, o_unset = og.after_take(it, qty)
+        unset = {**c_unset, **o_unset}
+        await col.update_one({"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": now, **c_set, **o_set,
                                                            "placements": placement.take(it["quantity"], it.get("placements"), qty)[0]},
-                                                  **({"$unset": c_unset} if c_unset else {})})
+                                                  **({"$unset": unset} if unset else {})})
 
 
 async def _move_in(db, product_id: ObjectId, picks: list[MysteryPick], pool: list[dict]) -> None:
@@ -144,7 +148,9 @@ async def _move_in(db, product_id: ObjectId, picks: list[MysteryPick], pool: lis
         else:
             await db.mystery_products.update_one(
                 {"_id": product_id, "items": {"$elemMatch": {"source": p.source, "stack_id": p.stack_id}}},
-                {"$inc": {"items.$.quantity": p.quantity}, "$set": {"items.$.unit_value": item["unit_value"], "updated_at": datetime.now(timezone.utc)}})
+                {"$inc": {"items.$.quantity": p.quantity},
+                 "$set": {"items.$.unit_value": item["unit_value"], "updated_at": datetime.now(timezone.utc),
+                          "items.$.origins": og.norm(og.merge(cur.get("origins"), item["origins"]), cur["quantity"] + p.quantity)}})
         await _shrink(db, p.source, p.stack_id, p.quantity)
     valuation_cache.bump()
 
@@ -154,15 +160,22 @@ async def _restore(db, item: dict, qty: int) -> None:
     col, now = _col(db, item["source"]), datetime.now(timezone.utc)
     snap = item["stack"]
     sid = coll.oid(item["stack_id"]) if item["source"] == "collection" else deck_cards.oid(item["stack_id"])
-    same = await col.find_one({"_id": sid}, {"_id": 1})
+    back, _ = og.take(item.get("origins"), item["quantity"], qty)    # the leaving copies take their origins back
+    same = await col.find_one({"_id": sid}, {"quantity": 1, "origins": 1})
     if same:
-        await col.update_one({"_id": sid}, {"$inc": {"quantity": qty}, "$set": {"updated_at": now}})
+        await col.update_one({"_id": sid}, {"$inc": {"quantity": qty}, "$set": {
+            "updated_at": now, **_origins_set(same, back, qty)}})
         return
     twin = await col.find_one({"stack_key": snap["stack_key"], **({} if item["source"] == "collection" else gf())})
     if twin:
-        await col.update_one({"_id": twin["_id"]}, {"$inc": {"quantity": qty}, "$set": {"updated_at": now}})
+        await col.update_one({"_id": twin["_id"]}, {"$inc": {"quantity": qty}, "$set": {
+            "updated_at": now, **_origins_set(twin, back, qty)}})
         return
-    await col.insert_one({**snap, "_id": sid, "quantity": qty, "updated_at": now})
+    await col.insert_one({**snap, "_id": sid, "quantity": qty, "updated_at": now, **({"origins": back} if back else {})})
+
+
+def _origins_set(stack: dict, back: list[dict], qty: int) -> dict:
+    return {"origins": og.norm(og.merge(stack.get("origins"), back), stack["quantity"] + qty)} if back else {}
 
 
 # ---- product --------------------------------------------------------------------------------------------------------
@@ -322,8 +335,10 @@ async def remove_items(db, id_: str, picks: list[MysteryPick]) -> dict:
         if p.quantity >= item["quantity"]:
             await db.mystery_products.update_one({"_id": d["_id"]}, {"$pull": {"items": {"source": p.source, "stack_id": p.stack_id}}})
         else:
+            _, o_left = og.take(item.get("origins"), item["quantity"], p.quantity)
             await db.mystery_products.update_one(
-                {"_id": d["_id"], "items": {"$elemMatch": {"source": p.source, "stack_id": p.stack_id}}}, {"$inc": {"items.$.quantity": -p.quantity}})
+                {"_id": d["_id"], "items": {"$elemMatch": {"source": p.source, "stack_id": p.stack_id}}},
+                {"$inc": {"items.$.quantity": -p.quantity}, "$set": {"items.$.origins": o_left}})
     valuation_cache.bump()
     return await get(db, id_)
 
