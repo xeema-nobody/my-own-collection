@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.deps import get_db, get_game
 from app.services import ledger as ledger_svc
+from app.services import portfolio as portfolio_svc
 from app.services import purchases as svc
 from app.services import sold as sold_svc
 
@@ -48,3 +49,9 @@ async def ledger_line(line: str = Path(pattern="^(opening|bundle|item)$"), line_
     if out is None:
         raise HTTPException(404, "ledger line not found")
     return out
+
+
+@router.get("/portfolio")
+async def portfolio():
+    """Value of everything held now (own, selling, deck cards, sealed, slabs, others), each copy once. Read-only."""
+    return await portfolio_svc.portfolio(get_db())
