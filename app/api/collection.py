@@ -9,6 +9,7 @@ from app.config import settings
 from app.db.models import (CopyConditionIn, BulkAcquiredIn, BulkRemoveIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
                            PresetIn, RemoveIn, StackSaleIn)
 from app.services import acquisition, grade_upside
+from app.services import ledger as ledger_svc
 from app.services import origins as og
 from app.services import collection_query as cq
 from app.services import copies, listing_pack as listing_svc, photos as photos_svc, presets, sale
@@ -118,6 +119,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
     for i in out["items"]:
         i["photo_count"] = (pc.get(i["id"]) or {}).get("count", 0)
         i["cover_photo"] = (pc.get(i["id"]) or {}).get("cover")
+    await ledger_svc.with_labels(db, out["items"])     # origins -> "from <opening / bundle>" labels
     return out
 
 

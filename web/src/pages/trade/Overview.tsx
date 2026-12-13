@@ -21,16 +21,18 @@ export default function Overview() {
       {!r ? (q.isLoading && <Skeleton className="h-24" />) : (<>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Kpi label="Spent" value={money(r.spent)} hint="paid for owned and sold cards" />
-          <Kpi label="Received" value={money(r.received)} hint="sold, after fees and shipping" />
+          <Kpi label="Received" value={money(r.received)} hint={`${money(r.received_linked)} from linked sales, ${money(r.received_unlinked)} without a record`} />
           <Kpi label="Net cash" value={money(r.net_cash)} tone={r.net_cash >= 0 ? "ok" : "danger"} hint="received − spent" />
           <Kpi label="Realised profit" value={r.realised == null ? "—" : money(r.realised)} tone={r.realised == null ? undefined : r.realised >= 0 ? "ok" : "danger"} hint="sales with a known cost" />
           <Kpi label="Owned at cost" value={money(r.owned_at_cost)} hint="cost of cards not sold" />
-          <Kpi label="Unrecovered" value={money(r.unrecovered)} hint="cost of gifted / removed" />
+          <Kpi label="Unrecovered" value={money(r.unrecovered)} hint="cost of gifted / removed, and of boxes whose pulls were given away" />
         </div>
         {r.no_cost_count > 0 && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm" role="status">
           {r.no_cost_count} stack{r.no_cost_count === 1 ? "" : "s"} without a cost are not in these numbers.{" "}
           <Link className="text-accent hover:underline" to="/collection/singles?cost_missing=true">Fix them in Singles</Link></p>}
         {Object.keys(r.currency_other).length > 0 && <p className="text-xs text-muted">Not converted: {Object.entries(r.currency_other).map(([c, v]) => money(v, c)).join(", ")}</p>}
+        {r.opened_cost > 0 && <p className="text-xs text-muted">{money(r.opened_cost)} of the spent money is in opened boxes: what its cards bring back is on the <Link className="text-accent hover:underline" to="/trade/ledger?kind=opening">ledger</Link>, not lost.</p>}
+        {r.received_unlinked > 0 && <p className="text-xs text-muted">{money(r.received_unlinked)} was received for cards with no cost and no opening or bundle (added by hand): counted as received, outside the ledger.</p>}
         {r.free_count > 0 && <p className="text-xs text-muted">{r.free_count} free / pulled card{r.free_count === 1 ? "" : "s"} are not counted as spent.</p>}
         <Section title="Spent vs received by month">
           {r.by_month.length === 0 ? <EmptyState title="No dated purchases or sales in this period" /> : (

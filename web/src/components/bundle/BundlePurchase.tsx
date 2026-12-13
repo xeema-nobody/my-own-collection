@@ -33,7 +33,7 @@ export default function BundlePurchase({ open, rows, onClose, onDone }: { open: 
   const { p, pv, byId, confirm, result, close, can } = useBundleDialog<BundlePurchaseBody>({
     name: "bundle-purchase-preview", open, rowCount: rows.length, body, preview: api.bundlePurchasePreview, submit: api.bundlePurchase, onClose, onDone,
     onSaved: () => qc.invalidateQueries({ queryKey: ["stack-history"] }) });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["bundle-purchase-preview"] }); qc.invalidateQueries({ queryKey: ["collection"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["bundle-purchase-preview"] }); qc.invalidateQueries({ queryKey: ["collection"] }); qc.invalidateQueries({ queryKey: ["trade"] }); };
   const { running } = usePriceFetchJob(refresh);
 
   const missing = rows.filter((r) => byId.get(r.id)?.weight_source === "missing");

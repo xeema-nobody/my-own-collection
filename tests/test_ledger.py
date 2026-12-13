@@ -146,3 +146,13 @@ async def test_non_eur_cost_is_listed_apart(db, client):
     await client.post(f"/api/collection/{s['id']}/open", json={"pulled": [{"card_id": PULL}]})
     t = (await client.get("/api/trade/ledger")).json()["totals"]
     assert t["currency_other"] == {"USD": 1000} and t["cost"] == 0
+
+
+async def test_stack_and_exit_rows_carry_origin_labels(db, client):
+    op = await worked(db, client)
+    items = (await client.get("/api/collection", params={"kind": "singles", "page_size": 50})).json()["items"]
+    [cz] = [i for i in items if i["card_id"] == PULL]
+    assert cz["origins"][0]["id"] == op and cz["origins"][0]["label"] and cz["origins"][0]["cost"] == 8800
+    await sell(client, await stack_id(db, PULL), 7000)
+    ex = (await client.get("/api/trade/sold")).json()["items"]
+    assert ex[0]["origins"][0]["label"] == cz["origins"][0]["label"]

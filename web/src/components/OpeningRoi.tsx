@@ -23,6 +23,7 @@ export default function OpeningRoi() {
         <Kpi label="Opened vs kept sealed" value={t.vs_kept == null ? "—" : money(t.vs_kept)} tone={tone(t.vs_kept)} hint="pulls value minus what the same units are worth sealed" />
         <Kpi label="Hit rate" value={t.hit_rate == null ? "—" : `${Math.round(t.hit_rate * 100)}%`} hint={`pulled copies worth ≥ ${money(r.hit_threshold)}`} />
       </div>
+      <p className="mt-2 text-xs text-muted">ROI values the pulls at today's market price. The <Link className="text-accent hover:underline" to="/trade/ledger?kind=opening">ledger</Link> uses what the sold cards really brought in.</p>
       {products.length > 0 && <Table className="mt-4">
         <THead><Th>Product</Th><Th num>Opened</Th><Th num>Opened net</Th><Th num>Still sealed</Th><Th num>Sold sealed</Th><Th num>Sold profit</Th></THead>
         <tbody>
@@ -42,7 +43,7 @@ export default function OpeningRoi() {
         <tbody>
           {r.openings.map((o) => (
             <Tr key={o.id}>
-              <Td>{o.name}{o.units > 1 ? ` ×${o.units}` : ""}</Td>
+              <Td><Link className="hover:underline" title="Real proceeds and what is left: Trade > Ledger" to={`/trade/ledger?kind=opening&line=opening:${o.id}`}>{o.name}{o.units > 1 ? ` ×${o.units}` : ""}</Link></Td>
               <Td>{o.date}</Td>
               <Td num>{o.cost == null ? "—" : money(o.cost)}</Td>
               <Td num>{o.pulls_value == null ? "—" : money(o.pulls_value)}{o.unpriced > 0 && <span className="text-muted"> +{o.unpriced} unpriced</span>}</Td>

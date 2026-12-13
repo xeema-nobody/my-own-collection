@@ -1,6 +1,6 @@
 // collection API (Step 20C): types and calls of this domain; composed into `api` by ../api.ts.
 import { ApiError, BASE, getApiGame, post, qs, req } from "./http";
-import type { BulkRemoveResult, CollectionExit, CollectionTotals, ExitReason, FacetValue, Listing, Platform, SaleStatus, StackSale } from "./types";
+import type { BulkRemoveResult, CollectionExit, OriginRef, CollectionTotals, ExitReason, FacetValue, Listing, Platform, SaleStatus, StackSale } from "./types";
 
 export type PullIn = { card_id: string; condition?: string; language?: string; variant?: string | null; quantity: number };
 export type PullOut = PullIn & { stack_id: string; type_conflict?: boolean };
@@ -47,7 +47,7 @@ export type CollectionRow = {
   id: string; card_id: string; quantity: number; language?: string; condition?: string; copy_conditions?: Record<string, string>; variant?: string | null; grading?: { company: string; grade: number } | null;
   card?: { name?: string; number?: string; kind?: string; tcg?: string; set?: { name?: string; ref_id?: string }; images?: { small?: string } };
   value: number | null; cost: number | null; pl: number | null; needs_price?: boolean; ref_raw_value?: number | null; source?: string; thin?: boolean; sample_size?: number;
-  acquired?: Acquired | null; ownership?: "own" | "selling"; sale?: StackSale | null; grade_upside?: GradeUpside | null; [more: string]: unknown;
+  acquired?: Acquired | null; origins?: OriginRef[]; ownership?: "own" | "selling"; sale?: StackSale | null; grade_upside?: GradeUpside | null; [more: string]: unknown;
 };
 export type CollectionPage = { total: number; items: any[]; totals?: CollectionTotals; grading?: GradingDefaults };
 export type CollectionFacets = { sets: FacetValue[]; rarities: FacetValue[]; types: FacetValue[]; languages: FacetValue[];

@@ -25,6 +25,8 @@ const TradeOverview = lazy(() => import("./pages/trade/Overview"));
 const Sold = lazy(() => import("./pages/trade/Sold"));
 const Bought = lazy(() => import("./pages/trade/Bought"));
 const Queue = lazy(() => import("./pages/trade/Queue"));
+const Ledger = lazy(() => import("./pages/trade/Ledger"));
+const Portfolio = lazy(() => import("./pages/overview/Portfolio"));
 import AppShell from "./app/AppShell";
 import { LEGACY_REDIRECTS } from "./app/sections";
 
@@ -72,6 +74,8 @@ export default function App() {
         <Route path="/trade" element={<TradeOverview />} />
         <Route path="/trade/sold" element={<Sold />} />
         <Route path="/trade/bought" element={<Bought />} />
+        <Route path="/trade/ledger" element={<Ledger />} />
+        <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/trade/listings" element={<Reprice />} />
         <Route path="/trade/queue" element={<Queue />} />
         <Route path="/alerts" element={<Alerts />} />

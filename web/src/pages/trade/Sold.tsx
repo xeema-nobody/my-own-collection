@@ -5,7 +5,8 @@ import { exitDetail, exitNet, exitTotal, groupExits } from "../../lib/exits";
 import { exitLabel } from "../../components/collection/RemoveStack";
 import { PLATFORMS } from "../../components/collection/platforms";
 import { QueryError } from "../../components/QueryState";
-import { Input, Pagination, Section, Select } from "../../components/ui";
+import { Link } from "react-router-dom";
+import { Badge, Input, Pagination, Section, Select } from "../../components/ui";
 import { usePeriod } from "./period";
 
 export function SalesSection() {
@@ -61,7 +62,8 @@ export function ExitsSection() {
         <ul className="divide-y divide-line text-sm">
           {lines.map((l) => l.kind === "exit" ? (
             <li key={l.exit.id} className="flex items-baseline justify-between gap-3 py-1.5">
-              <span>{l.exit.card?.name ?? l.exit.card_id} <span className="text-muted">{l.exit.card?.set} · ×{l.exit.quantity}{l.exit.note ? ` · ${l.exit.note}` : ""}{exitDetail(l.exit) ? ` · ${exitDetail(l.exit)}` : ""}</span></span>
+              <span>{l.exit.card?.name ?? l.exit.card_id} <span className="text-muted">{l.exit.card?.set} · ×{l.exit.quantity}{l.exit.note ? ` · ${l.exit.note}` : ""}{exitDetail(l.exit) ? ` · ${exitDetail(l.exit)}` : ""}</span>{" "}
+                {(l.exit.origins ?? []).map((o) => <Link key={`${o.kind}:${o.id}`} to={`/trade/ledger?kind=${o.kind}&line=${o.kind}:${encodeURIComponent(o.id)}`} title={`${o.quantity} cop${o.quantity === 1 ? "y" : "ies"} from this ${o.kind}`}><Badge tone="accent">from {o.label ?? o.kind}</Badge></Link>)}</span>
               <span className="num shrink-0 text-muted">{exitLabel(l.exit.reason)}{l.exit.price != null ? ` ${money(l.exit.price, l.exit.currency)}/ea` : ""}{l.exit.platform ? ` · ${l.exit.platform}` : ""}{l.exit.realised != null ? ` · realised ${money(l.exit.realised, l.exit.currency)}` : ""} · {l.exit.date}</span>
             </li>) : <BundleLine key={l.id} rows={l.rows} record={l.record} />)}
         </ul>

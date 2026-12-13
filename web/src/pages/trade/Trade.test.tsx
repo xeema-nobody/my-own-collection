@@ -7,7 +7,7 @@ import Bought from "./Bought";
 import Sold from "./Sold";
 import Queue from "./Queue";
 
-const report = { since: null, until: null, spent: 350000, received: 120000, net_cash: -230000, realised: 20000, owned_at_cost: 300000, unrecovered: 5000, exits_cost: 50000,
+const report = { since: null, until: null, spent: 350000, received: 120000, net_cash: -230000, realised: 20000, owned_at_cost: 300000, unrecovered: 5000, exits_cost: 50000, received_linked: 100000, received_unlinked: 20000, opened_cost: 8800,
   free_count: 4, no_cost_count: 2, by_month: [{ month: "2026-10", spent: 1000, received: 500 }], by_kind: { single: 350000 }, by_source: { cardmarket: 350000 },
   by_platform: { vinted: 120000 }, currency_other: { USD: 1500 } };
 const row = (id: string, o: object = {}) => ({ id, card_id: `pokemon:a-${id}`, name: `Card ${id}`, number: "1", set: "Base", kind: "single", quantity: 2, unit_price: 500, total: 1000, currency: "EUR",
@@ -25,6 +25,8 @@ describe("Trade overview", () => {
     expect(screen.getByText(/2 stacks without a cost/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Fix them in Singles/ })).toHaveAttribute("href", "/collection/singles?cost_missing=true");
     expect(screen.getByText(/Not converted/)).toBeInTheDocument();
+    expect(screen.getByText(/1[.,]000[.,]00.*from linked sales.*200[.,]00.*without a record/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ledger" })).toHaveAttribute("href", "/trade/ledger?kind=opening");
   });
   it("the period selector sends since", async () => {
     const f = mockApi({ "/api/trade/report": report });

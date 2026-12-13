@@ -442,4 +442,5 @@ async def exit_views(db, rows: list[dict]) -> list[dict]:
             "origins": og.clean(r.get("origins")), "net": exit_net(r), "created_at": r["created_at"].isoformat(),
             "card": {"name": c.get("name"), "number": c.get("number"), "set": (c.get("set") or {}).get("name"),
                      "image": (c.get("images") or {}).get("small")} if c else None})
-    return out
+    from app.services import ledger   # local: ledger imports this module
+    return await ledger.with_labels(db, out)

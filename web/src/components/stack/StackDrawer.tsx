@@ -19,6 +19,7 @@ import { Badge, Button } from "../ui";
 import { afterJobChange } from "../../lib/invalidate";
 import CopyConditions from "./CopyConditions";
 import CostSection from "./CostSection";
+import OriginLine from "./OriginLine";
 import UnitPrice from "./UnitPrice";
 import { StackSection } from "./StackSection";
 
@@ -53,6 +54,7 @@ export default function StackDrawer({ i, onGone, onPublish }: { i: CollectionRow
       {i.grade_upside && <GradingLines u={i.grade_upside} />}
       {(i.card?.kind === "other" || manualSealed) && <UnitPrice i={i} />}
       <CostSection i={i} />
+      <OriginLine origins={i.origins} quantity={i.quantity} />
       <StackSection label="Places" title="Where"><PlaceChips i={i} max={6} /><div><OwnedBadge i={i} /></div></StackSection>
       {i.ownership === "own"
         ? <>

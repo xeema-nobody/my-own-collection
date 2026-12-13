@@ -8,7 +8,9 @@ export type Section = {
 };
 
 export const SECTIONS: Section[] = [
-  { id: "overview", label: "Overview", path: "/", prefixes: ["/"], end: true },
+  { id: "overview", label: "Overview", path: "/", prefixes: ["/", "/portfolio"], children: [
+    { label: "Dashboard", path: "/", end: true }, { label: "Portfolio", path: "/portfolio" },
+  ] },
   { id: "collection", label: "Collection", path: "/collection/singles", prefixes: ["/collection"], children: [
     { label: "Singles", path: "/collection/singles" }, { label: "Slabs", path: "/collection/slabs" },
     { label: "Sealed", path: "/collection/sealed" }, { label: "Others", path: "/collection/others" },
@@ -18,7 +20,7 @@ export const SECTIONS: Section[] = [
     { label: "Deck cards", path: "/decks/cards" }, { label: "My decks", path: "/decks" },
   ] },
   { id: "trade", label: "Trade", path: "/trade", prefixes: ["/trade"], children: [
-    { label: "Overview", path: "/trade", end: true }, { label: "Sold", path: "/trade/sold" }, { label: "Bought", path: "/trade/bought" },
+    { label: "Overview", path: "/trade", end: true }, { label: "Sold", path: "/trade/sold" }, { label: "Bought", path: "/trade/bought" }, { label: "Ledger", path: "/trade/ledger" },
     { label: "Listings", path: "/trade/listings" }, { label: "Vinted queue", path: "/trade/queue" },
   ] },
   { id: "catalog", label: "Catalog", path: "/catalog", prefixes: ["/catalog", "/cards"], children: [
