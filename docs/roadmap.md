@@ -607,6 +607,11 @@ No functionality changes; every old URL redirects. Decisions D1-D7 answered 2026
 | 2026-12-07 | 19   | Decisions D1-D7 answered (all defaults). Docs updated; implementation starts with 19A. |
 | 2026-12-07 | 19   | Built 19A (money, invalidation groups, useSelection), 19B (nav table, shell, redirects), 19C routes, 19D Trade (backend + 5 pages), 19E (+ Add, jobs pill, bell), 19G (lazy routes 1.16 MB -> 374 KB, adaptive polling, debounce override). Not built: 19F shared components, page-file moves, hook rule T2. Numbers in the spec section 12. |
 
+## Step 23 — Investment ledger `[ ]` planned 2026-12-13 (spec, decisions H1-H9, work plan and implementation prompt in `docs/investment-ledger.md`)
+
+Link every pulled / bundle-bought copy to its origin (`origins` on stacks and exit rows, followed through merges and moves), then derive three views: Trade > Ledger (cost vs held value vs real proceeds per opening / bundle / item), Overview > Portfolio (value of everything held), Trade > Overview (spent vs received, linked vs unlinked sales). D8 stays: pulled cards get no cost and no P/L.
+- [ ] **23A** origins helpers  - [ ] **23B** write paths  - [ ] **23C** move paths  - [ ] **23D** backfill  - [ ] **23E** ledger API  - [ ] **23F** portfolio API  - [ ] **23G** report fixes (F2)  - [ ] **23H** FE pages  - [ ] **23I** docs  - [ ] **23J** full run, push, summary
+
 ## Step 22 — Copy condition follow-ups and "Buy a bundle" `[x]` built 2026-12-09 (spec, decisions G1-G8, work plan and the implementation prompt in `docs/copy-condition-and-bundle-add.md`)
 
 The per-copy condition itself is built (2026-12-08, `8c70050`); this step fixes its gaps and adds the missing half of Step 18 (bundle purchase of cards that are not owned yet).
@@ -645,3 +650,4 @@ No functionality changes. Decisions E1-E5 have defaults in the spec (section 2).
 | 2026-12-08 | 21 | Built 21B-21F (21A skipped, no live capture): `republish` queue mode, `/deleted` endpoint, extension 0.4.0 steps, web buttons and hints, docs. The user still verifies the live dry run and the first real republish. |
 | 2026-12-09 | 22 | Planned from the user's request: condition per copy follow-ups (found a bug in the shipped partial ownership move) and a bundle purchase that adds and prices new cards (% of market, cards go to Own by default). Spec, decisions, work plan 22A-22I and the implementation prompt in `docs/copy-condition-and-bundle-add.md`. Nothing of 22A-22I built yet. |
 | 2026-12-09 | 22 | Built 22A-22I: move paths fixed (bug F1-F3), Own condition select, CSV per condition, `Buy a bundle` (new_items, total xor percent, Own default, market_pct, join rule, partial record), Fetch missing prices for unowned cards, docs. Numbers and deviations in `docs/copy-condition-and-bundle-add.md` section 13. |
+| 2026-12-13 | 23 | Planned from the user's request: keep the box cost in the accounts, link pulled and bundle cards to their origin through Own / Selling / sold, three overviews (investments, portfolio, economy). Spec, decisions H1-H9, work plan 23A-23J and the implementation prompt in `docs/investment-ledger.md`. Nothing built yet. |
