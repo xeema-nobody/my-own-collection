@@ -3,7 +3,7 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services.pricing import store_scraped_points
+from app.services.pricing.pricing import store_scraped_points
 from tests.conftest import make_card
 from tests.test_alerts import day, pt
 from tests.test_ledger import PIKA, stack_id, worked

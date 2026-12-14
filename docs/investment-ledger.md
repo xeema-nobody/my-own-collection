@@ -21,13 +21,13 @@ Keep money where it is today (box cost on the opening, per-copy cost on bought s
 
 | Piece | State |
 |---|---|
-| Opening (`services/openings.py`) | `openings` doc: `acquired` = cost snapshot of the opened units, `pulls[] {card_id, variant, language, condition, quantity, stack_id}`, `ownership` of the box. Opened units leave as a `collection_exits` row, reason `opened`, with `opening_id` and the cost snapshot. |
+| Opening (`services/collection/openings.py`) | `openings` doc: `acquired` = cost snapshot of the opened units, `pulls[] {card_id, variant, language, condition, quantity, stack_id}`, `ownership` of the box. Opened units leave as a `collection_exits` row, reason `opened`, with `opening_id` and the cost snapshot. |
 | Pulled stacks | normal stacks, `acquired {type: "pulled", price: None, source: "opened: <box>"}`. **No `opening_id` on the stack**: pulls merge by `stack_key` into stacks that may hold other copies (decisions.md "Opening = ..."). |
 | Opening ROI (`openings.report`, Dashboard) | cost of the box vs **today's market value** of the pulls, whether or not they were sold. Never uses the money really received. |
-| Bundle purchase (`services/bundles.py`) | `collection_bundles` record (total, members, per-copy cost); stack `acquired.bundle_id` is set only if the cards did **not** join an existing stack (a joined stack "gets no bundle_id", `_add_new`). So the link is lost on merge. |
+| Bundle purchase (`services/trade/bundles.py`) | `collection_bundles` record (total, members, per-copy cost); stack `acquired.bundle_id` is set only if the cards did **not** join an existing stack (a joined stack "gets no bundle_id", `_add_new`). So the link is lost on merge. |
 | Moves Own <-> Selling (`ownership_move.py`) | copy the stack doc (`acquired` included) to the target or join a twin (`weighted_merge`). `acquired` survives, nothing else is tracked. |
 | Exit rows (`collection.remove`) | snapshot `acquired`, `realised` (None when cost unknown), `net`, `bundle_id`, `opening_id` (only for reason `opened`). A sold pulled card has `acquired.type = pulled` and `source = "opened: <box>"` (text), nothing linkable. |
-| Trade (`services/purchases.py`, `/api/trade/*`) | `rows()` = owned stacks + exit rows as purchase rows; `report()` = spent (rows with a paid cost), received (sold net, **all** sold exits, linked or not), net cash, realised, owned at cost, `unrecovered` (gifted / removed). An **opened box counts as "removed" -> unrecovered**, forever, even when its pulls were sold. |
+| Trade (`services/trade/purchases.py`, `/api/trade/*`) | `rows()` = owned stacks + exit rows as purchase rows; `report()` = spent (rows with a paid cost), received (sold net, **all** sold exits, linked or not), net cash, realised, owned at cost, `unrecovered` (gifted / removed). An **opened box counts as "removed" -> unrecovered**, forever, even when its pulls were sold. |
 | Pages | `Trade > Overview / Sold / Bought / Queue`; Dashboard KPIs (selling value, own value, P/L, P/L excl. pulled, sealed value) + Opening ROI. No page values *everything* (own + selling + decks + sealed + slabs) as one number with a cost comparison. |
 
 ## 4. Findings
@@ -53,7 +53,7 @@ Keep money where it is today (box cost on the opening, per-copy cost on bought s
 
 ## 6. Data model and API (additive, no destructive migration)
 
-### 6.1 Origins (pure helpers in `services/origins.py`, tested without Mongo)
+### 6.1 Origins (pure helpers in `services/collection/origins.py`, tested without Mongo)
 - `norm(origins, quantity)` drops zero / negative, caps the sum at `quantity`.
 - `merge(a, b)` adds quantities per `(kind, id)`.
 - `take(origins, stack_quantity, n)` -> `(taken, left)`: removes `n` copies by the H3 rule (untracked = `stack_quantity - sum(origins)` first, then origins in order). `taken` is the origin split of the leaving copies.
@@ -99,7 +99,7 @@ Stack with 1 pulled + 2 untracked sells 1 -> untracked first (no recovery); sell
 - **O4** Deck cards in the portfolio: valued at market like any card? [yes, as a separate group, never double counted.]
 
 ## 8. Work plan (build in this order, tests first, one small commit per item, on `main`)
-- [x] **23A** `services/origins.py` pure helpers + tests (the table of section 6.1 and the edge cases that need no Mongo).
+- [x] **23A** `services/collection/origins.py` pure helpers + tests (the table of section 6.1 and the edge cases that need no Mongo).
 - [x] **23B** Write path: openings, bundle buy, `coll.add` join merge, `collection.remove` (`take` + exit snapshot `origins`), quantity PATCH. Tests per path.
 - [x] **23C** Move paths: ownership move (collection and deck), mystery, scan undo, edit-log restore, portability JSON. Tests per path.
 - [x] **23D** Backfill migration (H8) + test (idempotent, no guessing on ambiguous names).
@@ -140,7 +140,7 @@ When everything is built: update docs (spec section 12 with numbers and deviatio
 
 ## 12. As built (2026-12-13)
 
-**Commits** (one per work item on `main`): 23A `services/origins.py` + `tests/test_origins.py` (10); 23B + 23C write and move paths + `tests/test_origins_paths.py` (15); 23D `db/migrate_origins_v1.py` + `tests/test_migrate_origins.py` (4); 23E `services/ledger.py` + `tests/test_ledger.py` (9); 23F `services/portfolio.py` + `tests/test_portfolio.py` (4); 23G report + `tests/test_trade_report_ledger.py` (5); 23H FE (`pages/trade/Ledger.tsx`, `pages/overview/Portfolio.tsx`, `components/stack/OriginLine.tsx`, tests); 23I docs.
+**Commits** (one per work item on `main`): 23A `services/collection/origins.py` + `tests/test_origins.py` (10); 23B + 23C write and move paths + `tests/test_origins_paths.py` (15); 23D `db/migrate_origins_v1.py` + `tests/test_migrate_origins.py` (4); 23E `services/collection/ledger.py` + `tests/test_ledger.py` (9); 23F `services/collection/portfolio.py` + `tests/test_portfolio.py` (4); 23G report + `tests/test_trade_report_ledger.py` (5); 23H FE (`pages/trade/Ledger.tsx`, `pages/overview/Portfolio.tsx`, `components/stack/OriginLine.tsx`, tests); 23I docs.
 
 **Numbers.** Backend `scripts/test.sh all`: 1678 tests, 4 skipped, 55 s (4 workers; one failure on the first run was my own test comparing exit origins without the labels the API adds, fixed). Frontend `scripts/test.sh fe all`: 98 files, 563 tests, 87 s. `tsc --noEmit` clean. Real data after a `scripts/backup.sh` and an app restart: the boot backfill ran, `GET /api/trade/ledger` and `/api/trade/portfolio` answer on the real collection (a bundle line and an item line seen, groups add up).
 

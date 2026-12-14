@@ -1,4 +1,4 @@
-from app.services.price_matrix import build_matrix, grades_for, value_of
+from app.services.pricing.price_matrix import build_matrix, grades_for, value_of
 
 CARD = {"_id": "pokemon:base1-4", "variants": ["holofoil", "normal"]}
 RATES = {"EUR": 1.0, "USD": 0.9, "GBP": None}

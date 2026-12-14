@@ -8,11 +8,11 @@ from test_deck_lines import check_lines, good, propose, stg1, stg2
 from test_deck_proposals import FILLER, atk, card, ev
 from test_deck_trainers import pk, tcard, view
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services import deck_trainers as tr
-from app.services.deck_rules import is_pokemon
-from app.services.decks import _analyse as ev_odds
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import deck_trainers as tr
+from app.services.decks import proposals as dp
+from app.services.decks.deck_rules import is_pokemon
+from app.services.decks.decks import _analyse as ev_odds
 
 NOTHING = "If your opponent doesn't have exactly 3 or 4 Prize cards remaining, this attack does nothing."
 CHAIN = "You can use this attack only if this Pokémon used Stun Needle during your last turn."
@@ -93,9 +93,9 @@ def odds_propose(pool, level, power="strong", seed=0):
 def test_repair_never_lowers_the_opening_odds_and_keeps_the_rules(monkeypatch):
     pool = line_pool()
     base = {}
-    monkeypatch.setattr("app.services.deck_proposals.build.REPAIR_MAX_P", 20)
-    monkeypatch.setattr("app.services.deck_proposals.entry.REPAIR_MAX_P", 20)
-    monkeypatch.setattr("app.services.deck_proposals.build.REPAIR_MIN_T", 26)
+    monkeypatch.setattr("app.services.decks.proposals.build.REPAIR_MAX_P", 20)
+    monkeypatch.setattr("app.services.decks.proposals.entry.REPAIR_MAX_P", 20)
+    monkeypatch.setattr("app.services.decks.proposals.build.REPAIR_MIN_T", 26)
     for lv in ("intermediate", "advanced"):
         for c in odds_propose(pool, lv)["candidates"]:
             base[(lv, c["archetype"], c["deck"]["name"])] = c["report"]["playtest"]["p_basic_opening"]

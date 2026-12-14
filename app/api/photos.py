@@ -3,7 +3,7 @@ from pydantic import BaseModel
 
 from app.api.deps import get_db
 from app.config import settings
-from app.services import photos as svc
+from app.services.collection import photos as svc
 
 router = APIRouter(tags=["photos"])
 

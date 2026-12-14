@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import jobs
+from app.services.system import jobs
 
 
 @pytest.fixture

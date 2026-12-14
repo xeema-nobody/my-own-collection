@@ -8,7 +8,7 @@ from PIL import Image
 
 from app.main import app
 from app.providers.catalog.pokemontcg import map_card
-from app.services import deck_sale as ds
+from app.services.trade import deck_sale as ds
 
 CFG = {"factor": 1.0, "floor_beginner": 500, "floor_intermediate": 1000, "floor_advanced": 2000}
 

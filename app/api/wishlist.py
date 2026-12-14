@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import get_db, get_game, spawn
 from app.db.models import BulkIdsIn, WishIn, WishPatch
-from app.services import wishlist as svc
-from app.services.price_fetch import wishlist_freshness
-from app.services.refresh import price_new_tracked
+from app.services.collection import wishlist as svc
+from app.services.pricing.price_fetch import wishlist_freshness
+from app.services.pricing.refresh import price_new_tracked
 
 router = APIRouter(prefix="/api/wishlist", tags=["wishlist"], dependencies=[Depends(get_game)])
 

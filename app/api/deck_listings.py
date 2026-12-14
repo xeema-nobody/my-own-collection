@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.deps import decks_game, get_db
 from app.db.models import DeckListingIn, DeckListingPatch, DeckSaleSettings, DeckSellIn
 from app.security import require_laptop
-from app.services import deck_sale as svc
-from app.services import publish_queue as queue
+from app.services.trade import deck_sale as svc
+from app.services.trade import publish_queue as queue
 
 # Laptop only (Step 8e): selling decks. Photos of a listing: app/api/photos.py.
 router = APIRouter(prefix="/api/deck-listings", tags=["deck-sale"], dependencies=[Depends(require_laptop), Depends(decks_game)])

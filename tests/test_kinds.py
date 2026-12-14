@@ -6,10 +6,10 @@ import pytest
 
 from app.db.models import CollectionIn, OtherIn, SealedIn
 from app.main import app
-from app.services import collection as coll
-from app.services import others, sealed
-from app.services.pricing import store_scraped_points
-from app.services.search import build_query, exclude_sealed
+from app.services.catalog.search import build_query, exclude_sealed
+from app.services.collection import collection as coll
+from app.services.collection import others, sealed
+from app.services.pricing.pricing import store_scraped_points
 from tests.conftest import make_card
 from tests.test_alerts import day, pt
 
@@ -58,7 +58,7 @@ async def test_other_never_leaks_into_card_totals_search_or_snapshots(db):
     card, o = await seed(db)
     assert [r["item"]["card_id"] for r in await kinds(db, "cards")] != [o["card_id"]]
     assert all(r["card"].get("kind") not in ("sealed", "other") for r in await kinds(db, "cards"))
-    from app.services.snapshots import take_snapshot
+    from app.services.pricing.snapshots import take_snapshot
     snap = await take_snapshot(db)
     assert snap["total_value"] == sum(r["value"] or 0 for r in await kinds(db, "cards", ownership="selling"))
     names = [c["name"] async for c in db.cards.find(exclude_sealed(build_query("sleeves")))]

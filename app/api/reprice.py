@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import get_db, get_game
 from app.db.models import RepriceConfirmIn
-from app.services import reprice as svc
+from app.services.trade import reprice as svc
 
 router = APIRouter(prefix="/api/reprice", tags=["reprice"], dependencies=[Depends(get_game)])
 

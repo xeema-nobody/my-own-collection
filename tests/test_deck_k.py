@@ -7,9 +7,9 @@ from test_deck_f import line_pool, odds_propose
 from test_deck_lines import check_lines, good, propose, stg1, stg2
 from test_deck_proposals import FILLER, atk, card
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services.deck_rules import is_pokemon
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import proposals as dp
+from app.services.decks.deck_rules import is_pokemon
 
 
 def solid(sid, n, q=4, dmg=70):
@@ -132,8 +132,8 @@ def test_basic_energy_note_rounds_down_and_hides_at_80(p, txt):
 
 
 def test_repaired_deck_names_the_repair_and_an_unrepaired_one_does_not(monkeypatch):
-    monkeypatch.setattr("app.services.deck_proposals.build.SHORT_P_MAX", 20)          # 12.31 L5 lets short Trainers become Pokémon copies, which hides the repair in this fixture
-    monkeypatch.setattr("app.services.deck_proposals.build.BOUNDS", {"T": (20, 26)})
+    monkeypatch.setattr("app.services.decks.proposals.build.SHORT_P_MAX", 20)          # 12.31 L5 lets short Trainers become Pokémon copies, which hides the repair in this fixture
+    monkeypatch.setattr("app.services.decks.proposals.build.BOUNDS", {"T": (20, 26)})
     cands = odds_propose(line_pool(), "advanced")["candidates"]
     flags = [(c.get("repaired"), any(w.startswith("Repaired for the Basic opening") for w in c["why"])) for c in cands]
     assert all(f == w for f, w in [(bool(r), n) for r, n in flags])

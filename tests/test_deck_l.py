@@ -4,9 +4,9 @@ import pytest
 from test_deck_lines import good, propose, stg1, stg2
 from test_deck_proposals import FILLER, atk, card
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services.deck_rules import is_pokemon
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import proposals as dp
+from app.services.decks.deck_rules import is_pokemon
 
 
 def big(sid, n, q, dmg=100, sub=("Basic",)):
@@ -149,7 +149,7 @@ def test_distinct_names_are_capped_while_used_names_have_copies():
 # ---- L5 Trainer relevance ---------------------------------------------------------------------------------------------------
 import test_deck_trainers as tt  # noqa: E402
 
-from app.services import deck_trainers as tr  # noqa: E402
+from app.services.decks import deck_trainers as tr
 
 
 def wview(retreat=1):

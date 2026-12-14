@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.config import settings
-from app.services import grade_upside as gu
+from app.services.collection import grade_upside as gu
 
 NOW = datetime(2026, 12, 3, tzinfo=timezone.utc)
 RATES = {"EUR": 1.0, "USD": 0.5}
@@ -153,7 +153,7 @@ async def test_normal_fetch_stores_graded_keys_for_a_raw_single(db):
 
     from app.providers.price import altxyz, pricecharting
     from app.providers.price.base import sold_points
-    from app.services.pricing import store_scraped_points
+    from app.services.pricing.pricing import store_scraped_points
     fx = lambda n: (Path(__file__).parent / "fixtures" / n).read_text()
     today = datetime(2026, 10, 27).date()
     c = {"_id": "pokemon:mew-205", "tcg": "pokemon", "kind": "card", "name": "Mew ex", "number": "205",
@@ -212,7 +212,7 @@ async def test_normal_fetch_stores_grade_pop_for_a_raw_single(db):
     from pathlib import Path
 
     from app.providers.price import pricecharting
-    from app.services.sales import store_grade_pop
+    from app.services.pricing.sales import store_grade_pop
     html = (Path(__file__).parent / "fixtures" / "pricecharting/product_mew_ex_205.html").read_text()
     await db.cards.insert_one({"_id": "pokemon:mew-205", "tcg": "pokemon", "kind": "card", "name": "Mew ex",
                                "variants": ["normal"], "latest_price": {}})

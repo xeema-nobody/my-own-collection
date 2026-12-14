@@ -7,7 +7,7 @@ from app.config import settings
 from app.game import use_game
 from app.main import app
 from app.providers.ocr import CardFields, OcrLine
-from app.services import scan
+from app.services.scan import scan
 from tests.mtg_fx import card
 
 JACE = "Jace, Vryn's Prodigy // Jace, Telepath Unbound"

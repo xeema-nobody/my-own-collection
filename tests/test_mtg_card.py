@@ -1,6 +1,6 @@
 """MTG card reader (docs/mtg-deck-rules.md): faces, commander eligibility, pairs, singleton caps, roles, themes."""
 
-from app.services import mtg_card as m
+from app.services.mtg import mtg_card as m
 from tests.mtg_fx import card
 
 

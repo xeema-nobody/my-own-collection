@@ -11,7 +11,7 @@ Rows that already have an `origins` key (written by the new code) are never touc
 
 from app.core.ids import parse_oid
 from app.core.time import utcnow
-from app.services import origins as og
+from app.services.collection import origins as og
 
 MARKER = "origins_v1"
 

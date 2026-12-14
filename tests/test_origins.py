@@ -1,4 +1,4 @@
-from app.services import origins as og
+from app.services.collection import origins as og
 
 OP, BU = "opening", "bundle"
 

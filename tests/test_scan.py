@@ -8,7 +8,7 @@ from app.config import settings
 from app.main import app
 from app.providers.catalog.pokemontcg import map_card
 from app.providers.ocr import ImageError, OcrLine
-from app.services import scan, scan_sessions
+from app.services.scan import scan, scan_sessions
 from tests.conftest import CARD
 
 SETS = {"base1": ("Base", "1999/01/09"), "base2": ("Jungle", "1999/06/16"), "sv3pt5": ("151", "2023/09/22")}
@@ -348,7 +348,7 @@ def test_caddy_gate_forwards_exactly_the_app_phone_allowlist():
 
 async def test_identify_logs_stage_timings(cat, caplog):
     import logging
-    with caplog.at_level(logging.INFO, logger="app.services.scan"):
+    with caplog.at_level(logging.INFO, logger="app.services.scan.scan"):
         await scan.identify(cat, FakeOcr("BASIC Charizard HP 120"), b"x")
     line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("identify timing"))
     for stage in ("read=", "find=", "art=", "views=", "slab=", "total="):

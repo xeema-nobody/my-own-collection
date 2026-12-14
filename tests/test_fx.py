@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.config import settings
-from app.services import fx
+from app.services.pricing import fx
 
 TODAY = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 YESTERDAY = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")

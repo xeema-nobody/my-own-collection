@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from app.providers.ocr.tesseract import TesseractOcr
-from app.services import scan
+from app.services.scan import scan
 
 DIR = Path(__file__).parent / "private" / "scan_samples"
 _RAW = json.loads((DIR / "labels.json").read_text()) if (DIR / "labels.json").exists() else {}
@@ -58,7 +58,7 @@ def _sample(items: dict) -> dict:
 
 def _code_version() -> str:
     h = hashlib.sha256()
-    for f in ("app/services/scan.py", "app/providers/ocr/tesseract.py"):
+    for f in ("app/services/scan/scan.py", "app/providers/ocr/tesseract.py"):
         h.update((ROOT / f).read_bytes())
     h.update(json.dumps([DECOYS, sorted({v["name"] for v in LABELS.values()})]).encode())
     h.update(subprocess.run(["tesseract", "--version"], capture_output=True, text=True).stdout.encode())

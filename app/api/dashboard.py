@@ -2,9 +2,9 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_db, get_game
-from app.services import collection as svc
-from app.services import snapshots
-from app.services.movers import movers
+from app.services.collection import collection as svc
+from app.services.pricing import snapshots
+from app.services.pricing.movers import movers
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"], dependencies=[Depends(get_game)])
 
@@ -32,7 +32,7 @@ async def breakdown(by: str = "set", ownership: str = Query("selling", pattern="
 @router.get("/places")
 async def places_summary(ownership: str = Query("all", pattern="^(all|own|selling)$")):
     """Where-are-they headline for the Dashboard: copies / value per top place and the unplaced bucket."""
-    from app.services import places
+    from app.services.collection import places
     return await places.summary(get_db(), ownership)
 
 

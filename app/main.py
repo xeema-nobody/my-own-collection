@@ -35,7 +35,7 @@ from app.config import DEFAULT_GAME, PLANNED_GAMES, enabled_games, settings
 from app.db.mongo import get_db, init_indexes
 from app.jobs.scheduler import start_scheduler
 from app.security import gate
-from app.services import valuation_cache
+from app.services.pricing import valuation_cache
 
 logging.basicConfig(level=logging.INFO)
 

@@ -4,9 +4,10 @@ from datetime import datetime
 import pytest
 
 from app.config import settings
-from app.services import collection as coll
-from app.services import jobs, valuation_cache
-from app.services.pricing import get_rates, store_card_prices
+from app.services.collection import collection as coll
+from app.services.pricing import valuation_cache
+from app.services.pricing.pricing import get_rates, store_card_prices
+from app.services.system import jobs
 from tests.conftest import make_card
 
 

@@ -8,8 +8,8 @@ from PIL import Image
 
 from app.db.models import SealedIn
 from app.main import app
-from app.services import sealed
-from app.services.pricing import get_rates, store_card_prices, store_scraped_points
+from app.services.collection import sealed
+from app.services.pricing.pricing import get_rates, store_card_prices, store_scraped_points
 from tests.conftest import make_card
 from tests.test_alerts import day, pt
 

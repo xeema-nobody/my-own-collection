@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_db, get_game, spawn
 from app.db.models import PullsIn
-from app.services import openings as svc
-from app.services.refresh import price_new_tracked
+from app.services.collection import openings as svc
+from app.services.pricing.refresh import price_new_tracked
 
 router = APIRouter(prefix="/api/openings", tags=["openings"], dependencies=[Depends(get_game)])
 

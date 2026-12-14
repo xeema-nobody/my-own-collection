@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 from conftest import make_card
 
 from app.config import settings
-from app.services import collection as coll
-from app.services.matching import product_info
-from app.services.pricing import get_rates, store_card_prices, store_scraped_points
-from app.services.valuation import headline_rule, spread
+from app.services.catalog.matching import product_info
+from app.services.collection import collection as coll
+from app.services.pricing.pricing import get_rates, store_card_prices, store_scraped_points
+from app.services.pricing.valuation import headline_rule, spread
 
 CID = "pokemon:a-1"
 
@@ -67,7 +67,7 @@ async def test_stale_catalog_marked(db):
 
 
 async def test_spread_ignores_sources_priced_differently(db):
-    from app.services.collection import _comparable
+    from app.services.collection.collection import _comparable
     best = {"match": "exact"}
     srcs = {"a": {"value": 100, "match": "exact"}, "b": {"value": 10, "match": "raw_fallback"},
             "c": {"value": None, "match": "none"}}

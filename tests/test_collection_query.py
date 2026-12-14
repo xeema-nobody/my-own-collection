@@ -5,10 +5,11 @@ import pytest
 
 from app.config import settings
 from app.main import app
-from app.services import acquisition, valuation_cache
-from app.services import collection as coll
-from app.services import collection_query as cq
-from app.services.pricing import get_rates, store_card_prices
+from app.services.collection import acquisition
+from app.services.collection import collection as coll
+from app.services.collection import collection_query as cq
+from app.services.pricing import valuation_cache
+from app.services.pricing.pricing import get_rates, store_card_prices
 from tests.conftest import make_card
 
 

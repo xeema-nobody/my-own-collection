@@ -248,7 +248,7 @@ async def test_report_from_failed_touches_only_its_copy(db, client):
     await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "failed", "error": "x"})
     url = "https://www.vinted.nl/items/77-x"
     assert (await client.post(f"/api/publish/queue/{item['id']}/result", json={"state": "published", "url": url})).status_code == 200
-    from app.services import copies
+    from app.services.collection import copies
     stack_doc = await db.collection_items.find_one({"stack_key": "k1"})
     assert copies.listings_of(stack_doc, 1)[0]["url"] == url and copies.listings_of(stack_doc, 2) == []
 
@@ -319,7 +319,7 @@ async def test_deleted_touches_only_its_copy(db, client):
     await confirm(client, row(f"{sid}#1", republish=True))
     item = (await client.post("/api/publish/queue/next")).json()
     await client.post(f"/api/publish/queue/{item['id']}/deleted")
-    from app.services import copies
+    from app.services.collection import copies
     doc = await db.collection_items.find_one({"stack_key": "k1"})
     assert copies.listings_of(doc, 1) == [] and copies.listings_of(doc, 2)[0]["url"] == "https://www.vinted.nl/items/999-two"
 

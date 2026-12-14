@@ -3,8 +3,8 @@ import asyncio
 from datetime import date
 
 from app.providers.price.base import Sale
-from app.services.pricing import store_scraped_points
-from app.services.sales import store_sales
+from app.services.pricing.pricing import store_scraped_points
+from app.services.pricing.sales import store_sales
 
 CID = "x-1"
 

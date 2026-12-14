@@ -2,7 +2,7 @@ from pathlib import Path
 
 from app.providers.pop import psa
 from app.providers.price.match import norm
-from app.services.pop_match import match_rows
+from app.services.pricing.pop_match import match_rows
 
 FX = Path(__file__).parent / "fixtures" / "pop"
 rd = lambda n: (FX / n).read_text()

@@ -3,8 +3,8 @@ import pytest
 
 from app.db.models import CollectionIn
 from app.main import app
-from app.services import collection as coll
-from app.services import portability as pf
+from app.services.collection import collection as coll
+from app.services.system import portability as pf
 from tests.conftest import make_card
 
 

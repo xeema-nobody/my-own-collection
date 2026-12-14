@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import commander_game, get_db
 from app.db.models import MtgAccept, MtgDeckCardsSet, MtgDeckIn, MtgDeckPatch, MtgProposeIn
 from app.security import require_laptop
-from app.services import mtg_decks as svc
+from app.services.mtg import mtg_decks as svc
 
 # Laptop only: nothing here is in the phone allowlist. Magic Commander decks (Step 9d, docs/mtg-deck-rules.md).
 router = APIRouter(prefix="/api/mtg-decks", tags=["mtg-decks"], dependencies=[Depends(require_laptop), Depends(commander_game)])

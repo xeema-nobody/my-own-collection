@@ -5,9 +5,9 @@ import pytest
 from app.db.models import CollectionIn, SealedIn
 from app.main import app
 from app.security import PHONE_ALLOWED
-from app.services import collection as coll
-from app.services import ownership as own
-from app.services import sealed
+from app.services.collection import collection as coll
+from app.services.collection import ownership as own
+from app.services.collection import sealed
 from tests.conftest import make_card
 from tests.test_deck_sale import ready_deck
 from tests.test_sealed import BOX, seed_set
@@ -298,7 +298,7 @@ async def test_move_to_deck_and_back_carries_ownership(db, client):
 # ---- snapshots, export, security ------------------------------------------
 
 async def test_snapshot_headline_is_selling_and_own_value_is_separate(db):
-    from app.services.snapshots import take_snapshot
+    from app.services.pricing.snapshots import take_snapshot
     await card(db)
     await coll.add(db, CollectionIn(card_id=CID, condition="NM", quantity=2))
     await coll.add(db, CollectionIn(card_id=CID, condition="NM", quantity=5, ownership="own"))
@@ -308,7 +308,7 @@ async def test_snapshot_headline_is_selling_and_own_value_is_separate(db):
 
 
 async def test_export_import_round_trips_ownership(db):
-    from app.services import portability as pf
+    from app.services.system import portability as pf
     await card(db)
     await coll.add(db, CollectionIn(card_id=CID, condition="NM", quantity=2, ownership="own"))
     await coll.add(db, CollectionIn(card_id=CID, condition="NM", quantity=1))
@@ -325,7 +325,7 @@ def test_move_endpoints_are_laptop_only():
 
 
 async def test_dashboard_breakdown_scopes_by_ownership(db, client):
-    from app.services.pricing import get_rates, store_card_prices
+    from app.services.pricing.pricing import get_rates, store_card_prices
     doc = make_card("a", "1")
     await db.cards.insert_one(doc)
     await store_card_prices(db, doc, await get_rates(db))

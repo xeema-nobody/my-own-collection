@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_db, get_game
 from app.db.models import OtherIn
-from app.services import others as svc
+from app.services.collection import others as svc
 
 router = APIRouter(prefix="/api/others", tags=["others"], dependencies=[Depends(get_game)])
 

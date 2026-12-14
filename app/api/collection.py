@@ -19,26 +19,21 @@ from app.db.models import (
     RemoveIn,
     StackSaleIn,
 )
-from app.services import (
-    acquisition,
-    grade_upside,
-    ownership_move,
-    portability,
-    presets,
-    sale,
-    valuation_cache,
-)
-from app.services import collection as svc
-from app.services import collection_edit as edit
-from app.services import collection_query as cq
-from app.services import ledger as ledger_svc
-from app.services import listing_pack as listing_svc
-from app.services import openings as openings_svc
-from app.services import photos as photos_svc
-from app.services import places as places_svc
-from app.services.price_fetch import price_freshness
-from app.services.refresh import price_new_tracked
-from app.services.sealed import summary as sealed_summary
+from app.services.collection import acquisition, grade_upside, ownership_move, presets
+from app.services.collection import collection as svc
+from app.services.collection import collection_edit as edit
+from app.services.collection import collection_query as cq
+from app.services.collection import ledger as ledger_svc
+from app.services.collection import openings as openings_svc
+from app.services.collection import photos as photos_svc
+from app.services.collection import places as places_svc
+from app.services.collection.sealed import summary as sealed_summary
+from app.services.pricing import valuation_cache
+from app.services.pricing.price_fetch import price_freshness
+from app.services.pricing.refresh import price_new_tracked
+from app.services.system import portability
+from app.services.trade import listing_pack as listing_svc
+from app.services.trade import sale
 
 KIND_RE = "^(cards|slabs|singles|sealed|other)$"
 
@@ -310,7 +305,7 @@ async def remove(item_id: str, body: RemoveIn):
 @router.post("/{item_id}/move-to-deck")
 async def move_to_deck(item_id: str, body: DeckMoveIn):
     """Move raw copies to the Deck cards inventory (out of collection value, P/L and sell flows)."""
-    from app.services import deck_cards
+    from app.services.decks import deck_cards
     return await deck_cards.move_to_deck(get_db(), item_id, body.quantity)
 
 

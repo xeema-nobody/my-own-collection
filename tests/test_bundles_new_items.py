@@ -7,7 +7,7 @@ from bson import ObjectId
 
 from app.db.models import BundlePurchaseIn
 from app.main import app
-from app.services import bundles as b
+from app.services.trade import bundles as b
 from tests.conftest import make_card
 from tests.test_bundles_purchase import stack
 
@@ -263,7 +263,7 @@ async def test_other_currency_is_kept(db, client):
 
 
 async def test_partial_failure_keeps_created_stacks_and_marks_the_record(db, client, monkeypatch):
-    from app.services import collection as coll
+    from app.services.collection import collection as coll
     ids = [await ncard(db, "1", 1000), await ncard(db, "2", 500), await ncard(db, "3", 500)]
     real, calls = coll.add, []
 

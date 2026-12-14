@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.api.deps import get_db, get_game
-from app.services import pop_queue as svc
+from app.services.pricing import pop_queue as svc
 
 router = APIRouter(prefix="/api/pop", tags=["pop"], dependencies=[Depends(get_game)])
 

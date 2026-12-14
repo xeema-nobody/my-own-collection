@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_db, get_game
 from app.db.models import BundlePurchaseIn, BundleSaleIn
-from app.services import bundles as svc
+from app.services.trade import bundles as svc
 
 router = APIRouter(prefix="/api/collection/bundles", tags=["bundles"], dependencies=[Depends(get_game)])
 

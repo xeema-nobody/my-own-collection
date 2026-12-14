@@ -14,7 +14,7 @@ from app.db.models import (
     ProposeIn,
 )
 from app.security import require_laptop
-from app.services import decks as svc
+from app.services.decks import decks as svc
 
 # Laptop only: nothing here is in the phone allowlist.
 router = APIRouter(prefix="/api/decks", tags=["decks"], dependencies=[Depends(require_laptop), Depends(decks_game)])

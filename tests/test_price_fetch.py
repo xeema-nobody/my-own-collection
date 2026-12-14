@@ -6,9 +6,9 @@ import pytest
 from app.main import app
 from app.providers.fetcher import FetcherUnavailable
 from app.providers.price.base import AdapterResult, Candidate
-from app.services import matching
-from app.services import price_fetch as pf
-from app.services.pricing import get_rates, store_card_prices, store_scraped_points
+from app.services.catalog import matching
+from app.services.pricing import price_fetch as pf
+from app.services.pricing.pricing import get_rates, store_card_prices, store_scraped_points
 from tests.conftest import make_card
 
 PC_URL = "https://www.pricecharting.com/game/pokemon-x/mew-ex-205"
@@ -305,7 +305,7 @@ async def test_missing_targets_only_graded_stacks_without_graded_price(db):
 # --- Step 1: bulk refresh ---
 
 from app.db.models import CollectionIn  # noqa: E402
-from app.services import collection as coll  # noqa: E402
+from app.services.collection import collection as coll
 
 
 async def own(db, *ids):
@@ -337,7 +337,7 @@ async def test_resolve_bulk_valuable_orders_by_value(db):
     a, b = await seed(db, "1", "2")
     await db.cards.update_one({"_id": b}, {"$set": {"price_base": {"cardmarket": {"market": 99999}}}})
     await own(db, a, b)
-    from app.services.collection import valuate
+    from app.services.collection.collection import valuate
     vals = {v["item"]["card_id"]: v["value"] for v in await valuate(db)}
     expect = sorted([a, b], key=lambda x: -(vals[x] if vals[x] is not None else -1))
     assert await pf.resolve_bulk(db, "valuable") == expect
@@ -407,7 +407,7 @@ async def _wait_for(pred, tries=200):
 async def test_pause_resume_cancel_and_rerun_skips_succeeded(db, monkeypatch):
     import asyncio
 
-    from app.services import jobs
+    from app.services.system import jobs
     monkeypatch.setattr(pf, "CONTROL_POLL_S", 0.01)
     ids = await seed(db, "1", "2", "3", "4")
     gate = asyncio.Event()
@@ -454,7 +454,7 @@ async def test_pause_resume_cancel_and_rerun_skips_succeeded(db, monkeypatch):
 
 
 async def test_set_control_without_running_job(db):
-    from app.services import jobs
+    from app.services.system import jobs
     assert await jobs.set_control(db, "price_fetch", "pause") is False
 
 
@@ -523,7 +523,7 @@ async def test_freshness_wishlist_counts(db):
 
 async def test_wishlist_only_run_fires_target_alert_without_snapshot(db):
     from app.db.models import WishIn
-    from app.services import wishlist as wl
+    from app.services.collection import wishlist as wl
     from tests.test_alerts import CID, events, setup
     await setup(db, owned=False)                                   # 90.00 EUR, not owned
     await wl.add(db, WishIn(card_id=CID, target_price=8000))        # target 80.00: not hit yet
@@ -577,7 +577,7 @@ async def test_api_scope_passed_and_validated(client, db, fetcher_up, monkeypatc
 
 async def test_fetch_run_never_evaluates_reprice(db, monkeypatch):
     """Step 14B: a fetch (owned -> snapshot, or wishlist-only -> alert rules) never writes the listings digest."""
-    from app.services import reprice
+    from app.services.trade import reprice
 
     async def boom(*a, **k):
         raise AssertionError("reprice.evaluate called from a fetch")

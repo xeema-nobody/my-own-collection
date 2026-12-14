@@ -104,7 +104,7 @@ async def test_price_runs_only_for_the_decks_cards(db, client, monkeypatch):
     async def fake(scope, only_missing=False, card_ids=None, **kw):
         seen.append((scope, only_missing, card_ids))
         return {}
-    import app.services.decks as svc
+    import app.services.decks.decks as svc
     monkeypatch.setattr(svc, "refresh_prices", fake)
     r = await client.post(f"/api/decks/{did}/prices")
     assert r.status_code == 202 and r.json()["cards"] == 1

@@ -15,7 +15,7 @@ from pymongo import UpdateOne
 from pymongo.errors import DuplicateKeyError
 
 from app.config import settings
-from app.services.pricing import NO_VARIANT, PRICE_SCHEMA, best_base, today
+from app.services.pricing.pricing import NO_VARIANT, PRICE_SCHEMA, best_base, today
 
 log = logging.getLogger(__name__)
 
@@ -109,7 +109,9 @@ async def _migrate_cards(db) -> int:
 
 
 async def _migrate_items(db) -> int:
-    from app.services.collection import make_stack_key  # local: avoid import cycle with db.mongo
+    from app.services.collection.collection import (
+        make_stack_key,  # local: avoid import cycle with db.mongo
+    )
 
     n = 0
     async for it in db.collection_items.find({"variant": "normal"}):

@@ -3,8 +3,8 @@ from pydantic import BaseModel
 
 from app.api.deps import get_db, get_game
 from app.db.models import AlertIn, AlertPatch
-from app.services import alerts as svc
-from app.services import reprice
+from app.services.system import alerts as svc
+from app.services.trade import reprice
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"], dependencies=[Depends(get_game)])
 

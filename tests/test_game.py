@@ -8,7 +8,7 @@ import pytest
 from app import game as game_ctx
 from app.config import enabled_games, register_game, settings, unregister_game
 from app.main import app
-from app.services import snapshots
+from app.services.pricing import snapshots
 from tests.conftest import make_card
 
 H = {"X-Moc-Game": "fake"}

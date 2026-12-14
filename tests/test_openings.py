@@ -5,9 +5,10 @@ import pytest
 
 from app.db.models import AlertIn, SealedIn
 from app.main import app
-from app.services import alerts, sealed
-from app.services import collection as coll
-from app.services.pricing import store_scraped_points
+from app.services.collection import collection as coll
+from app.services.collection import sealed
+from app.services.pricing.pricing import store_scraped_points
+from app.services.system import alerts
 from tests.conftest import make_card
 from tests.test_alerts import day, pt
 from tests.test_sealed import BOX, seed_set

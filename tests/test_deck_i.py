@@ -6,9 +6,9 @@ from hypothesis import strategies as st
 from test_deck_lines import good, propose, stg1
 from test_deck_proposals import atk, card, tnr
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services import deck_trainers as tr
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import deck_trainers as tr
+from app.services.decks import proposals as dp
 
 BADGE = ("Once during your turn, after you flip any coins for an attack of the {C} Pokémon this card is attached to, you may ignore all "
          "results of those coin flips and begin flipping those coins again.")

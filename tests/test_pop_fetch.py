@@ -2,7 +2,8 @@
 from pathlib import Path
 
 from app.providers.fetcher import FetcherUnavailable, FetchResponse
-from app.services import jobs, pop_fetch
+from app.services.pricing import pop_fetch
+from app.services.system import jobs
 
 FX = Path(__file__).parent / "fixtures" / "pop"
 GAME = "<a href=\"/population-report/tcg/pok\u00e9mon/2/scarlet-and-violet/842/\">Scarlet &amp; Violet</a>"
@@ -90,7 +91,7 @@ async def test_second_run_while_running_is_refused(db):
 
 
 async def test_official_pop_survives_a_later_pricecharting_fetch(db):
-    from app.services.sales import store_grade_pop
+    from app.services.pricing.sales import store_grade_pop
     await seed(db)
     await pop_fetch.run("CGC", client=FakeClient())
     await store_grade_pop(db, "pokemon:sv3pt5-205", {"CGC": {str(g): 1 for g in range(1, 11)}})

@@ -7,8 +7,8 @@ from pydantic import ValidationError
 from app.db import migrate_prices_v2
 from app.db.models import CollectionIn
 from app.providers.catalog.pokemontcg import extract_prices, map_card
-from app.services import collection as coll
-from app.services.pricing import get_rates, price_for, store_card_prices
+from app.services.collection import collection as coll
+from app.services.pricing.pricing import get_rates, price_for, store_card_prices
 
 UTC = timezone.utc
 
@@ -237,7 +237,7 @@ def test_price_for_single_variant_card_uses_base_slot_unflagged():
 
 
 async def test_valuation_prefers_exact_variant_source_over_preferred_base_source():
-    from app.services.valuation import resolve_item
+    from app.services.pricing.valuation import resolve_item
     c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}},
               tcgplayer={"market": {"raw": {"normal": _slot(100), "reverseHolofoil": _slot(450)}}})
     r = resolve_item(c, {"quantity": 2, "variant": "reverseHolofoil", "grading": None}, RATES, [])
@@ -245,14 +245,14 @@ async def test_valuation_prefers_exact_variant_source_over_preferred_base_source
 
 
 async def test_valuation_reverse_with_only_base_price_is_estimated():
-    from app.services.valuation import resolve_item
+    from app.services.pricing.valuation import resolve_item
     c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}})
     r = resolve_item(c, {"quantity": 1, "variant": "reverseHolofoil", "grading": None}, RATES, [])
     assert (r["value"], r["source"], r["estimated"]) == (100, "pricecharting", True)
 
 
 async def test_valuation_reverse_with_no_price_is_none_and_normal_unchanged():
-    from app.services.valuation import resolve_item
+    from app.services.pricing.valuation import resolve_item
     c = _card(pricecharting={"market": {"raw": {"_": _slot(100)}}})
     assert resolve_item(_card(), {"quantity": 1, "variant": "reverseHolofoil", "grading": None}, RATES, [])["value"] is None
     r = resolve_item(c, {"quantity": 1, "variant": "normal", "grading": None}, RATES, [])
@@ -262,7 +262,7 @@ async def test_valuation_reverse_with_no_price_is_none_and_normal_unchanged():
 def test_pattern_print_of_a_card_with_no_stored_variants_is_flagged_estimated_on_the_base_slot():
     """Ascended Heroes commons store no catalog variants (the patterns are static): a `_` slot (Cardmarket) must still be
     the base print's price for the Energy print, not 'exact'."""
-    from app.services.pricing import price_entry
+    from app.services.pricing.pricing import price_entry
     card = {"set": {"id": "me2pt5"}, "rarity": "Uncommon", "variants": [],
             "latest_price": {"cardmarket_web": {"market": {"raw": {"_": {"market": 5, "currency": "EUR"}}}}}}
     assert price_entry(card, "cardmarket_web", "energy")[1] is True

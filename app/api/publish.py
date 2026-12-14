@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import get_db, get_game
 from app.db.models import PublishConfirmIn, PublishResultIn
-from app.services import publish_queue as svc
+from app.services.trade import publish_queue as svc
 
 router = APIRouter(prefix="/api/publish", tags=["publish"], dependencies=[Depends(get_game)])
 

@@ -39,7 +39,7 @@ Order rationale: 20A first (every later commit gets cheaper), 20B closes the one
 - Tests: the hook script (type-only diff selects few tests, runtime diff selects the importers, deleted export name still selects its users); a test of `mockApi` defaults (override wins).
 
 ### 20B Sold: filters and paging (F4)
-- **Backend** (`services/sold.py`, route in `api/trade.py`): `GET /api/trade/sold?since&until&platform&reason&kind&q&limit&offset` returns `{items: [exit rows, same shape as GET /api/collection/exits], total_lines, totals: {cards, received, realised_known}}`; paging counts **lines** (a bundle's rows are one line and are never split across pages), newest first; `reason` in sold / gifted / removed; `kind` single / slab / sealed / other; `q` matches the card name. Read-only, O(exits) one pass. Bundle records stay `GET /api/collection/bundles?kind=sale`.
+- **Backend** (`services/trade/sold.py`, route in `api/trade.py`): `GET /api/trade/sold?since&until&platform&reason&kind&q&limit&offset` returns `{items: [exit rows, same shape as GET /api/collection/exits], total_lines, totals: {cards, received, realised_known}}`; paging counts **lines** (a bundle's rows are one line and are never split across pages), newest first; `reason` in sold / gifted / removed; `kind` single / slab / sealed / other; `q` matches the card name. Read-only, O(exits) one pass. Bundle records stay `GET /api/collection/bundles?kind=sale`.
 - **Frontend**: `pages/trade/Sold.tsx` gets the period selector (reuse `usePeriod`), reason / platform / kind selects, search, `Pagination`; the line rendering (`groupExits`, `BundleLine`) is unchanged. The sales KPI block stays on top.
 - Tests: `tests/test_trade_sold.py` (period, reason, platform, kind, name search, a bundle never split across pages, limit / offset / total_lines, other currency rows, bad params 422); `Trade.test.tsx` (filters send the right params, page change, empty state); the existing `DataTab.bundles.test.tsx` stays green.
 
@@ -115,7 +115,7 @@ Target FE `all` <= 55 s **not met** on this VM (83 s at load 7): 84 files each i
 ### 7.2 What was built (per item) and deviations
 
 - **20A** `scripts/hook-web-tests.sh` (+ `tests/test_hook_web_tests.py`), fake timers in `Scan.test`, `userEvent` delay 0 in `CardWishlist.test`, `DEFAULT_ROUTES` in `test/utils.tsx`. FE target not met (see above).
-- **20B** `GET /api/trade/sold` (`services/sold.py`, paging by line, bundle never split) + filters / paging on `/trade/sold`.
+- **20B** `GET /api/trade/sold` (`services/trade/sold.py`, paging by line, bundle never split) + filters / paging on `/trade/sold`.
 - **20C** `lib/api.ts` is a re-export shell; domain files in `lib/api/*.ts`. **Deviation:** the http core (`BASE`, `req`, `qs`, `post`, `ApiError`, game header) lives in `lib/api/http.ts`, not in `api.ts`, to avoid circular imports. `api.shape.test` compares sorted keys.
 - **20D** `hooks/useBundlePreview.ts` (`useBundleDialog`), `components/bundle/{BundleSale,BundlePurchase,BundleTable,BundleResult}.tsx`. **Deviation:** one `useBundleDialog` hook instead of separate hook + table state; dialogs are -16% in bytes (target -25% not met).
 - **20E** `MoneyInput` (all money forms; MysteryProposer / MysteryProduct gain `inputMode=decimal`), `BulkBar`, `useListState`, `OwnershipControl`, `InlineAction`. **Deviation:** `DeckCards` keeps local state (URL-backing it would change behaviour).

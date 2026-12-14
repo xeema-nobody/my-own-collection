@@ -15,7 +15,7 @@ from app.providers.catalog.tcgdex import (
     map_card,
     map_set,
 )
-from app.services.search import build_query
+from app.services.catalog.search import build_query
 
 FIX = Path(__file__).parent / "fixtures/tcgdex_ja"
 SET = json.loads((FIX / "set_SV2a.json").read_text())
@@ -98,7 +98,8 @@ def test_search_native_text_and_mixed_case_code_and_language():
 from conftest import make_card  # noqa: E402
 
 from app.providers.grading.base import CertInfo  # noqa: E402
-from app.services import catalog_ja, scan, slab  # noqa: E402
+from app.services.catalog import catalog_ja
+from app.services.scan import scan, slab
 
 
 async def test_import_ja_sets_idempotent_and_never_touches_english(db):
@@ -143,7 +144,7 @@ async def test_search_finds_ja_by_english_and_native_name(db):
     await _seed_ja(db)
     for q in ("mew", "ミュウ"):
         assert (await scan.search(db, q))["total"] >= 1
-    assert (await db.cards.count_documents(__import__("app.services.search", fromlist=["x"]).build_query("mew", language="ja"))) == 1
+    assert (await db.cards.count_documents(__import__("app.services.catalog.search", fromlist=["x"]).build_query("mew", language="ja"))) == 1
 
 
 async def test_slab_japanese_page_matches_only_ja_prints(db):

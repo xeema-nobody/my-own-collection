@@ -67,7 +67,7 @@ def mtg_off_unless_asked(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_valuation_cache(monkeypatch):
     """Tests write straight to mongo, so the in-memory valuation cache is off unless a test turns it on."""
-    from app.services import valuation_cache
+    from app.services.pricing import valuation_cache
     monkeypatch.setattr(settings, "valuation_cache_ttl", 0)
     monkeypatch.setattr(settings, "valuation_min_rebuild_s", 0)   # soft bumps (price / catalog writes) rebuild at once, as before 17G
     valuation_cache.bump()
@@ -78,7 +78,7 @@ def no_card_images(monkeypatch):
     """The scan art match downloads catalog images: never in tests (a test that wants images passes its own client)."""
     import httpx
 
-    from app.services import artmatch
+    from app.services.catalog import artmatch
 
     def boom(request):
         raise httpx.ConnectError("no network in tests")

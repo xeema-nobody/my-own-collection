@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_db, get_game
 from app.game import current
 from app.security import require_laptop
-from app.services import completion as svc
+from app.services.collection import completion as svc
 
 # Laptop only: read-only view of the own collection against the catalog.
 router = APIRouter(prefix="/api/completion", tags=["completion"], dependencies=[Depends(require_laptop), Depends(get_game)])

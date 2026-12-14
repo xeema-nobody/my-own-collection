@@ -133,15 +133,15 @@ async def test_import_with_tcgdex_keeps_cards_and_tcgplayer_price(db):
     """Known cards keep their stored data; only Cardmarket is refreshed, TCGplayer survives."""
     from conftest import FakeCatalog, make_card
 
-    from app.services.catalog_import import import_catalog
-    from app.services.pricing import get_rates, store_card_prices
+    from app.services.catalog.catalog_import import import_catalog
+    from app.services.pricing.pricing import get_rates, store_card_prices
     await import_catalog(None, FakeCatalog({"sv3pt5": [make_card("sv3pt5", "205")]}))
     await store_card_prices(db, make_card("sv3pt5", "205"), await get_rates(db))   # import stores no prices now
     before = await db.cards.find_one({"_id": "pokemon:sv3pt5-205"})
     assert "tcgplayer" in before["latest_price"]
     p, _ = provider(index(COMPLETE))
     await db.collection_items.insert_one({"card_id": "pokemon:sv3pt5-205", "stack_key": "k", "quantity": 1})
-    from app.services.refresh import refresh_prices
+    from app.services.pricing.refresh import refresh_prices
     await refresh_prices("tracked", provider=p)   # prices come from the tracked refresh, import is cards only
     after = await db.cards.find_one({"_id": "pokemon:sv3pt5-205"})
     assert after["name"] == before["name"] and after["rarity"] == before["rarity"]  # card doc untouched
@@ -153,7 +153,7 @@ async def test_import_with_tcgdex_keeps_cards_and_tcgplayer_price(db):
 async def test_get_catalog_picks_provider(monkeypatch, db):
     from app.config import settings
     from app.providers.catalog.pokemontcg import PokemonTcgCatalog
-    from app.services.catalog_provider import get_catalog
+    from app.services.catalog.catalog_provider import get_catalog
 
     monkeypatch.delenv("CATALOG_PROVIDER", raising=False)   # a local .env may pin it
     assert Settings(_env_file=None).catalog_provider == "tcgdex"   # default after the 2026-11 flip
@@ -174,8 +174,8 @@ async def test_set_numbered_differently_is_not_duplicated():
 
 async def test_extras_import_only_wanted_sets_and_missing_numbers(db):
     """Catalog extras: unwanted new sets are not stored, known numbers are not re-fetched, code comes from TCGdex."""
-    from app.services.catalog_extras import ExtrasCatalog
-    from app.services.catalog_import import import_catalog
+    from app.services.catalog.catalog_extras import ExtrasCatalog
+    from app.services.catalog.catalog_import import import_catalog
     SETS.extend([{"id": "mep", "name": "MEP Black Star Promos", "cardCount": {"total": 2, "official": 0}},
                  {"id": "A1", "name": "Genetic Apex", "cardCount": {"total": 1, "official": 1}}])
     try:

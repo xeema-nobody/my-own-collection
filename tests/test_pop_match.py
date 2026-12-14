@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from app.providers.pop import cgc
-from app.services.pop_match import match_rows
+from app.services.pricing.pop_match import match_rows
 
 FX = Path(__file__).parent / "fixtures" / "pop"
 ROWS = cgc.parse_set_page((FX / "cgc_151_page8.html").read_text())["rows"]

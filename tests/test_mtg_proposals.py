@@ -1,7 +1,7 @@
 """MTG deck generator: deterministic by seed, soft role targets, power, lands, thin pool (pure, fixture cards)."""
-from app.services import mtg_card as m
-from app.services import mtg_deck as k
-from app.services import mtg_proposals as p
+from app.services.mtg import mtg_card as m
+from app.services.mtg import mtg_deck as k
+from app.services.mtg import mtg_proposals as p
 from tests.mtg_fx import card
 
 JACE = "Jace, Vryn's Prodigy"

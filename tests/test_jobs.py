@@ -1,6 +1,6 @@
 import pytest
 
-from app.services import jobs
+from app.services.system import jobs
 
 
 async def test_one_running_job_per_type(db):

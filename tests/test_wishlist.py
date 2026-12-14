@@ -4,7 +4,9 @@ from pymongo.errors import DuplicateKeyError
 
 from app.db.models import AlertIn, WishIn, WishPatch
 from app.main import app
-from app.services import alerts, price_fetch, wishlist
+from app.services.collection import wishlist
+from app.services.pricing import price_fetch
+from app.services.system import alerts
 from tests.test_alerts import CID, events, set_price, setup
 
 

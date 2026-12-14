@@ -91,7 +91,7 @@ Flow: user picks a commander (and optional partner), power level, the Singles to
 6. A candidate that misses role targets with owned cards says so and is still shown (never an empty answer).
 7. The why-list names the commander theme, the role counts, the land count, the curve and what was left out. Pokémon ideas that carry over: one-card-away hints, `Not used and why`.
 
-Constants live in `app/services/mtg_deck.py` / `mtg_proposals.py` (to be created) and are tuned only with the user; the numbers agreed in section 10 are the starting values.
+Constants live in `app/services/mtg/mtg_deck.py` / `mtg_proposals.py` (to be created) and are tuned only with the user; the numbers agreed in section 10 are the starting values.
 
 ## 8. Thin pool
 

@@ -3,10 +3,10 @@ import test_deck_trainers as tt
 from test_deck_lines import propose, stg1
 from test_deck_proposals import FILLER, atk, card, ev
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services import deck_trainers as tr
-from app.services.deck_rules import is_pokemon
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import deck_trainers as tr
+from app.services.decks import proposals as dp
+from app.services.decks.deck_rules import is_pokemon
 
 
 def big(sid, n, q, dmg=100, sub=("Basic",), types=("Fire",)):

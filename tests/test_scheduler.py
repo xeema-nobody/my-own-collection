@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from app.config import settings
 from app.jobs import scheduler as sch
 from app.providers.fetcher import FetcherUnavailable
-from app.services import jobs
+from app.services.system import jobs
 from tests.conftest import make_card
 
 NOW = datetime(2026, 10, 28, 12, 0, tzinfo=timezone.utc)

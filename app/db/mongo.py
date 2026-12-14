@@ -12,7 +12,7 @@ from app.db import (
     migrate_prices_v2,
     migrate_sealed_v1,
 )
-from app.services import jobs
+from app.services.system import jobs
 
 _client: AsyncIOMotorClient | None = None
 _db: AsyncIOMotorDatabase | None = None

@@ -6,9 +6,9 @@ import httpx
 from app.main import app
 from app.providers.price import pricecharting
 from app.providers.price.base import AdapterResult, Sale
-from app.services import price_fetch as pf
-from app.services.pricing import store_scraped_points
-from app.services.sales import store_chart_seed, store_sales
+from app.services.pricing import price_fetch as pf
+from app.services.pricing.pricing import store_scraped_points
+from app.services.pricing.sales import store_chart_seed, store_sales
 from tests.test_price_fetch import PC_URL, FakeClient, FakeProvider, providers, pt, seed
 
 FIXTURE = Path(__file__).parent / "fixtures/pricecharting/product_mew_ex_205.html"
@@ -113,7 +113,7 @@ async def test_pricecharting_fixture_roundtrip(db):
 # ---- Step 13: grade population on the card ------------------------------------------------------------
 
 async def test_store_grade_pop_merge_idempotent_empty(db):
-    from app.services.sales import store_grade_pop
+    from app.services.pricing.sales import store_grade_pop
     await db.cards.insert_one({"_id": CID, "name": "x"})
     psa = {"PSA": {str(g): g for g in range(1, 11)}}
     cgc = {"CGC": {str(g): 0 for g in range(1, 11)}}
@@ -133,7 +133,7 @@ async def test_store_grade_pop_merge_idempotent_empty(db):
 
 
 async def test_store_grade_pop_unknown_card_does_not_upsert(db):
-    from app.services.sales import store_grade_pop
+    from app.services.pricing.sales import store_grade_pop
     assert not await store_grade_pop(db, "nope", {"PSA": {"10": 1}})
     assert await db.cards.count_documents({}) == 0
 

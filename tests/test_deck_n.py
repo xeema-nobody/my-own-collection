@@ -2,8 +2,8 @@
 from test_deck_lines import propose
 from test_deck_m import big, cards
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import proposals as dp
 
 
 def test_constants():

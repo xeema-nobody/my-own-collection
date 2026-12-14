@@ -3,8 +3,8 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import owned
-from app.services.pricing import get_rates, store_card_prices
+from app.services.collection import owned
+from app.services.pricing.pricing import get_rates, store_card_prices
 from tests.conftest import make_card
 
 

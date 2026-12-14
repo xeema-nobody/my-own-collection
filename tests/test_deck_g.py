@@ -7,10 +7,10 @@ from test_deck_f import line_pool, odds_propose
 from test_deck_lines import check_lines, good, propose
 from test_deck_proposals import FILLER, atk, card, tnr
 
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services import deck_trainers as tr
-from app.services.deck_rules import is_pokemon
+from app.services.decks import deck_pokemon as pm
+from app.services.decks import deck_trainers as tr
+from app.services.decks import proposals as dp
+from app.services.decks.deck_rules import is_pokemon
 
 REPEL = "Switch out your opponent's Active Pokémon to the Bench. (Your opponent chooses the new Active Pokémon.)"
 ASLEEP = "Your opponent's Active Pokémon is now Asleep."

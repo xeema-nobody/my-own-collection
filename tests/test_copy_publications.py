@@ -10,7 +10,8 @@ from PIL import Image
 
 from app.config import settings
 from app.main import app
-from app.services import copies, sale
+from app.services.collection import copies
+from app.services.trade import sale
 from tests.conftest import make_card
 
 CID = "pokemon:a-1"
@@ -281,7 +282,7 @@ async def test_bulk_remove_drops_everything_of_the_stack(db, client):
     await photo(client, sid, 1)
     await photo(client, sid, 2)
     await confirm(client, row(f"{sid}#1"), row(f"{sid}#2"))
-    from app.services import collection as svc
+    from app.services.collection import collection as svc
     out = await svc.remove_many(db, [sid], reason="removed")
     assert out["removed"] == 1 and out["copies"] == 2
     assert await db.photos.count_documents({"stack_id": sid}) == 0

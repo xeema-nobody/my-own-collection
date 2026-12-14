@@ -1,9 +1,9 @@
 """Catalog coverage: printed set code lookups, set-field sync on import, the provider-vs-database audit."""
 from conftest import FakeCatalog, make_card
 
-from app.services import scan
-from app.services.catalog_audit import audit, classify
-from app.services.catalog_import import import_catalog, sync_set_fields
+from app.services.catalog.catalog_audit import audit, classify
+from app.services.catalog.catalog_import import import_catalog, sync_set_fields
+from app.services.scan import scan
 
 
 async def test_lookup_by_printed_set_code_when_card_lacks_it(db):

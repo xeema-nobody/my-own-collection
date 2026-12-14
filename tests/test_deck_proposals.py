@@ -4,8 +4,8 @@ import pytest
 
 from app.main import app
 from app.providers.catalog.pokemontcg import map_card
-from app.services import deck_proposals as dp
-from app.services import deck_rules
+from app.services.decks import deck_rules
+from app.services.decks import proposals as dp
 
 
 def mon(sid, name, qty, sub=("Basic",), types=("Fire",), frm=None, cost=("Fire",), value=None, ab=()):
@@ -320,7 +320,7 @@ def test_candidates_share_few_pokemon_names():
 
 
 def test_two_type_engine_needs_a_complete_second_line(monkeypatch):
-    monkeypatch.setattr("app.services.deck_pokemon.DUAL_HARD", 0)                          # 12.33 M6 (hard-hitter floor) is tested in test_deck_m; this pool has few 100+ attacks
+    monkeypatch.setattr("app.services.decks.deck_pokemon.DUAL_HARD", 0)                          # 12.33 M6 (hard-hitter floor) is tested in test_deck_m; this pool has few 100+ attacks
     out = dp.propose(multi_pool(), None, "advanced", "casual", 7, ev)      # 12.31 L7: a two-type deck competes on score, so ask for more candidates
     duo = [c for c in out["candidates"] if c["archetype"] == "dual"]
     assert duo and len(deck_types(duo[0])) == 2 and total(duo[0]) == 60
@@ -354,7 +354,7 @@ def test_seed_is_deterministic_and_changes_the_decks():
 
 
 async def test_energy_images_newest_english_with_image(db, client):
-    from app.services import decks
+    from app.services.decks import decks
     mk = lambda i, t, date, **x: {"_id": i, "tcg": "pokemon", "name": f"{t} Energy", "supertype": "Energy", "subtypes": ["Basic"],   # noqa: E731
                                   "images": {"small": f"http://img/{i}"}, "set": {"release_date": date}, **x}
     await db.cards.insert_many([mk("old", "Water", "2020/01/01"), mk("new", "Water", "2024/01/01"), mk("ja", "Water", "2025/01/01", language="ja"), mk("fire", "Fire", "2023/01/01")])

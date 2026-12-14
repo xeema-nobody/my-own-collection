@@ -1,7 +1,7 @@
 """Image backfill off images.pokemontcg.io: reversible, idempotent, no network (fake provider)."""
 import pytest
 
-from app.services import catalog_images
+from app.services.catalog import catalog_images
 
 OLD = "https://images.pokemontcg.io/sv3pt5/{n}.png"
 NEW = "https://assets.tcgdex.net/en/sv/sv03.5/{n:03d}/low.webp"

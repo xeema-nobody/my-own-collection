@@ -7,7 +7,7 @@ from PIL import Image
 
 from app.config import settings
 from app.main import app
-from app.services import collection as collection_svc
+from app.services.collection import collection as collection_svc
 from tests.conftest import make_card
 
 CID = "pokemon:a-1"

@@ -41,7 +41,7 @@ Unique key `(card_id, variant, source, kind, grade_key, observed_on)`; `observed
 `cards.latest_price[source][kind][grade_slot][variant_slot]` holds the newest value (`variant_slot` `_` = no variant; `grade_slot` replaces `.` with `_`). `cards.price_base` = headline raw price (cardmarket, else tcgplayer). `cards.price_schema = 2`.
 `variants` is `[]` when the card has no real variants; `CollectionIn.variant` is optional (None). Migration `app/db/migrate_prices_v2.py` runs idempotently on boot. Source registry: `app/providers/price/__init__.py` (`GET /api/admin/price-sources`).
 
-### Scraped fetch job (`services/price_fetch.py`)
+### Scraped fetch job (`services/pricing/price_fetch.py`)
 - **Bulk refresh** (Dashboard / Collection / Settings -> Prices "Fetch all prices"): modes all, never fetched, stale > N days (default 7, oldest first), most valuable first (valuation order, unvalued last), one stack. **Scope** (`collection` default, `wishlist`, `both`): the same modes apply to the owned cards, the wishlisted cards (valuable = `valuate_wishlist` order), or both in one run with owned cards first, then wishlist-only cards (a card in both is fetched once). The Wishlist page defaults the picker to wishlist. Pacing is unchanged and deliberately slow: the app loop is strictly sequential and the fetcher enforces one request at a time per site with a minimum gap (pricecharting 3 s, cardmarket 5 s, alt.xyz 3 s, plus 0-1 s jitter; alt.xyz ~1 min/card). A blocked/login site is skipped for the rest of the run; 3 consecutive adapter errors on one source also skip that source (scraper broken or banned). ETA = remaining pairs x observed seconds per real fetch (cache skips excluded, pause time excluded). Re-running after cancel/crash resumes by itself: pairs with an `ok` < 24 h are skipped. After a run with at least one `ok` fetch, alerts are re-evaluated straight away (an owned card updated -> collection snapshot, which evaluates; otherwise `alerts.evaluate` directly), so wishlist "below target" alerts fire without waiting for the next snapshot; a wishlist-only run writes no snapshot. The job stats keep `alerts_fired`. "Fresh price" on the data-quality card = card has an `ok` fetch (any source) within 7 days; never = no `ok` ever; stale = the rest. Wishlist cards are counted the same way (`/collection/summary.prices.wishlist` = wishlisted cards not owned; `GET /api/wishlist/prices` = all wishlisted cards). Failure reasons: `no match` (needs_match), `blocked` (blocked / login_timeout), `layout changed` (adapter `error`), `failed` (exception).
 - Sequential card x source, one `price_fetch` job at a time. A pair with a `fetch_log` `ok` younger than 24h is skipped (`skipped_cached`) unless `force`. `needs_match` / `not_found` are reported in job stats, not failures.
 - `login_timeout` / `blocked`: remaining cards of that site are skipped for the run (`skipped_site`). `error` + fetcher unreachable aborts the job (`error`). Job is `partial` when any pair failed.
@@ -57,7 +57,7 @@ One cell per (grade, source): newest observation day, then sold > market > ask, 
 
 ## Valuation
 
-`services/valuation.py` (`resolve_item`, pure) picks one price per collection item; `collection.valuate` is the only entry point (collection list/summary, dashboard, snapshots all use it).
+`services/pricing/valuation.py` (`resolve_item`, pure) picks one price per collection item; `collection.valuate` is the only entry point (collection list/summary, dashboard, snapshots all use it).
 
 Grade chain, first hit wins (raw items: step 1 only):
 1. **exact** grade (`PSA9`).
@@ -78,7 +78,7 @@ Within one grade (D-A): **sold** if >= `SOLD_MIN_SALES` (3) sales in the last `S
 - Cost = acquired price (per copy) x quantity, converted at today's rate. Unknown cost is `null`, never 0; a free copy (pulled, gift) is a known 0. P/L = value - cost per stack, **summed only over stacks with a cost and a value** (a stack without cost is not counted as cost 0, which used to inflate P/L). `pl_ex_pulled` is the same sum without stacks of type Pulled (stacks with no type count as non-pulled). Both are null when no stack qualifies. Mixed costs in one stack are stored as the weighted average per copy (adding copies re-averages; copies of another currency or type do not: the stack keeps its own and the add reports `type_conflict`).
 - Raw headline `cards.price_base` is unchanged (cardmarket, else tcgplayer); valuation of raw items follows `PREFERRED_SOURCES`, so it can differ from it.
 
-## Grading upside (Step 11, `services/grade_upside.py`)
+## Grading upside (Step 11, `services/collection/grade_upside.py`)
 
 What a raw **single** would fetch graded 8 / 9 / 10 at PSA, BGS or CGC, and what is left after the raw price and the grading cost. Nothing is stored: computed per request over the cached valuation rows (the cache only holds raw rows; the projection depends on grader and fee).
 
@@ -97,11 +97,11 @@ Collection (expand a row), CardDetail ("Compare sources": one raw copy + each ow
 
 Taken after each refresh (or `POST /api/admin/snapshot`). One per UTC date. No backfill possible: history starts at the first snapshot. Fields: `totals_by_source` (value via that source alone), `total_value` (the headline valuation), `value_kind_breakdown` (sum per sold/market), `estimated_count`, `weak_by_source` (any item valued thin or not exact via that source; the chart draws a hollow dot). Snapshots before Phase 5 lack `weak_by_source`. Snapshots carry `valuation_version` (2 since Phase 9.2: slabs without a graded price are not valued) plus `needs_price_count` and `ref_raw_value`; older snapshots used the raw fallback, are treated as legacy and hidden from `GET /api/dashboard/history` (`?include_legacy=true` returns them with `legacy_valuation: true`).
 
-## Movers (`services/movers.py`)
+## Movers (`services/pricing/movers.py`)
 
 Each owned item valued now vs N days ago with the same resolver (graded-aware, sold-based). Only items priced the same way at both ends count (same price kind, grade match and grade key): a changed fallback is a data gap, not a move. Past values use only what the observation log and sales held at that date; scraped sales are dated by `sold_at`, so a sale we fetched later still counts in the past window. Snapshots before Phase 4 valued slabs at raw price and lack `total_value`; the dashboard change % only compares snapshots that have it.
 
-## Alerts (`services/alerts.py`, Phase 7)
+## Alerts (`services/system/alerts.py`, Phase 7)
 
 Rules on one stack, one card (all its stacks) or the collection total: `above|below X` (EUR cents) or `up|down N% over D days`, optional price-kind filter (`sold|market|any`). Evaluated at the end of `take_snapshot`, which every refresh, scraped fetch and the scheduled snapshot already call, using the same `valuate()` result as the screens (so an alert value equals the Collection value). % rules compare with `valuate(as_of=now-D)` and only count items that pass `movers.comparable`.
 - One event per crossing: condition true and rule `triggered=false` -> atomic flip + one `alert_events` row; condition false -> re-armed. Unknown (unpriced, estimated, wrong kind, not comparable) leaves the state alone.

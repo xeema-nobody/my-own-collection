@@ -8,7 +8,7 @@ from app.providers.price import cardmarket as cm
 from app.providers.price import get_provider
 from app.providers.price.base import AdapterResult
 from app.providers.price.match import pick
-from app.services import matching
+from app.services.catalog import matching
 from tests.conftest import make_card
 from tests.test_adapters import CARD, PC_PAGES, FakeFetcher
 

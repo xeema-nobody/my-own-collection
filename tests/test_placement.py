@@ -2,7 +2,7 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.services import placement as pl
+from app.services.collection import placement as pl
 
 A, B, C = "a", "b", "c"
 

@@ -74,6 +74,5 @@ async def test_fetch_status_is_per_print_and_the_base_log_is_left_alone(db, clie
 
 
 async def test_variant_sales_never_reach_the_base_consumers(db):
-    from app.services import collection as coll  # noqa: F401  (import check: the filters live there)
     await seed(db)
     assert await db.sales.count_documents({"card_id": CID, "variant": None}) == 1

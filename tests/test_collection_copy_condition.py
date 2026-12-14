@@ -1,5 +1,5 @@
 """Per-copy condition inside a stack (a stack keeps its key; copies may differ)."""
-from app.services import copies
+from app.services.collection import copies
 
 
 def test_conditions_and_renumber():

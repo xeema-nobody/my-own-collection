@@ -13,9 +13,9 @@ from datetime import datetime, timezone
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.config import settings
-from app.services import collection as coll
-from app.services import collection_query as cq
-from app.services import valuation_cache
+from app.services.collection import collection as coll
+from app.services.collection import collection_query as cq
+from app.services.pricing import valuation_cache
 
 CONDS = ["NM", "LP", "MP"]
 GRADES = [("PSA", 10), ("PSA", 9), ("BGS", 9.5), ("CGC", 10)]

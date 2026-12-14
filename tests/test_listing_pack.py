@@ -133,7 +133,7 @@ def _row(card, **item):
 
 
 def test_text_trainer_gallery_dropped_when_number_says_it():
-    from app.services.listing_pack import _text
+    from app.services.trade.listing_pack import _text
     card = {"name": "Spiritomb", "number": "TG09", "rarity": "Trainer Gallery Rare Holo", "variants": ["holofoil"],
             "set": {"name": "Lost Origin Trainer Gallery"}}
     title, desc = _text(_row(card))
@@ -144,7 +144,7 @@ def test_text_trainer_gallery_dropped_when_number_says_it():
 
 
 def test_text_reprint_sets_use_a_vinted_set_name_and_no_old_number():
-    from app.services.listing_pack import _text
+    from app.services.trade.listing_pack import _text
     card = {"name": "Cleffa", "number": "20", "variants": ["holofoil"], "set": {"id": "cel25c", "name": "Celebrations: Classic Collection"}}
     title, desc = _text(_row(card))
     assert title == "Cleffa - Celebrations 25th - NM"
@@ -156,7 +156,7 @@ def test_text_reprint_sets_use_a_vinted_set_name_and_no_old_number():
 
 
 def test_text_main_celebrations_keeps_its_number_and_svp_names_are_unified():
-    from app.services.listing_pack import _text
+    from app.services.trade.listing_pack import _text
     lugia = {"name": "Lugia", "number": "22", "variants": ["holofoil"], "set": {"id": "cel25", "name": "Celebrations"}}
     assert _text(_row(lugia))[0] == "Lugia - Celebrations 22 - NM"
     for n in ("SVP Black Star Promos", "Scarlet & Violet Black Star Promos", "Scarlet & Violet Promos"):
@@ -165,7 +165,7 @@ def test_text_main_celebrations_keeps_its_number_and_svp_names_are_unified():
 
 
 def test_text_variant_only_when_card_has_several_and_never_rarity():
-    from app.services.listing_pack import _text
+    from app.services.trade.listing_pack import _text
     card = {"name": "Alcremie VMAX", "number": "23", "rarity": "Rare Holo VMAX", "variants": ["normal", "holofoil"],
             "set": {"name": "Champion's Path"}}
     title, desc = _text(_row(card))
@@ -175,14 +175,14 @@ def test_text_variant_only_when_card_has_several_and_never_rarity():
 
 
 async def test_vinted_description_ends_with_min_order_and_offers_after_two_empty_lines(db, client):
-    from app.services.listing_pack import MIN_ORDER_LINE, OFFERS_LINE
+    from app.services.trade.listing_pack import MIN_ORDER_LINE, OFFERS_LINE
     desc = (await pack(client, [await stack(db)]))["items"][0]["description"]
     assert desc.endswith(f"\n\n\n{MIN_ORDER_LINE}\n{OFFERS_LINE}")
     assert "€5" in MIN_ORDER_LINE
 
 
 def test_footer_survives_the_length_cut_and_mystery_gets_only_the_offers_line():
-    from app.services.listing_pack import MIN_ORDER_LINE, OFFERS_LINE, with_footer
+    from app.services.trade.listing_pack import MIN_ORDER_LINE, OFFERS_LINE, with_footer
     warnings: list[str] = []
     out = with_footer("x" * 5000, 2000, warnings)
     assert len(out) <= 2000 and out.endswith(OFFERS_LINE) and MIN_ORDER_LINE in out and warnings
@@ -190,7 +190,7 @@ def test_footer_survives_the_length_cut_and_mystery_gets_only_the_offers_line():
 
 
 def test_text_condition_code_in_title_full_name_in_description():
-    from app.services.listing_pack import CM_COND, _text
+    from app.services.trade.listing_pack import CM_COND, _text
     card = {"name": "Spiritomb", "number": "TG09", "rarity": "Rare", "variants": ["holofoil"], "set": {"name": "Lost Origin"}}
     title, desc = _text(_row(card, condition="EX"))
     assert title == "Spiritomb - Lost Origin TG09 - EX" and "Condition: Excellent" in desc

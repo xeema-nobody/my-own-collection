@@ -7,9 +7,9 @@ from app.db.models import CollectionIn, DeckCardIn, ScanSessionIn
 from app.game import current
 from app.providers.ocr import ImageError, OcrUnavailable, get_ocr
 from app.security import require_laptop
-from app.services import scan as svc
-from app.services import scan_sessions as sess
-from app.services.refresh import price_new_tracked
+from app.services.pricing.refresh import price_new_tracked
+from app.services.scan import scan as svc
+from app.services.scan import scan_sessions as sess
 
 router = APIRouter(prefix="/api/scan", tags=["scan"], dependencies=[Depends(get_game)])
 
@@ -64,14 +64,14 @@ async def cert(grader: str = Query(..., min_length=2, max_length=20), cert: str 
                tier: str | None = Query(None, max_length=30)):
     """Slab cert lookup (grader's page, cached) + matching catalog cards. Never raises for a missing page. `grade`
     / `tier` (read off the label) are compared with the page for `warnings`."""
-    from app.services import slab as slab_svc
+    from app.services.scan import slab as slab_svc
     return await slab_svc.lookup(get_db(), grader, cert, refresh=refresh, label_grade=grade, label_tier=tier)
 
 
 @router.get("/certs/recent", dependencies=[Depends(require_laptop)])
 async def certs_recent(limit: int = Query(20, ge=1, le=100)):
     """Laptop diagnostics: the last cert lookups and how the catalog matched them."""
-    from app.services import slab as slab_svc
+    from app.services.scan import slab as slab_svc
     return await slab_svc.recent(get_db(), limit)
 
 
@@ -142,7 +142,7 @@ async def events(after: str | None = None, session_id: str | None = None):
 async def ja_suggest(code: str | None = Query(None, max_length=20), total: int | None = Query(None, ge=1, le=1000),
                      set_name: str | None = Query(None, max_length=80), q: str | None = Query(None, max_length=40)):
     """Japanese sets worth importing for a scan / slab with no match (live set list, cached; [] when TCGdex is down)."""
-    from app.services import ja_suggest as ja
+    from app.services.catalog import ja_suggest as ja
     try:
         return {"sets": await ja.suggest(code, total, set_name, q)}
     except Exception:  # noqa: BLE001 - upstream down: the prompt just offers nothing
@@ -152,8 +152,8 @@ async def ja_suggest(code: str | None = Query(None, max_length=20), total: int |
 @router.post("/ja/import", status_code=202)
 async def ja_import(set: str = Query(..., min_length=1, max_length=20)):
     """Import ONE Japanese set into the catalog (never the collection). The id must be in TCGdex's live ja list."""
-    from app.services import catalog_ja
-    from app.services import ja_suggest as ja
+    from app.services.catalog import catalog_ja
+    from app.services.catalog import ja_suggest as ja
     try:
         found = await ja.find_set(set)
     except Exception as e:  # noqa: BLE001
@@ -168,5 +168,5 @@ async def ja_import(set: str = Query(..., min_length=1, max_length=20)):
 
 @router.get("/ja/import")
 async def ja_import_status():
-    from app.services import ja_suggest as ja
+    from app.services.catalog import ja_suggest as ja
     return await ja.import_status(get_db())

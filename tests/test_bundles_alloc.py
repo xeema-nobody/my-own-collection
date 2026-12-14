@@ -3,7 +3,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.services.bundles import allocate, per_copy, split_fees
+from app.services.trade.bundles import allocate, per_copy, split_fees
 
 
 def test_sale_example_20_10_sold_for_24():

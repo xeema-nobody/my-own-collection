@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.deps import get_db, get_game
-from app.services import ledger as ledger_svc
-from app.services import portfolio as portfolio_svc
-from app.services import purchases as svc
-from app.services import sold as sold_svc
+from app.services.collection import ledger as ledger_svc
+from app.services.collection import portfolio as portfolio_svc
+from app.services.trade import purchases as svc
+from app.services.trade import sold as sold_svc
 
 router = APIRouter(prefix="/api/trade", tags=["trade"], dependencies=[Depends(get_game)])
 

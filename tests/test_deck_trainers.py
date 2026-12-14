@@ -7,9 +7,9 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from app.services import deck_proposals as dp
-from app.services import deck_rules
-from app.services import deck_trainers as tr
+from app.services.decks import deck_rules
+from app.services.decks import deck_trainers as tr
+from app.services.decks import proposals as dp
 
 FIX = json.loads((Path(__file__).parent / "fixtures" / "trainers.json").read_text())
 

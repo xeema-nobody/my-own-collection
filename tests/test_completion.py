@@ -3,7 +3,7 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import completion
+from app.services.collection import completion
 from tests.conftest import make_card
 
 

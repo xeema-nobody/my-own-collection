@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import sale
+from app.services.trade import sale
 from tests.test_bundles_sale import body, stack
 
 NOW = datetime.now(timezone.utc)

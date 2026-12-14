@@ -2,8 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 from test_valuation import CID, card, item, pt, sale
 
-from app.services.movers import movers
-from app.services.pricing import store_scraped_points, today
+from app.services.pricing.movers import movers
+from app.services.pricing.pricing import store_scraped_points, today
 
 UTC = timezone.utc
 

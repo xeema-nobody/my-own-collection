@@ -6,8 +6,8 @@ from fastapi import Depends, Header, HTTPException, Query
 from app import game as game_ctx
 from app.config import DEFAULT_GAME, enabled_games
 from app.db.mongo import get_db  # noqa: F401  (re-export: routers import db accessor from here)
-from app.services import jobs as jobs_svc
-from app.services.catalog_query import clean  # noqa: F401  (re-export: routers import it from here)
+from app.services.catalog.catalog_query import clean  # noqa: F401  (re-export: routers import it from here)
+from app.services.system import jobs as jobs_svc
 
 log = logging.getLogger(__name__)
 _tasks: set[asyncio.Task] = set()

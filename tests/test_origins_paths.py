@@ -5,7 +5,7 @@ import pytest
 from bson import ObjectId
 
 from app.main import app
-from app.services.pricing import store_scraped_points
+from app.services.pricing.pricing import store_scraped_points
 from tests.test_alerts import day, pt
 from tests.test_bundles_new_items import ncard, new
 from tests.test_mystery import accept, pick

@@ -5,11 +5,11 @@ import pytest
 
 from app.db.models import CollectionIn
 from app.main import app
-from app.services import acquisition as acq
-from app.services import collection as coll
-from app.services import portability as pf
-from app.services import snapshots
-from app.services.pricing import get_rates, store_card_prices
+from app.services.collection import acquisition as acq
+from app.services.collection import collection as coll
+from app.services.pricing import snapshots
+from app.services.pricing.pricing import get_rates, store_card_prices
+from app.services.system import portability as pf
 from tests.conftest import make_card
 
 CID = "pokemon:a-1"

@@ -2,7 +2,7 @@
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.services import mystery_pick as mp
+from app.services.collection import mystery_pick as mp
 
 
 def crow(sid, value, qty=1, kind=None, own=False, sale=None, grading=None):

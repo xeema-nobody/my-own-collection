@@ -2,8 +2,8 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import collection as coll
-from app.services.pricing import store_scraped_points
+from app.services.collection import collection as coll
+from app.services.pricing.pricing import store_scraped_points
 from tests.conftest import make_card
 from tests.test_alerts import day, pt
 from tests.test_openings import PULL, box

@@ -5,10 +5,10 @@ from pathlib import Path
 from conftest import FakeCatalog, make_card
 
 from app.providers.catalog.scryfall import map_card, map_set
-from app.services.catalog_import import import_catalog, incomplete_sets, last_failed_sets
-from app.services.price_fetch import resolve_bulk, resolve_targets, stalest_owned
-from app.services.refresh import refresh_card_price, refresh_prices
-from app.services.sets import sets_with_stats
+from app.services.catalog.catalog_import import import_catalog, incomplete_sets, last_failed_sets
+from app.services.catalog.sets import sets_with_stats
+from app.services.pricing.price_fetch import resolve_bulk, resolve_targets, stalest_owned
+from app.services.pricing.refresh import refresh_card_price, refresh_prices
 
 CARDS = {c["id"]: c for c in json.loads((Path(__file__).parent / "fixtures/scryfall/default_cards.json").read_text())}
 
@@ -108,7 +108,7 @@ from app import game as game_ctx
 from app.config import settings
 from app.db.models import SealedIn
 from app.main import app
-from app.services import mystery, sealed
+from app.services.collection import mystery, sealed
 
 M = {"X-Moc-Game": "mtg"}
 
@@ -150,7 +150,7 @@ def test_mystery_text_names_the_game():
 
 
 async def test_completion_set_view_is_per_game_when_codes_repeat(db):
-    from app.services import completion
+    from app.services.collection import completion
     await import_catalog(None, FakeCatalog({"a": [make_card("a", "1"), make_card("a", "2"), make_card("a", "3")]}))
     await import_catalog(None, mtg(), tcg="mtg")
     with game_ctx.use_game("mtg"):

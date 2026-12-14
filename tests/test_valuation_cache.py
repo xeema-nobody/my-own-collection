@@ -3,7 +3,7 @@
 import pytest
 
 from app.config import settings
-from app.services import valuation_cache as vc
+from app.services.pricing import valuation_cache as vc
 
 
 class FakeDb:

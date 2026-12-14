@@ -7,9 +7,9 @@ from test_deck_lines import check_lines
 from test_deck_proposals import FILLER
 from test_playtest import cards60
 
-from app.services import deck_proposals as dp
-from app.services import playtest as pt
-from app.services.deck_rules import is_pokemon, stage
+from app.services.decks import playtest as pt
+from app.services.decks import proposals as dp
+from app.services.decks.deck_rules import is_pokemon, stage
 
 
 # ---- J1 exact odds ------------------------------------------------------------------------------------------------------
@@ -41,7 +41,7 @@ def _plan_cards(pool, level="advanced"):
 
 
 def _build(pool, c, plan, **kw):
-    from app.services.decks import _analyse
+    from app.services.decks.decks import _analyse
     return dp._build(plan, c, pool, 16, 17, kw.pop("extra", 5), _analyse, {"name": "x", "level": "advanced", "power": "strong", "theme": "Fire"},
                      set(), dp._noiser(0), repair=True, **kw)
 

@@ -3,9 +3,9 @@ from datetime import datetime, timedelta, timezone
 
 from conftest import make_card
 
-from app.services import collection as coll
-from app.services.pricing import get_rates, store_card_prices, store_scraped_points
-from app.services.snapshots import take_snapshot
+from app.services.collection import collection as coll
+from app.services.pricing.pricing import get_rates, store_card_prices, store_scraped_points
+from app.services.pricing.snapshots import take_snapshot
 
 UTC = timezone.utc
 CID = "pokemon:a-1"

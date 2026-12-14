@@ -5,7 +5,7 @@ import pytest
 from bson import ObjectId
 
 from app.main import app
-from app.services import copies as copies_svc
+from app.services.collection import copies as copies_svc
 from tests.test_bundles_sale import body, stack
 
 

@@ -7,7 +7,7 @@ import pytest
 
 from app.main import app
 from app.providers.catalog.tcgdex import TcgdexJaCatalog
-from app.services import catalog_ja, ja_suggest
+from app.services.catalog import catalog_ja, ja_suggest
 
 SETS = json.loads((Path(__file__).parent / "fixtures/tcgdex_ja/sets_list.json").read_text())
 

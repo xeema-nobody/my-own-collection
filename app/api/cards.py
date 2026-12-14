@@ -3,11 +3,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.deps import ensure_idle, get_db, get_game, spawn
 from app.db.models import CardFetchIn, MatchIn, SaleIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
-from app.services import catalog_query as cq
-from app.services import matching
-from app.services.collection import compare_card
-from app.services.price_fetch import fetch_prices, fetch_status
-from app.services.refresh import refresh_card_price
+from app.services.catalog import catalog_query as cq
+from app.services.catalog import matching
+from app.services.collection.collection import compare_card
+from app.services.pricing.price_fetch import fetch_prices, fetch_status
+from app.services.pricing.refresh import refresh_card_price
 
 router = APIRouter(prefix="/api", tags=["cards"], dependencies=[Depends(get_game)])
 

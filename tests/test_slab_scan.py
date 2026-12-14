@@ -7,8 +7,8 @@ from app.providers.grading.base import CertInfo
 from app.providers.ocr import OcrLine
 from app.providers.ocr.slab import SlabRead
 from app.providers.ocr.slabfields import SlabLabel
-from app.services import scan
-from app.services.collection import make_stack_key
+from app.services.collection.collection import make_stack_key
+from app.services.scan import scan
 from tests.test_scan import card
 
 LABEL = SlabLabel("PSA", 9.0, "56941091", "MINT", False, True)

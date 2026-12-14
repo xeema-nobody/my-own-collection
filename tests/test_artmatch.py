@@ -6,7 +6,7 @@ import httpx
 import numpy as np
 from PIL import Image
 
-from app.services import artmatch
+from app.services.catalog import artmatch
 from tests.test_cardgeom import H, W
 
 ART_A = "https://img.test/a.png"

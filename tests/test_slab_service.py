@@ -8,7 +8,7 @@ import pytest
 from app.config import settings
 from app.main import app
 from app.providers.grading.base import FOUND, CertInfo, now
-from app.services import slab
+from app.services.scan import slab
 from tests.test_scan import card
 
 FX = Path(__file__).parent / "fixtures" / "cert"
@@ -149,7 +149,7 @@ async def test_cert_api_allowed_through_the_phone_gate(cat, phone, monkeypatch):
     async def fake(db, grader, cert, **kw):
         return {"cert": {"status": "found"}, "cards": [], "how_exact": "none", "cached": False,
                 "needs_confirm": False, "report_url": None}
-    monkeypatch.setattr("app.services.slab.lookup", fake)
+    monkeypatch.setattr("app.services.scan.slab.lookup", fake)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
         r = await c.get("/api/scan/cert", params={"grader": "ACE", "cert": "158690"}, headers=phone)
         assert r.status_code == 200 and r.json()["cert"]["status"] == "found"

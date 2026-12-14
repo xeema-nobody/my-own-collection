@@ -4,7 +4,7 @@ import pytest
 from app.providers.catalog.pokemontcg import map_card
 from app.providers.ocr import CardFields, OcrLine
 from app.providers.ocr.fields import parse_hp, parse_number, parse_set_code
-from app.services import scan
+from app.services.scan import scan
 from tests.conftest import CARD
 
 

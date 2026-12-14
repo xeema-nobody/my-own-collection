@@ -1,7 +1,7 @@
 import httpx
 
 from app.main import app
-from app.services.snapshots import take_snapshot
+from app.services.pricing.snapshots import take_snapshot
 
 
 async def test_snapshot_rerun_same_day_replaces_not_duplicates(db):
@@ -30,7 +30,7 @@ async def _history_checks(db, client):
 
 async def test_snapshot_never_evaluates_reprice(db, monkeypatch):
     """Step 14B: the listings digest is written only at deliberate moments, never as a side effect of a snapshot."""
-    from app.services import reprice
+    from app.services.trade import reprice
 
     async def boom(*a, **k):
         raise AssertionError("reprice.evaluate called from a snapshot")

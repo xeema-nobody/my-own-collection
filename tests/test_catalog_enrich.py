@@ -8,7 +8,7 @@ import pytest
 
 from app.providers.catalog.pokemontcg import IncompletePage
 from app.providers.catalog.tcgdex import CatalogIndex, TcgdexCatalog, deck_fields
-from app.services import catalog_enrich
+from app.services.catalog import catalog_enrich
 
 FX = Path(__file__).parent / "fixtures" / "tcgdex"
 

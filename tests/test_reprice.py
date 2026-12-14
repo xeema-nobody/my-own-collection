@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import reprice
+from app.services.trade import reprice
 from tests.test_listing_pack import stack
 
 
@@ -82,7 +82,7 @@ async def test_confirm_saves_price_flags_keeps_other_listing(db, client):
 
 
 async def test_flag_cleared_when_vinted_update_published(db, client, tmp_path, monkeypatch):
-    from app.services import publish_queue
+    from app.services.trade import publish_queue
     sid = await stack(db, "4")
     await listed(client, sid, price=1000)
     await client.post("/api/reprice/confirm", json={"item_id": sid, "platform": "vinted", "asking_price": 1500})

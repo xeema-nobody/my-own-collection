@@ -1,6 +1,6 @@
 """MTG Commander report (docs/mtg-deck-rules.md sections 1-5): every error / warning, pure, fixture cards only."""
-from app.services import mtg_card as m
-from app.services import mtg_deck_rules as r
+from app.services.mtg import mtg_card as m
+from app.services.mtg import mtg_deck_rules as r
 from tests.mtg_fx import card
 
 

@@ -5,9 +5,9 @@ import pytest
 from app.main import app
 from app.providers.fetcher import FetcherUnavailable
 from app.providers.price.base import AdapterResult
-from app.services import daily_update as du
-from app.services import jobs
-from app.services import price_fetch as pf
+from app.services.pricing import price_fetch as pf
+from app.services.system import daily_update as du
+from app.services.system import jobs
 from tests.test_price_fetch import PC_URL, FakeProvider, log_ok, own, providers, pt, seed
 
 

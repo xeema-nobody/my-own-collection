@@ -5,8 +5,9 @@ import pytest
 
 from app.db.models import AlertIn
 from app.main import app
-from app.services import alerts, snapshots
-from app.services.pricing import get_rates, store_card_prices, store_scraped_points
+from app.services.pricing import snapshots
+from app.services.pricing.pricing import get_rates, store_card_prices, store_scraped_points
+from app.services.system import alerts
 from tests.conftest import make_card
 
 UTC = timezone.utc
@@ -222,7 +223,7 @@ async def test_check_now_also_writes_the_listings_digest(db, monkeypatch):
     import httpx
 
     from app.main import app
-    from app.services import reprice
+    from app.services.trade import reprice
     seen = []
 
     async def fake(db_):

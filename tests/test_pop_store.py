@@ -2,8 +2,8 @@
 from datetime import datetime, timezone
 
 from app.db import migrate_pop_meta
-from app.services import grade_upside as gu
-from app.services.sales import store_grade_pop
+from app.services.collection import grade_upside as gu
+from app.services.pricing.sales import store_grade_pop
 
 POP = {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 5, "9": 10, "10": 20}
 T1 = datetime(2026, 12, 1, tzinfo=timezone.utc)

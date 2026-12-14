@@ -9,21 +9,20 @@ from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.pop import cgc as pop_cgc
 from app.providers.pop import psa as pop_psa
 from app.providers.price import registry_json
-from app.services import (
+from app.services.catalog import (
     catalog_audit,
     catalog_enrich,
     catalog_images,
     catalog_ja,
     catalog_query,
-    daily_update,
-    pop_fetch,
-    pop_queue,
 )
-from app.services import jobs as jobs_svc
-from app.services.catalog_import import import_catalog, incomplete_sets
-from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
-from app.services.refresh import SCOPES, refresh_prices
-from app.services.snapshots import take_all
+from app.services.catalog.catalog_import import import_catalog, incomplete_sets
+from app.services.pricing import pop_fetch, pop_queue
+from app.services.pricing.price_fetch import fetch_prices, resolve_bulk, resolve_targets
+from app.services.pricing.refresh import SCOPES, refresh_prices
+from app.services.pricing.snapshots import take_all
+from app.services.system import daily_update
+from app.services.system import jobs as jobs_svc
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -39,7 +38,7 @@ def _tcg(tcg: str) -> str:
 async def catalog_available_sets(tcg: str = "mtg"):
     """The provider's live set list for a game (one request, no cards) with how many cards we hold: a game with
     nothing imported yet has no sets in the database to pick from."""
-    from app.services.catalog_provider import get_catalog
+    from app.services.catalog.catalog_provider import get_catalog
     tcg = _tcg(tcg)
     try:
         theirs = await (await get_catalog(tcg)).list_sets()

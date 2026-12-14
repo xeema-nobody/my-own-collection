@@ -23,7 +23,7 @@ Total of ours at idle: about 390 MB RAM. The "a lot of resources" feeling in Doc
 Measured on `moc-mongo` (uptime 3 days): 13 093 updates, 29 inserts, 34 deletes, 17 759 queries, 113 582 commands. That is about 3 updates per minute on average: **application writes are small**. Where the disk traffic comes from:
 
 1. **Health checks (biggest steady source).** Both mongos run `mongosh --eval ping` as health check, `moc-mongo` every 10 s, `moc-mongo-test` every 5 s. Each probe starts a Node.js `mongosh` process (about 100 MB, 0.3-0.5 s of CPU), opens and closes a connection, and mongod logs it: **629 log lines in 5 minutes (464 NETWORK + 137 ACCESS "Connection not authenticating")**. Those lines are written to the Docker log file and are the visible spam in the screenshot. This also explains the `Block I/O` growth.
-2. **Daily price jobs.** `price_fetch` ran 190 times (each run upserts scraped sales and price points). Collection write counters since start: `sales` 7 458, `prices` 3 788, `jobs` 399, `cards` 181, `fetch_log` 179. `sales` is re-upserted with `bulk_write` (`services/sales.py`), including rows that did not change, and the `jobs` collection grows without limit (190 + 39 other job rows, never pruned).
+2. **Daily price jobs.** `price_fetch` ran 190 times (each run upserts scraped sales and price points). Collection write counters since start: `sales` 7 458, `prices` 3 788, `jobs` 399, `cards` 181, `fetch_log` 179. `sales` is re-upserted with `bulk_write` (`services/pricing/sales.py`), including rows that did not change, and the `jobs` collection grows without limit (190 + 39 other job rows, never pruned).
 3. **WiredTiger journal and checkpoints** (every 60 s a checkpoint, `WTCHKPT` lines): normal for any mongod, small.
 4. **Test suite on the throwaway DB** (not on the real one): `moc-mongo-test` counted 102 523 deletes, 25 430 updates, 9 249 inserts in 23 h: the fixtures clear collections per test. Harmless for the disk (it is a RAM disk) but it is the 60-80 % CPU spike you saw when a run was active.
 5. **Leak found: test databases inside the real mongo.** `moc-mongo` contains `moc_test_gw2_9fa9ded5` (0.4 MB) and `moc_test_gw6_3a15708a` (0.27 MB) next to `owncollection` (113 MB) and `owncollection_demo`. A past run used `MOC_TEST_MONGO=shared`, or an old runner pointed at the real mongo, and left them. Small, but they must not be there. They are **not** touched by this plan until the implementer lists them and the user confirms (step 24C).
@@ -97,9 +97,9 @@ Measure the baseline first (section 4) and write it in "Results" (section 5).
 
 ### 24D Fewer unchanged writes (1.2 #2)
 - Measure first: `top` counters (`writeLock.count` per namespace) before and after one manual daily update; record in Results.
-- `services/sales.py`: build `bulk_write` ops with `UpdateOne(filter, {"$setOnInsert": doc}, upsert=True)` for rows that cannot change after insert; for mutable fields use `$set` only when a hash of the row differs (store `row_hash`). Test: running the same import twice gives `modified_count == 0` the second time and identical data.
+- `services/pricing/sales.py`: build `bulk_write` ops with `UpdateOne(filter, {"$setOnInsert": doc}, upsert=True)` for rows that cannot change after insert; for mutable fields use `$set` only when a hash of the row differs (store `row_hash`). Test: running the same import twice gives `modified_count == 0` the second time and identical data.
 - Same check for `pricing._obs_op` price points (unique key already; only `$set` when `price` changed).
-- `jobs` collection: TTL index on `finished_at` (90 days) in `db/mongo.py init_indexes`, keeps running rows; `test_indexes.py` updated. Do not prune `fetch_log` rows that the Reprice digest reads (check `services/reprice.py` first).
+- `jobs` collection: TTL index on `finished_at` (90 days) in `db/mongo.py init_indexes`, keeps running rows; `test_indexes.py` updated. Do not prune `fetch_log` rows that the Reprice digest reads (check `services/trade/reprice.py` first).
 - Accept: writes per daily update drop (number in Results), no change in `/api/collection` totals, `scripts/test.sh tests/test_import_refresh.py tests/test_jobs.py tests/test_indexes.py` green.
 
 ### 24E Shared core helpers (1.4 duplicates)
@@ -108,15 +108,15 @@ Measure the baseline first (section 4) and write it in "Results" (section 5).
 - Tests: unit tests for the three helpers (bad id, None, already an ObjectId). The whole backend suite must stay green with no test edited except imports.
 
 ### 24F Routers thin, layers enforced (1.4)
-- `api/cards.py` (19 `db.` calls) -> new `services/catalog_query.py` (`search_cards`, `card_detail`, `card_sales`, `add_manual_sale`); same for the 7 calls in `api/collection.py` and the one in `api/admin.py`. Routers keep: parse request, call one service function, map to response / HTTP errors.
+- `api/cards.py` (19 `db.` calls) -> new `services/catalog/catalog_query.py` (`search_cards`, `card_detail`, `card_sales`, `add_manual_sale`); same for the 7 calls in `api/collection.py` and the one in `api/admin.py`. Routers keep: parse request, call one service function, map to response / HTTP errors.
 - New test `tests/test_layering.py`: parses imports with `ast` and fails if a module in `app/api/` imports `app.db.mongo` directly (only `Depends(get_db)` from `app/api/deps.py` allowed), if `app/services/` imports `app.api`, if `app/providers/` imports `app.services`, and if anything except `providers/` imports `httpx`. Start with an explicit allow-list of the remaining offenders (target: empty after 24F).
 - Accept: endpoint responses identical (existing API tests unchanged), layering test green.
 
 ### 24G Split the big files (1.4)
 Behaviour-preserving; the old module becomes a package whose `__init__.py` re-exports the public names, then the callers are switched and the re-exports kept only if a test needs them.
-- `services/deck_proposals.py` (1 051) -> package `services/decks/proposals/`: `pool.py` (`Cards`, `fits`, `_castable`), `scoring.py` (`attack_score`, `_value`, `_rate`, `_print_key`), `plans.py` (`_theme_chains`, `_plans`, `_dual_plan`, `_select`), `build.py` (`_Build`, `_add_*`, `_fill_*`, `_repair`, `_build`), `notes.py` (`odds_note`, `repair_note`, `basic_energy_note`). Each file < 300 lines.
+- `services/decks/proposals.py` (1 051) -> package `services/decks/decks/proposals/`: `pool.py` (`Cards`, `fits`, `_castable`), `scoring.py` (`attack_score`, `_value`, `_rate`, `_print_key`), `plans.py` (`_theme_chains`, `_plans`, `_dual_plan`, `_select`), `build.py` (`_Build`, `_add_*`, `_fill_*`, `_repair`, `_build`), `notes.py` (`odds_note`, `repair_note`, `basic_energy_note`). Each file < 300 lines.
 - `db/models.py` (766) -> package `db/models/` by domain (`collection.py`, `bundles.py`, `decks.py`, `scan.py`, `catalog.py`, `trade.py`); `models/__init__.py` re-exports everything so `from app.db.models import X` keeps working.
-- `services/scan.py` (677), `deck_trainers.py` (577), `bundles.py` (498), `collection.py` (446), `publish_queue.py` (420): split only where a file has two responsibilities (list in the commit message); stop at < 400 lines per file as the target, not a hard rule.
+- `services/scan/scan.py` (677), `deck_trainers.py` (577), `bundles.py` (498), `collection.py` (446), `publish_queue.py` (420): split only where a file has two responsibilities (list in the commit message); stop at < 400 lines per file as the target, not a hard rule.
 - Accept: `scripts/test.sh all` green and not slower; the size guard (24I) lists no file > 600 lines.
 
 ### 24H Services into domain packages (1.4)

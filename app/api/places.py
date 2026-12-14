@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_db, get_game
 from app.db.models import PlaceApplyIn, PlaceIn, PlaceMoveIn, PlacePatch, PlaceRuleIn
 from app.security import require_laptop
-from app.services import places as svc
+from app.services.collection import places as svc
 
 # Laptop only (managing where cards are stored); the phone only adds, with an optional place on the add body.
 router = APIRouter(prefix="/api/places", tags=["places"], dependencies=[Depends(require_laptop), Depends(get_game)])

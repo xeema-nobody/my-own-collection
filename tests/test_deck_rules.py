@@ -1,5 +1,5 @@
 """Pure rule checks for the deck report (docs/pokemon-deck-rules.md)."""
-from app.services.deck_rules import analyse
+from app.services.decks.deck_rules import analyse
 
 
 def e(name, qty=1, st="Pokémon", sub=("Basic",), frm=None, atk=(), data=True, value=None, ab=()):

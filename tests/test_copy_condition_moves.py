@@ -4,7 +4,7 @@ import pytest
 from bson import ObjectId
 
 from app.main import app
-from app.services import copies
+from app.services.collection import copies
 from tests.test_deck_cards import raw_stack
 from tests.test_mystery import accept, add, pick
 from tests.test_ownership import card, move

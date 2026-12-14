@@ -5,7 +5,7 @@ import pytest
 
 from app.config import settings
 from app.main import app
-from app.services.pricing import get_rates, store_card_prices
+from app.services.pricing.pricing import get_rates, store_card_prices
 from tests.conftest import make_card
 
 CID = "pokemon:a-1"
@@ -58,7 +58,7 @@ async def test_deck_cards_never_reach_collection(db, client):
     await client.post("/api/scan/add-deck", json={"card_id": CID, "quantity": 4})
     assert (await client.get("/api/collection/summary")).status_code == 200
     assert (await client.get("/api/collection")).json()["total"] == 0
-    from app.services import snapshots
+    from app.services.pricing import snapshots
     snap = await snapshots.take_snapshot(db)
     assert not snap.get("value") and not snap.get("cards")
 
@@ -139,9 +139,9 @@ async def test_phone_may_only_add_deck(db, monkeypatch):
 async def test_deck_cards_are_not_tracked_and_priced_only_on_demand(db, client):
     from conftest import FakeCatalog
 
-    from app.services import price_fetch
-    from app.services.pricing import tracked_card_ids
-    from app.services.refresh import refresh_prices
+    from app.services.pricing import price_fetch
+    from app.services.pricing.pricing import tracked_card_ids
+    from app.services.pricing.refresh import refresh_prices
     await db.cards.insert_one(make_card("a", "1", priced=False))
     await client.post("/api/scan/add-deck", json={"card_id": CID})
     assert CID not in await tracked_card_ids(db) and CID not in await price_fetch.resolve_targets(db, sets=["a"])

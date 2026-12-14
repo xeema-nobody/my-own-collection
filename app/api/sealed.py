@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_db, get_game
 from app.db.models import SealedIn
 from app.game import current
-from app.services import sealed as svc
+from app.services.collection import sealed as svc
 
 router = APIRouter(prefix="/api/sealed", tags=["sealed"], dependencies=[Depends(get_game)])
 

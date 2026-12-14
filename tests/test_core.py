@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from app.db.models import CollectionIn
 from app.providers.catalog.pokemontcg import extract_prices, map_card
-from app.services.search import build_query
+from app.services.catalog.search import build_query
 
 CARD = {"id": "base1-4", "name": "Charizard", "number": "4", "supertype": "Pokémon",
         "types": ["Fire"], "rarity": "Rare Holo", "set": {"id": "base1", "name": "Base", "printedTotal": 102},

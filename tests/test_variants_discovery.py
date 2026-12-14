@@ -5,8 +5,8 @@ from pathlib import Path
 from app.core.variants import label, tag_variant
 from app.providers.price import pricecharting
 from app.providers.price.match import pick, variant_candidates
-from app.services import matching
-from app.services import price_fetch as pf
+from app.services.catalog import matching
+from app.services.pricing import price_fetch as pf
 from tests.test_adapters import FakeFetcher
 
 FX = Path(__file__).parent / "fixtures" / "pricecharting"

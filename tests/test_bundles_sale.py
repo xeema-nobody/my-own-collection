@@ -203,7 +203,7 @@ async def test_report_counts_bundle_once_with_exact_total_old_exits_unchanged(db
                                           "price": 300, "currency": "EUR", "created_at": NOW, "date": "2026-01-01"})
     ids = [await stack(db, str(n), ask=300) for n in (1, 2, 3, 4)]
     await client.post("/api/collection/bundles/sale", json=body(ids, 1200))
-    from app.services import sale
+    from app.services.trade import sale
     rep = (await sale.report(db))["sold"]
     assert rep["sales"] == 2 and rep["bundles"] == 1 and rep["cards"] == 6
     assert rep["revenue"] == 600 + 1200

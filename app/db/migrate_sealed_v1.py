@@ -12,7 +12,7 @@ import logging
 
 from app.db.models import Acquired, SealedIn
 from app.providers.catalog.common import norm
-from app.services import sealed
+from app.services.collection import sealed
 
 log = logging.getLogger(__name__)
 OLD, BACKUP = "products", "products_slice1_backup"

@@ -48,7 +48,7 @@ Flow the user described (done by hand today, to be done by the extension):
 
 ### Backend (`app/`)
 - `db/models.py`: `PublishItemIn.republish: bool = False`.
-- `services/publish_queue.py`:
+- `services/trade/publish_queue.py`:
   - `MODES = ("create", "update", "republish")`; `confirm()`, `confirm_listing()`, `confirm_mystery()`: `mode = "republish" if link and republish else "update" if link else "create"`.
   - `claim_next()`: `mode = "republish" if d["mode"] == "republish" and link else ("update" if link else "create")`; `open_url` for republish = the item page (the stored link, not `_edit_url`); `url` = the stored link; returned entry carries `republished_from` when present.
   - New `deleted(db, qid)`: entry must be `publishing` and `mode == "republish"` (else 409). Drops the Vinted listing of that copy (cards: `sale.set_sale` like `remove_vinted`; listing: `deck_listings.url = None`; mystery: `mystery_products.url = None`), marks the copy's earlier `published` / `failed` entries `removed`, sets this entry `mode = "create"`, `url = None`, `republished_from = old url`, bumps the valuation cache. Idempotent: a second call on a `create` entry with `republished_from` returns it unchanged (200), so a retried extension call is safe.
@@ -112,7 +112,7 @@ Flow the user described (done by hand today, to be done by the extension):
 ## 7. Implementation prompt (copy into a fresh session)
 
 ```
-Read CLAUDE.md, then docs/vinted-republish.md completely (spec for Step 21), docs/vinted-sell-flow.md, extension/README.md, app/services/publish_queue.py, extension/content.js and extension/recipe.js.
+Read CLAUDE.md, then docs/vinted-republish.md completely (spec for Step 21), docs/vinted-sell-flow.md, extension/README.md, app/services/trade/publish_queue.py, extension/content.js and extension/recipe.js.
 
 Build Step 21 "Republish on Vinted" exactly as the spec describes: a third queue mode `republish`, where the Chrome extension opens the stored Vinted item, clicks Delete, confirms the modal, waits a random 20-30 s, verifies the old item is gone (re-checks up to 2 times 15 s apart), tells the backend (`POST /api/publish/queue/{id}/deleted`, which drops the copy's Vinted listing and turns the entry into a plain create) and then runs the existing create flow with the form's details. The drawer gets a "Confirm republish on Vinted" button next to "Confirm update on Vinted". Work directly on main in the slices 21A-21F, small verified commits (conventional messages), run only the affected tests while working (scripts/test.sh, scripts/test.sh fe, cd extension && npm test), wrap long runs in `timeout`, one test run at a time.
 
