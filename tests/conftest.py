@@ -108,14 +108,15 @@ def session_db_name():
     test, dropped at the end)."""
     worker = os.environ.get("PYTEST_XDIST_WORKER", "main")   # pytest-xdist: gw0, gw1... one database per worker
     name = f"moc_test_{worker}_{uuid.uuid4().hex[:8]}"
-    asyncio.run(_prepare_session_db(name))
-    yield name
-
     async def drop():
         c = AsyncIOMotorClient(settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=3000)
         await c.drop_database(name)
         c.close()
-    asyncio.run(drop())
+    try:
+        asyncio.run(_prepare_session_db(name))
+        yield name
+    finally:   # Step 24C: dropped also when preparing it failed half way
+        asyncio.run(drop())
 
 
 async def _seed_fx(db) -> None:
@@ -140,7 +141,8 @@ async def db(session_db_name):
     await clear()
     await _seed_fx(mongo._db)
     yield mongo._db
-    await clear()
+    # no second clear() here (Step 24B): the next test empties the database first and the session fixture drops it at the end,
+    # so the per-test delete storm is halved
     client.close()
     mongo._client, mongo._db = old
 
@@ -152,9 +154,11 @@ async def fresh_db():
     old = mongo._client, mongo._db
     mongo._client, mongo._db = client, client[f"moc_test_{uuid.uuid4().hex[:8]}"]
     _assert_test_db(mongo._db.name)
-    await mongo.init_indexes()
-    await _seed_fx(mongo._db)
-    yield mongo._db
-    await client.drop_database(mongo._db.name)
-    client.close()
-    mongo._client, mongo._db = old
+    try:
+        await mongo.init_indexes()
+        await _seed_fx(mongo._db)
+        yield mongo._db
+    finally:   # Step 24C: never leave a moc_test_* database behind, whatever the test did
+        await client.drop_database(mongo._db.name)
+        client.close()
+        mongo._client, mongo._db = old

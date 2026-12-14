@@ -7,7 +7,7 @@
 #   scripts/test.sh fe              front end: vitest on the web/ files changed since HEAD (vitest related), nothing if none
 #   scripts/test.sh fe <files>      front end: vitest on exactly those files / filters (e.g. src/lib/api.test.ts)
 #   scripts/test.sh fe all          front end: whole vitest suite
-#   scripts/test.sh stop            stop + remove the throwaway test mongo (it starts on demand and stays up)
+#   scripts/test.sh stop            stop + remove the throwaway test mongo now (it starts on demand; after a run it lingers 10 min, then a detached reaper removes it: MOC_TEST_LINGER=<s> (0 = at once), MOC_TEST_KEEP=1 = never)
 #   MOC_TEST_MONGO=shared           use the app's own mongo instead of the throwaway one
 #   MOC_TEST_N=0|2|auto             force the xdist worker count. Default (scripts/moc-workers.sh): serial for <= 4 test files, else by free RAM of the Docker VM: >= 1.5 GB -> 4, >= 0.8 GB -> 2, less -> serial + warning; fe: vitest 2 workers, 1 below 0.8 GB (MOC_FE_WORKERS forces). With MOC_TEST_MONGO=shared use <= 2: 4+ workers restarted the shared mongo
 #   one run at a time: a second one waits (scripts/moc-lock.sh; MOC_TEST_NOLOCK=1 skips, stale locks of dead PIDs are removed)
@@ -19,7 +19,17 @@ mode="${1:-fast}"
 # shellcheck source=scripts/moc-lock.sh
 . scripts/moc-lock.sh
 . scripts/moc-workers.sh
+. scripts/moc-testmongo.sh
 [ "$mode" = stop ] || moc_lock
+# one exit trap for every mode: staged export, lock, and (backend modes with the throwaway mongo) the Step 24B release
+USED_TEST_MONGO=0; SRC_ROOT=""
+moc_exit() {
+  [ -z "$SRC_ROOT" ] || rm -rf "$SRC_ROOT"
+  [ -z "${MOC_LOCK_PATH:-}" ] || rm -rf "$MOC_LOCK_PATH"
+  [ "$USED_TEST_MONGO" = 1 ] && moc_testmongo_release
+  return 0
+}
+trap moc_exit EXIT
 
 # changed (or staged) files -> backend test files to run
 backend_files() {
@@ -43,10 +53,11 @@ fe() {
 }
 
 # Dedicated throwaway mongo (compose profile "test", tmpfs): the shared moc-mongo restarted under 4+ xdist workers.
-# MOC_TEST_MONGO=shared uses the app's own mongo instead. Stays up between runs (idle, 0.25 GB cache cap): `scripts/test.sh stop`.
+# MOC_TEST_MONGO=shared uses the app's own mongo instead. Stops after the run (lingers MOC_TEST_LINGER s, see scripts/moc-testmongo.sh); `scripts/test.sh stop` removes it at once.
 TEST_MONGO_URL="mongodb://mongo-test:27017"
 ensure_test_mongo() {
   [ "${MOC_TEST_MONGO:-}" = shared ] && return 0
+  USED_TEST_MONGO=1
   docker compose --profile test up -d --wait mongo-test >/dev/null
 }
 
@@ -56,6 +67,8 @@ run_backend() {   # run_backend <workers|""> <pytest args...>
   local mounts=(-e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app" -v "$src/scripts:/code/scripts:ro")
   local run='n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"'
   if [ "${MOC_TEST_MONGO:-}" = shared ]; then
+    # Step 24C: 4+ workers restarted the real mongo; refuse instead of trusting a note in CLAUDE.md
+    if [ "$n" = "" ] || [ "$n" -gt 2 ]; then echo "tests: MOC_TEST_MONGO=shared allows at most 2 workers (got ${n:-auto}); set MOC_TEST_N=0 or 2" >&2; return 2; fi
     # the app's own mongo (credentials only known to the `app` service): runtime image, tools installed per run
     docker compose run --rm -T "${mounts[@]}" app sh -c "pip install -q pytest pytest-asyncio hypothesis pytest-timeout pytest-xdist >/dev/null 2>&1; $run" sh "$n" "$@"
   else
@@ -88,7 +101,6 @@ case "$mode" in
       git checkout-index --prefix="$SRC_ROOT/" -- pytest.ini $(git ls-files tests app lan scripts)
       # tests/private is git-ignored (slow OCR samples only); lan/ may hold only ignored files: mounts need the folders
       mkdir -p "$SRC_ROOT/lan"
-      trap 'rm -rf "$SRC_ROOT"; [ -z "${MOC_LOCK_PATH:-}" ] || rm -rf "$MOC_LOCK_PATH"' EXIT   # replaces the lock trap: release it here too
     fi
     files=(); while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(backend_files "$list")
     if [ ${#files[@]} -eq 0 ]; then echo "no changed tests / matching services: pass files, or use 'all'" >&2; exit 0; fi
