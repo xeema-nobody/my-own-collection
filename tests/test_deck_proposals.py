@@ -320,7 +320,7 @@ def test_candidates_share_few_pokemon_names():
 
 
 def test_two_type_engine_needs_a_complete_second_line(monkeypatch):
-    monkeypatch.setattr(dp.pm, "DUAL_HARD", 0)                          # 12.33 M6 (hard-hitter floor) is tested in test_deck_m; this pool has few 100+ attacks
+    monkeypatch.setattr("app.services.deck_pokemon.DUAL_HARD", 0)                          # 12.33 M6 (hard-hitter floor) is tested in test_deck_m; this pool has few 100+ attacks
     out = dp.propose(multi_pool(), None, "advanced", "casual", 7, ev)      # 12.31 L7: a two-type deck competes on score, so ask for more candidates
     duo = [c for c in out["candidates"] if c["archetype"] == "dual"]
     assert duo and len(deck_types(duo[0])) == 2 and total(duo[0]) == 60

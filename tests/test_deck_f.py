@@ -93,8 +93,9 @@ def odds_propose(pool, level, power="strong", seed=0):
 def test_repair_never_lowers_the_opening_odds_and_keeps_the_rules(monkeypatch):
     pool = line_pool()
     base = {}
-    monkeypatch.setattr(dp, "REPAIR_MAX_P", 20)
-    monkeypatch.setattr(dp, "REPAIR_MIN_T", 26)
+    monkeypatch.setattr("app.services.deck_proposals.build.REPAIR_MAX_P", 20)
+    monkeypatch.setattr("app.services.deck_proposals.entry.REPAIR_MAX_P", 20)
+    monkeypatch.setattr("app.services.deck_proposals.build.REPAIR_MIN_T", 26)
     for lv in ("intermediate", "advanced"):
         for c in odds_propose(pool, lv)["candidates"]:
             base[(lv, c["archetype"], c["deck"]["name"])] = c["report"]["playtest"]["p_basic_opening"]
