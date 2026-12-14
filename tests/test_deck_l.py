@@ -1,12 +1,12 @@
 """Proposer v4l (8f L, docs 12.31): copies count, good singles, orphan Basics, balance, Trainer relevance, real seed / power, colour odds.
 Pure, no network."""
 import pytest
+from test_deck_lines import good, propose, stg1, stg2
+from test_deck_proposals import FILLER, atk, card
 
 from app.services import deck_pokemon as pm
 from app.services import deck_proposals as dp
 from app.services.deck_rules import is_pokemon
-from test_deck_lines import check_lines, good, propose, stg1, stg2
-from test_deck_proposals import FILLER, atk, card
 
 
 def big(sid, n, q, dmg=100, sub=("Basic",)):
@@ -147,8 +147,9 @@ def test_distinct_names_are_capped_while_used_names_have_copies():
 
 
 # ---- L5 Trainer relevance ---------------------------------------------------------------------------------------------------
-import test_deck_trainers as tt          # noqa: E402
-from app.services import deck_trainers as tr          # noqa: E402
+import test_deck_trainers as tt  # noqa: E402
+
+from app.services import deck_trainers as tr  # noqa: E402
 
 
 def wview(retreat=1):
@@ -192,7 +193,7 @@ def test_short_trainers_become_pokemon_copies_not_filler():
 
 
 # ---- L8 colour odds (report only) -------------------------------------------------------------------------------------------
-from math import comb          # noqa: E402
+from math import comb  # noqa: E402
 
 
 def test_pay_odds_are_exact_and_count_only_energy_of_the_attack_colour():

@@ -1,5 +1,4 @@
 """MTG card reader (docs/mtg-deck-rules.md): faces, commander eligibility, pairs, singleton caps, roles, themes."""
-import pytest
 
 from app.services import mtg_card as m
 from tests.mtg_fx import card

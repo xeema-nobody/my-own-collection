@@ -8,11 +8,11 @@ from datetime import date, datetime, timezone
 
 from pymongo import UpdateOne
 
-from app.services import valuation_cache
-from app.providers.catalog.common import extract_prices
-from app.services.fx import convert, rates_to_base
-from app.core.variants import ALIASES, canonical, effective_variants, is_base_print
 from app.core.time import utcnow
+from app.core.variants import ALIASES, canonical, effective_variants, is_base_print
+from app.providers.catalog.common import extract_prices
+from app.services import valuation_cache
+from app.services.fx import convert, rates_to_base
 
 NO_VARIANT = "_"  # latest_price slot for variant=None
 BEST_SOURCES = ("cardmarket", "tcgplayer")  # headline price preference

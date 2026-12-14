@@ -1,7 +1,6 @@
 """Step 23F: portfolio groups (each copy once, reserved deck cards not doubled) and value by origin."""
 import httpx
 import pytest
-from bson import ObjectId
 
 from app.main import app
 from app.services.pricing import store_scraped_points

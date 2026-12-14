@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import httpx
-import pytest
 
 from app.providers.catalog.common import extract_prices
 from app.providers.catalog.scryfall import ScryfallCatalog, map_card, map_set

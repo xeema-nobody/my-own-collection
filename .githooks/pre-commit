@@ -14,6 +14,13 @@ staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 moc_lock
 
+pystaged=$(echo "$staged" | grep -E '^(app|tests)/.*\.py$' || true)
+if [ -n "$pystaged" ]; then
+  # Step 24I: ruff on the staged python files (about 1 s); fix with scripts/lint.sh --fix <files>
+  # shellcheck disable=SC2086
+  scripts/lint.sh $pystaged || { echo "pre-commit: ruff failed (scripts/lint.sh --fix <files>; bypass: git commit --no-verify)" >&2; exit 1; }
+fi
+
 if echo "$staged" | grep -qE '^(app/.*\.py|tests/.*\.py)$'; then
   # the export is tests/ app/ lan/ scripts/ pytest.ini of the index; the selection depends on the staged names
   be_hash=$({ git rev-parse HEAD 2>/dev/null; git ls-files -s -- pytest.ini tests app lan scripts; echo "$staged"; } | moc_hash)

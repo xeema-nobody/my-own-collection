@@ -6,9 +6,9 @@ are held as the weighted average. Missing price = unknown (never 0); 0 = known f
 
 from bson import ObjectId
 
-from app.services import valuation_cache
-from app.db.models import Acquired
 from app.core.time import utcnow
+from app.db.models import Acquired
+from app.services import valuation_cache
 
 TYPES = ("purchased", "pulled", "traded", "gift", "other")
 FIELDS = ("type", "price", "currency", "date", "source", "bundle_id")

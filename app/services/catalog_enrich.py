@@ -7,10 +7,10 @@ provider talks to the network.
 """
 import logging
 
+from app.core.time import utcnow
 from app.db.mongo import get_db
 from app.providers.catalog.pokemontcg import IncompletePage
 from app.services import jobs, valuation_cache
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 SCOPES = ("deck", "collection", "all")

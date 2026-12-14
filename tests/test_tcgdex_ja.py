@@ -7,7 +7,14 @@ import pytest
 
 from app.providers.catalog import tcgdex
 from app.providers.catalog.common import extract_prices
-from app.providers.catalog.tcgdex import CatalogIndex, TcgdexJaCatalog, id_prefix, lang_base_url, map_card, map_set
+from app.providers.catalog.tcgdex import (
+    CatalogIndex,
+    TcgdexJaCatalog,
+    id_prefix,
+    lang_base_url,
+    map_card,
+    map_set,
+)
 from app.services.search import build_query
 
 FIX = Path(__file__).parent / "fixtures/tcgdex_ja"
@@ -88,9 +95,10 @@ def test_search_native_text_and_mixed_case_code_and_language():
 
 
 # ---- database-backed: import, refresh routing, scan / slab language guards ----
-from app.services import catalog_ja, scan, slab  # noqa: E402
-from app.providers.grading.base import CertInfo  # noqa: E402
 from conftest import make_card  # noqa: E402
+
+from app.providers.grading.base import CertInfo  # noqa: E402
+from app.services import catalog_ja, scan, slab  # noqa: E402
 
 
 async def test_import_ja_sets_idempotent_and_never_touches_english(db):

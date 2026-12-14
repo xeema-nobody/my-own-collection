@@ -1,6 +1,6 @@
-from fastapi import Depends, APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_game, get_db, spawn
+from app.api.deps import get_db, get_game, spawn
 from app.db.models import PullsIn
 from app.services import openings as svc
 from app.services.refresh import price_new_tracked

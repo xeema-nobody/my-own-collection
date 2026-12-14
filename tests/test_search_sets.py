@@ -1,7 +1,8 @@
+from conftest import FakeCatalog, make_card
+
 from app.services.catalog_import import import_catalog
 from app.services.search import build_query, find_page
 from app.services.sets import sets_with_stats
-from conftest import FakeCatalog, make_card
 
 
 def test_has_price_conditions():

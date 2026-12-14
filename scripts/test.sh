@@ -7,6 +7,7 @@
 #   scripts/test.sh fe              front end: vitest on the web/ files changed since HEAD (vitest related), nothing if none
 #   scripts/test.sh fe <files>      front end: vitest on exactly those files / filters (e.g. src/lib/api.test.ts)
 #   scripts/test.sh fe all          front end: whole vitest suite
+#   scripts/test.sh lint [files]    ruff on app/ tests/ (or the files), see scripts/lint.sh
 #   scripts/test.sh stop            stop + remove the throwaway test mongo now (it starts on demand; after a run it lingers 10 min, then a detached reaper removes it: MOC_TEST_LINGER=<s> (0 = at once), MOC_TEST_KEEP=1 = never)
 #   MOC_TEST_MONGO=shared           use the app's own mongo instead of the throwaway one
 #   MOC_TEST_N=0|2|auto             force the xdist worker count. Default (scripts/moc-workers.sh): serial for <= 4 test files, else by free RAM of the Docker VM: >= 1.5 GB -> 4, >= 0.8 GB -> 2, less -> serial + warning; fe: vitest 2 workers, 1 below 0.8 GB (MOC_FE_WORKERS forces). With MOC_TEST_MONGO=shared use <= 2: 4+ workers restarted the shared mongo
@@ -65,6 +66,7 @@ run_backend() {   # run_backend <workers|""> <pytest args...>
   local n="$1"; shift
   local src="${SRC_ROOT:-$PWD}"   # the working tree, or an export of the git index (staged mode)
   local mounts=(-e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app" -v "$src/scripts:/code/scripts:ro")
+  [ ! -d "$src/web/src" ] || mounts+=(-v "$src/web/src:/code/web/src:ro")   # tests/test_file_size.py counts front-end lines
   local run='n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"'
   if [ "${MOC_TEST_MONGO:-}" = shared ]; then
     # Step 24C: 4+ workers restarted the real mongo; refuse instead of trusting a note in CLAUDE.md
@@ -89,6 +91,7 @@ workers_for() {   # workers_for <number of test files>; "all"-type runs pass 99
 
 case "$mode" in
   stop) docker compose --profile test rm -sf mongo-test ;;
+  lint) shift; scripts/lint.sh "$@" ;;
   all) run_backend "$(workers_for 99)" tests ;;
   full) run_backend "$(workers_for 99)" -m "slow or not slow" --timeout=120 tests ;;
   fast|staged)

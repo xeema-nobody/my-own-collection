@@ -7,6 +7,8 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 
+from app.core.time import utcnow
+from app.core.variants import BASE_PRINT, ORDER, canonical
 from app.db.mongo import get_db
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.price import SCRAPED, get_provider
@@ -14,9 +16,7 @@ from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
 from app.services.pricing import store_scraped_points, tracked_card_ids
 from app.services.sales import store_chart_seed, store_grade_pop, store_sales
-from app.core.variants import BASE_PRINT, ORDER, canonical
 from app.services.snapshots import evaluate_alerts_all, take_all
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 

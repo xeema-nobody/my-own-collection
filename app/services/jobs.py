@@ -3,8 +3,8 @@ from datetime import datetime
 from pymongo.errors import DuplicateKeyError
 
 from app.config import settings
-from app.services import valuation_cache
 from app.core.time import utcnow
+from app.services import valuation_cache
 
 # jobs that change what the valuation shows: when one ends, rebuild the cache in the background (Step 17H)
 PREWARM_AFTER = {"price_fetch", "price_refresh", "daily_update", "catalog_import", "catalog_enrich", "catalog_images"}

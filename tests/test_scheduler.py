@@ -1,7 +1,5 @@
 from datetime import datetime, timedelta, timezone
 
-import pytest
-
 from app.config import settings
 from app.jobs import scheduler as sch
 from app.providers.fetcher import FetcherUnavailable

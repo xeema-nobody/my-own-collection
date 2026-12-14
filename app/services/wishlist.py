@@ -5,11 +5,11 @@ Priced like one owned copy (`collection.valuate_wishlist`). A target price keeps
 
 from fastapi import HTTPException
 
-from app.game import current, gf
+from app.core.time import utcnow
 from app.db.models import AlertIn, WishIn, WishPatch
+from app.game import current, gf
 from app.services import alerts
 from app.services.collection import oid, valuate_wishlist
-from app.core.time import utcnow
 
 PRICE_FIELDS = ("value", "estimated", "price_kind", "source", "match", "thin", "stale", "needs_price", "as_of")
 

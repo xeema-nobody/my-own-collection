@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from app.config import settings
 from app.main import app
 from app.services import reprice
 from tests.test_listing_pack import stack

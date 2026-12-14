@@ -6,7 +6,8 @@ import pytest
 
 from app.db.models import CollectionIn, OtherIn, SealedIn
 from app.main import app
-from app.services import collection as coll, others, sealed
+from app.services import collection as coll
+from app.services import others, sealed
 from app.services.pricing import store_scraped_points
 from app.services.search import build_query, exclude_sealed
 from tests.conftest import make_card

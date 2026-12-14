@@ -8,8 +8,8 @@ from urllib.parse import unquote, urlparse
 
 from pymongo.errors import DuplicateKeyError
 
-from app.providers.price.base import AdapterResult
 from app.core.time import utcnow
+from app.providers.price.base import AdapterResult
 
 # source -> (hosts, product path marker). Same hosts as the fetcher whitelist (fetcher/sites.py).
 MATCHABLE: dict[str, tuple[tuple[str, ...], str]] = {

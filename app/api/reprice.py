@@ -1,6 +1,6 @@
-from fastapi import Depends, APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api.deps import get_game, get_db
+from app.api.deps import get_db, get_game
 from app.db.models import RepriceConfirmIn
 from app.services import reprice as svc
 

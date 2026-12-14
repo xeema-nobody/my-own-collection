@@ -1,28 +1,44 @@
 
-from fastapi import Depends, APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from app.services import valuation_cache
-from app.api.deps import get_game, get_db, spawn
+from app.api.deps import get_db, get_game, spawn
 from app.config import settings
-from app.db.models import (CopyConditionIn, BulkAcquiredIn, BulkRemoveIn, CollectionIn, CollectionPatch, DeckMoveIn, ListingPackIn, OpenIn, OwnershipMoveIn,
-                           PresetIn, RemoveIn, StackSaleIn)
-from app.services import acquisition, grade_upside
-from app.services import ledger as ledger_svc
-from app.services import origins as og
-from app.services import collection_query as cq
-from app.services import copies, listing_pack as listing_svc, photos as photos_svc, presets, sale
+from app.core.time import utcnow
+from app.db.models import (
+    BulkAcquiredIn,
+    BulkRemoveIn,
+    CollectionIn,
+    CollectionPatch,
+    CopyConditionIn,
+    DeckMoveIn,
+    ListingPackIn,
+    OpenIn,
+    OwnershipMoveIn,
+    PresetIn,
+    RemoveIn,
+    StackSaleIn,
+)
+from app.services import (
+    acquisition,
+    grade_upside,
+    ownership_move,
+    portability,
+    presets,
+    sale,
+    valuation_cache,
+)
 from app.services import collection as svc
 from app.services import collection_edit as edit
+from app.services import collection_query as cq
+from app.services import ledger as ledger_svc
+from app.services import listing_pack as listing_svc
 from app.services import openings as openings_svc
-from app.services import others as others_svc, ownership_move, portability
+from app.services import photos as photos_svc
 from app.services import places as places_svc
-from app.services import reservation
 from app.services.price_fetch import price_freshness
-from app.services.sealed import summary as sealed_summary
-from app.services.valuation import manual_priced
 from app.services.refresh import price_new_tracked
-from app.core.time import utcnow
+from app.services.sealed import summary as sealed_summary
 
 KIND_RE = "^(cards|slabs|singles|sealed|other)$"
 
@@ -219,7 +235,6 @@ async def summary():
     value = {s: sum(r["values"][s] or 0 for r in rows) if any(r["values"][s] is not None for r in rows)
              else None for s in svc.source_ids()}
     costs = acquisition.cost_stats(rows)
-    cost = costs["cost"]
     best = sum(r["value"] or 0 for r in rows)
     by_source = {}
     for sid in svc.source_ids():

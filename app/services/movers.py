@@ -2,8 +2,8 @@
 screens (graded-aware, sold-based). Past value = observation log + sales as of that date."""
 from datetime import timedelta
 
-from app.services.collection import valuate
 from app.core.time import utcnow
+from app.services.collection import valuate
 
 
 def comparable(old: dict, new: dict) -> bool:

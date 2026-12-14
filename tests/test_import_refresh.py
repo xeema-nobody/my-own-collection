@@ -1,9 +1,9 @@
-from app.services.catalog_import import import_catalog, incomplete_sets, last_failed_sets
 import pytest
+from conftest import FakeCatalog, make_card
 
+from app.services.catalog_import import import_catalog, incomplete_sets, last_failed_sets
 from app.services.pricing import get_rates, store_card_prices, tracked_card_ids
 from app.services.refresh import refresh_card_price, refresh_prices
-from conftest import FakeCatalog, make_card
 
 
 def catalog(**kw):

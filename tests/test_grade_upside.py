@@ -1,7 +1,8 @@
 """Step 11: grading upside projection (pure `project` + `annotate`, no network)."""
 from datetime import datetime, timedelta, timezone
 
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.config import settings
 from app.services import grade_upside as gu
@@ -149,6 +150,7 @@ async def test_normal_fetch_stores_graded_keys_for_a_raw_single(db):
     """No stack is graded and no grade is passed to the adapters: PriceCharting returns the whole grade table and
     alt.xyz one sold point per graded key, `store_scraped_points` stores them all, `project` reads them."""
     from pathlib import Path
+
     from app.providers.price import altxyz, pricecharting
     from app.providers.price.base import sold_points
     from app.services.pricing import store_scraped_points
@@ -208,6 +210,7 @@ def test_pop_without_any_graded_price_keeps_cells_none():
 
 async def test_normal_fetch_stores_grade_pop_for_a_raw_single(db):
     from pathlib import Path
+
     from app.providers.price import pricecharting
     from app.services.sales import store_grade_pop
     html = (Path(__file__).parent / "fixtures" / "pricecharting/product_mew_ex_205.html").read_text()

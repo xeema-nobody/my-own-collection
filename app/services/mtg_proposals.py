@@ -115,8 +115,6 @@ def propose_one(pool: list[dict], commanders: list[dict], power: str, seed: int,
     spells = [p for p in cards if mc.land_weight(p) < 1.0]
 
     # --- nonbasic lands: fixing, then identity lands (more identity colours first), then utility up to the cap ---
-    pips_all = {}
-    chosen: list[dict] = []
     def lclass(p):
         return mc.land_class(p, ident)
     lands_sorted = rank(lands_pool)

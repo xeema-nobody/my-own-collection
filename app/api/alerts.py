@@ -1,7 +1,7 @@
-from fastapi import Depends, APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from app.api.deps import get_game, get_db
+from app.api.deps import get_db, get_game
 from app.db.models import AlertIn, AlertPatch
 from app.services import alerts as svc
 from app.services import reprice

@@ -6,8 +6,8 @@ import httpx
 from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_random_exponential
 
 from app.config import settings
-from app.providers.catalog.common import _cents, _date, _num_sort, extract_prices, norm  # noqa: F401 (re-exported)
 from app.core.time import utcnow
+from app.providers.catalog.common import _cents, _date, _num_sort, extract_prices, norm  # noqa: F401 (re-exported)
 
 log = logging.getLogger(__name__)
 PAGE_SIZE = 100

@@ -1,10 +1,10 @@
 """FX rates cached per day in Mongo; falls back to latest stored rate if the API is down."""
 import logging
 
-from app.services import valuation_cache
 from app.config import settings
-from app.providers.price.fx import fetch_rate
 from app.core.time import utcnow
+from app.providers.price.fx import fetch_rate
+from app.services import valuation_cache
 
 log = logging.getLogger(__name__)
 

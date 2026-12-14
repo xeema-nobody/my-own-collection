@@ -8,14 +8,13 @@ from bson import ObjectId
 from fastapi import HTTPException
 
 from app.config import enabled_games
+from app.core.ids import to_oid
+from app.core.time import utcnow
 from app.db.models import PlaceIn, PlaceMoveIn, PlacePatch
 from app.game import current, gf, stamp
 from app.services import collection as coll
-from app.services import deck_cards
+from app.services import deck_cards, valuation_cache
 from app.services import placement as pl
-from app.services import valuation_cache
-from app.core.time import utcnow
-from app.core.ids import to_oid
 
 SOURCES = {"collection": "collection_items", "deck": "deck_cards"}
 

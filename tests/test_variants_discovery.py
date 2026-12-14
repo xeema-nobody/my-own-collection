@@ -2,12 +2,12 @@
 from datetime import date
 from pathlib import Path
 
+from app.core.variants import label, tag_variant
 from app.providers.price import pricecharting
 from app.providers.price.match import pick, variant_candidates
-from app.services import matching, price_fetch as pf
-from app.core.variants import label, tag_variant
+from app.services import matching
+from app.services import price_fetch as pf
 from tests.test_adapters import FakeFetcher
-from tests.test_price_fetch import FakeClient, providers
 
 FX = Path(__file__).parent / "fixtures" / "pricecharting"
 TODAY = date(2026, 12, 6)
@@ -119,8 +119,8 @@ async def test_job_passes_owned_and_wishlisted_variants_and_stores_discovery_and
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 
-from app.main import app  # noqa: E402
 from app.core.variants import union  # noqa: E402
+from app.main import app  # noqa: E402
 
 
 def test_union_keeps_catalog_adds_found_in_fixed_order_and_never_invents():

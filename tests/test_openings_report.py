@@ -4,9 +4,9 @@ import pytest
 from app.main import app
 from app.services import collection as coll
 from app.services.pricing import store_scraped_points
+from tests.conftest import make_card
 from tests.test_alerts import day, pt
 from tests.test_openings import PULL, box
-from tests.conftest import make_card
 
 BOXID = "sealed:pokemon:en:sv3:booster_box"
 

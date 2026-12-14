@@ -3,12 +3,12 @@ Pure, no network."""
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from test_deck_lines import good, propose
+from test_deck_proposals import tnr
 
 from app.services import deck_pokemon as pm
 from app.services import deck_proposals as dp
 from app.services import deck_trainers as tr
-from test_deck_lines import good, propose
-from test_deck_proposals import atk, tnr
 
 REPEL1 = "Switch out your opponent's Active Pokémon to the Bench. (Your opponent chooses the new Active Pokémon.)"
 REPEL2 = "Your opponent switches their Active Pokémon with 1 of their Benched Pokémon."

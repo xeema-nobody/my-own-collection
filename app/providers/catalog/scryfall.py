@@ -19,8 +19,8 @@ import httpx
 from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_random_exponential
 
 from app.config import settings
-from app.providers.catalog.common import _date, _num_sort, norm
 from app.core.time import utcnow
+from app.providers.catalog.common import _date, _num_sort, norm
 
 log = logging.getLogger(__name__)
 UA = "my-own-collection/1.0 (personal collection manager)"

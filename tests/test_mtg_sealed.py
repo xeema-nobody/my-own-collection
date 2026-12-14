@@ -9,7 +9,8 @@ from app.config import settings
 from app.db.models import SealedIn
 from app.game import use_game
 from app.main import app
-from app.services import collection as coll, sealed
+from app.services import collection as coll
+from app.services import sealed
 from tests.test_sealed import BOX, seed_set
 
 MTG = {"X-Moc-Game": "mtg"}

@@ -7,7 +7,15 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.providers.grading.base import (
-    FOUND, NOT_FOUND, UNAVAILABLE, CertInfo, clean_cert, grade_from, now, split_number)
+    FOUND,
+    NOT_FOUND,
+    UNAVAILABLE,
+    CertInfo,
+    clean_cert,
+    grade_from,
+    now,
+    split_number,
+)
 
 BASE = "https://acegrading.com/cert/"
 UA = "my-own-collection/1.0 (personal collection manager; one lookup per scan)"

@@ -2,12 +2,13 @@
 import json
 from pathlib import Path
 
+from conftest import FakeCatalog, make_card
+
 from app.providers.catalog.scryfall import map_card, map_set
 from app.services.catalog_import import import_catalog, incomplete_sets, last_failed_sets
 from app.services.price_fetch import resolve_bulk, resolve_targets, stalest_owned
 from app.services.refresh import refresh_card_price, refresh_prices
 from app.services.sets import sets_with_stats
-from conftest import FakeCatalog, make_card
 
 CARDS = {c["id"]: c for c in json.loads((Path(__file__).parent / "fixtures/scryfall/default_cards.json").read_text())}
 

@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 
+from conftest import make_card
+
 from app.config import settings
 from app.services import collection as coll
 from app.services.matching import product_info
 from app.services.pricing import get_rates, store_card_prices, store_scraped_points
 from app.services.valuation import headline_rule, spread
-from conftest import make_card
 
 CID = "pokemon:a-1"
 

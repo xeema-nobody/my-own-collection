@@ -6,7 +6,7 @@ from bson import ObjectId
 from app.main import app
 from app.services import copies
 from tests.test_deck_cards import raw_stack
-from tests.test_mystery import accept, add, card as mcard, pick
+from tests.test_mystery import accept, add, pick
 from tests.test_ownership import card, move
 
 MIXED = {"2": "EX", "4": "LP"}          # stack condition NM: copies 1 NM, 2 EX, 3 NM, 4 LP

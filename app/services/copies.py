@@ -12,8 +12,8 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import settings
-from app.services import photos as photos_svc
 from app.core.time import utcnow
+from app.services import photos as photos_svc
 
 STRENGTH = ("listed",)   # a copy is published (listed) or not; old stored ready / reserved / withdrawn read as "none"
 ACTIVE = ("confirmed", "publishing")

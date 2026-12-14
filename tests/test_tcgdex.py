@@ -131,9 +131,9 @@ def test_new_card_doc_matches_catalog_shape_and_gold_star():
 
 async def test_import_with_tcgdex_keeps_cards_and_tcgplayer_price(db):
     """Known cards keep their stored data; only Cardmarket is refreshed, TCGplayer survives."""
-    from app.services.catalog_import import import_catalog
     from conftest import FakeCatalog, make_card
 
+    from app.services.catalog_import import import_catalog
     from app.services.pricing import get_rates, store_card_prices
     await import_catalog(None, FakeCatalog({"sv3pt5": [make_card("sv3pt5", "205")]}))
     await store_card_prices(db, make_card("sv3pt5", "205"), await get_rates(db))   # import stores no prices now

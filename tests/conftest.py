@@ -77,6 +77,7 @@ def no_valuation_cache(monkeypatch):
 def no_card_images(monkeypatch):
     """The scan art match downloads catalog images: never in tests (a test that wants images passes its own client)."""
     import httpx
+
     from app.services import artmatch
 
     def boom(request):

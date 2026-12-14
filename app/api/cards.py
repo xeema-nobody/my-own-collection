@@ -1,6 +1,6 @@
-from fastapi import Depends, APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.deps import get_game, ensure_idle, get_db, spawn
+from app.api.deps import ensure_idle, get_db, get_game, spawn
 from app.db.models import CardFetchIn, MatchIn, SaleIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.services import catalog_query as cq

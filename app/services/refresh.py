@@ -2,8 +2,8 @@ import logging
 
 from app.config import settings
 from app.db.mongo import get_db
-from app.services.catalog_provider import get_catalog, get_ja_catalog
 from app.services import jobs
+from app.services.catalog_provider import get_catalog, get_ja_catalog
 from app.services.pricing import get_rates, store_card_prices, tracked_card_ids
 from app.services.snapshots import take_all
 

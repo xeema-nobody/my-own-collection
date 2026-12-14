@@ -16,9 +16,9 @@ import httpx
 from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_random_exponential
 
 from app.config import settings
+from app.core.time import utcnow
 from app.providers.catalog.common import _date, _num_sort, norm
 from app.providers.catalog.pokemontcg import IncompletePage
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 CONCURRENCY = 8

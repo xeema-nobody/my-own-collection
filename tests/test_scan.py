@@ -1,9 +1,8 @@
 from datetime import datetime, timezone
 
-from bson import ObjectId
-
 import httpx
 import pytest
+from bson import ObjectId
 
 from app.config import settings
 from app.main import app
@@ -279,6 +278,7 @@ async def test_undo_merge_restores_quantity_and_cost(cat):
 
 async def test_undo_only_latest_and_within_window(cat):
     from datetime import timedelta
+
     from app.db.models import CollectionIn
     a = await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
     b = await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:sv3pt5-7", condition="NM"))
@@ -337,6 +337,7 @@ def test_caddy_gate_forwards_exactly_the_app_phone_allowlist():
     """The Caddyfile path list and app.security.PHONE_ALLOWED must agree, or a phone call is 403'd at the gate."""
     import re
     from pathlib import Path
+
     from app.security import PHONE_ALLOWED
     text = (Path(__file__).resolve().parents[1] / "lan" / "Caddyfile").read_text()
     if "@phone_api" not in text:

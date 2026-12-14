@@ -2,10 +2,9 @@ import logging
 
 from pymongo import UpdateOne
 
-from app.services import valuation_cache
 from app.db.mongo import get_db
+from app.services import jobs, valuation_cache
 from app.services.catalog_provider import get_catalog
-from app.services import jobs
 from app.services.sets import sets_with_stats
 
 log = logging.getLogger(__name__)

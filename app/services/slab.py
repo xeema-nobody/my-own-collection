@@ -8,8 +8,15 @@ from datetime import datetime, timedelta, timezone
 from app.providers.catalog.common import norm
 from app.providers.fetcher import FetcherClient
 from app.providers.grading import registry
-from app.providers.grading.base import (BLOCKED, FOUND, INVALID, LINK_ONLY, NOT_FOUND, UNAVAILABLE, CertInfo,
-                                        clean_cert, now)
+from app.providers.grading.base import (
+    FOUND,
+    INVALID,
+    LINK_ONLY,
+    NOT_FOUND,
+    CertInfo,
+    clean_cert,
+    now,
+)
 
 log = logging.getLogger(__name__)
 # How long a cert answer is trusted. Blocked / unavailable / invalid are never stored (retry on the next scan).

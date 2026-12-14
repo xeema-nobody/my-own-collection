@@ -2,7 +2,6 @@
 (any copy, slab or raw, any grader / grade, own deck cards too). Base = numeric number <= the set's official total
 (`printed_total`, else `total`), secret / special = above it or a non-numeric number (TG01, GG05, SV001...).
 A set with no known total counts every card as base."""
-import re
 
 from fastapi import HTTPException
 

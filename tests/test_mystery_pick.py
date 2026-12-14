@@ -1,5 +1,6 @@
 """Step 10E: the pure mystery picker (eligibility + seeded proposal). No database."""
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from app.services import mystery_pick as mp
 

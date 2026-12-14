@@ -1,16 +1,13 @@
 """Line integrity (8f E, docs 12.17): an evolving Basic never comes alone, lines are sized from the evolution supply and complete,
 every Trainer has a live target. Pure, no network."""
-import copy
 
-import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from test_deck_proposals import FILLER, atk, card, ev, tnr
 
 from app.services import deck_proposals as dp
-from app.services import deck_rules
 from app.services import deck_trainers as tr
 from app.services.deck_rules import is_pokemon, stage
-from test_deck_proposals import FILLER, atk, card, ev, tnr
 
 
 def qty(c, n):

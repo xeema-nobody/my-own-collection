@@ -53,6 +53,7 @@ def test_gold_star_matches_plain_name_in_parent_set():
     # Live PriceCharting search (tests/fixtures/pricecharting/search_umbreon_gold_star_17.html):
     # the Classic Collection print is filed as 'Umbreon #17' under 'Pokemon Celebrations'.
     from pathlib import Path
+
     from app.providers.price.pricecharting import parse_search
     html = (Path(__file__).parent / "fixtures/pricecharting/search_umbreon_gold_star_17.html").read_text()
     best, ranked = pick(STAR_CARD, parse_search(html))

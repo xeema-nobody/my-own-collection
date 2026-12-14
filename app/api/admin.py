@@ -2,19 +2,28 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.api.deps import ensure_idle, get_db, spawn
 from app.config import enabled_games, settings
-from app.jobs import scheduler as sched
+from app.db import migrate_game_v1, migrate_ownership_v1
 from app.db.models import FetchControlIn, FetchIn, PopFetchIn, PopSetIn
+from app.jobs import scheduler as sched
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
+from app.providers.pop import cgc as pop_cgc
+from app.providers.pop import psa as pop_psa
 from app.providers.price import registry_json
+from app.services import (
+    catalog_audit,
+    catalog_enrich,
+    catalog_images,
+    catalog_ja,
+    catalog_query,
+    daily_update,
+    pop_fetch,
+    pop_queue,
+)
+from app.services import jobs as jobs_svc
 from app.services.catalog_import import import_catalog, incomplete_sets
-from app.services import catalog_audit, catalog_enrich, catalog_images, catalog_ja, catalog_query, jobs as jobs_svc
 from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
-from app.db import migrate_game_v1, migrate_ownership_v1
 from app.services.snapshots import take_all
-from app.services import daily_update, pop_fetch, pop_queue
-from app.providers.pop import psa as pop_psa
-from app.providers.pop import cgc as pop_cgc
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 

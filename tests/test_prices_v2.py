@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 import pytest
+from conftest import CARD, make_card
 from pydantic import ValidationError
 
 from app.db import migrate_prices_v2
@@ -8,7 +9,6 @@ from app.db.models import CollectionIn
 from app.providers.catalog.pokemontcg import extract_prices, map_card
 from app.services import collection as coll
 from app.services.pricing import get_rates, price_for, store_card_prices
-from conftest import CARD, make_card
 
 UTC = timezone.utc
 
@@ -125,6 +125,7 @@ async def _seed_matrix(db):
 @pytest.fixture
 async def client(db):
     import httpx
+
     from app.main import app
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
         yield c

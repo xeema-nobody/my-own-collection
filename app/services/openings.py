@@ -9,15 +9,15 @@ Never auto-adds: every pull is an explicit request."""
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.game import current, gf
 from app.config import settings
+from app.core.ids import to_oid
+from app.core.time import utcnow
 from app.db.models import CollectionIn, OpenIn, PullIn
+from app.game import current, gf
 from app.services import collection as coll
 from app.services import origins as og
 from app.services import ownership as own
 from app.services.pricing import get_rates
-from app.core.time import utcnow
-from app.core.ids import to_oid
 
 
 def _oid(id_: str) -> ObjectId:

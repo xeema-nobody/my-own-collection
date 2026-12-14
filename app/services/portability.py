@@ -6,13 +6,11 @@ from datetime import datetime
 
 from pydantic import ValidationError
 
-from app.services import valuation_cache
-from app.db.models import CollectionIn
-from app.services import acquisition
-from app.services import copies as copies_svc
-from app.services import slab
-from app.services.collection import stack_key
 from app.core.time import utcnow
+from app.db.models import CollectionIn
+from app.services import acquisition, slab, valuation_cache
+from app.services import copies as copies_svc
+from app.services.collection import stack_key
 
 FORMAT, VERSION = "moc-collection", 1
 MAX_ROWS = 20000

@@ -5,7 +5,8 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import jobs, pop_queue as q
+from app.services import jobs
+from app.services import pop_queue as q
 
 FX = Path(__file__).parent / "fixtures" / "pop"
 rd = lambda n: (FX / n).read_text()

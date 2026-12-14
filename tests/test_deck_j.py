@@ -2,14 +2,14 @@
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from test_deck_f import line_pool, odds_propose
+from test_deck_lines import check_lines
+from test_deck_proposals import FILLER
+from test_playtest import cards60
 
 from app.services import deck_proposals as dp
 from app.services import playtest as pt
 from app.services.deck_rules import is_pokemon, stage
-from test_deck_f import line_pool, odds_propose
-from test_deck_lines import check_lines
-from test_playtest import cards60
-from test_deck_proposals import FILLER
 
 
 # ---- J1 exact odds ------------------------------------------------------------------------------------------------------

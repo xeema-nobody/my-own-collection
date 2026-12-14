@@ -6,19 +6,18 @@ Money = integer cents; no market price = `None`, never 0."""
 import logging
 from datetime import datetime, timedelta, timezone
 
-from bson import ObjectId
 from fastapi import HTTPException
 
-from app.game import current
 from app.config import settings
+from app.core.time import utcnow
 from app.db.models import RepriceConfirmIn, StackSaleIn
+from app.game import current
 from app.services import collection as svc
 from app.services import copies, sale
 from app.services.collection_query import _fetched
 from app.services.listing_pack import price_for
 from app.services.pricing import get_rates
 from app.services.valuation import grade_key
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 COMPS_PER_STACK = 5          # newest comps per stack and run: a long-listed stack never floods the inbox

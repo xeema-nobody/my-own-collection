@@ -11,12 +11,20 @@ from urllib.parse import urlparse
 
 from bson import ObjectId
 
+from app.core.time import utcnow
 from app.db.mongo import get_db
 from app.providers.pop import psa
 from app.providers.price.match import norm
 from app.services import jobs
-from app.services.pop_fetch import (CAP, TYPE, get_mapping, grader_info, ingest_rows, save_mapping, sets_for)
-from app.core.time import utcnow
+from app.services.pop_fetch import (
+    CAP,
+    TYPE,
+    get_mapping,
+    grader_info,
+    ingest_rows,
+    save_mapping,
+    sets_for,
+)
 
 log = logging.getLogger(__name__)
 HASH = "#moc-pop"

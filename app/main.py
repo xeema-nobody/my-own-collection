@@ -6,7 +6,31 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import bundles, others, admin, alerts, cards, collection, completion, dashboard, deck_cards, deck_listings, decks, mtg_decks, mystery, openings, photos, places, pop, sealed, publish, reprice, scan, trade, wishlist
+from app.api import (
+    admin,
+    alerts,
+    bundles,
+    cards,
+    collection,
+    completion,
+    dashboard,
+    deck_cards,
+    deck_listings,
+    decks,
+    mtg_decks,
+    mystery,
+    openings,
+    others,
+    photos,
+    places,
+    pop,
+    publish,
+    reprice,
+    scan,
+    sealed,
+    trade,
+    wishlist,
+)
 from app.config import DEFAULT_GAME, PLANNED_GAMES, enabled_games, settings
 from app.db.mongo import get_db, init_indexes
 from app.jobs.scheduler import start_scheduler

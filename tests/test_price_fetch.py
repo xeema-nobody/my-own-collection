@@ -304,8 +304,8 @@ async def test_missing_targets_only_graded_stacks_without_graded_price(db):
 
 # --- Step 1: bulk refresh ---
 
-from app.db.models import CollectionIn   # noqa: E402
-from app.services import collection as coll   # noqa: E402
+from app.db.models import CollectionIn  # noqa: E402
+from app.services import collection as coll  # noqa: E402
 
 
 async def own(db, *ids):
@@ -406,6 +406,7 @@ async def _wait_for(pred, tries=200):
 
 async def test_pause_resume_cancel_and_rerun_skips_succeeded(db, monkeypatch):
     import asyncio
+
     from app.services import jobs
     monkeypatch.setattr(pf, "CONTROL_POLL_S", 0.01)
     ids = await seed(db, "1", "2", "3", "4")

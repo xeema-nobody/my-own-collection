@@ -5,7 +5,13 @@ from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import OperationFailure
 
 from app.config import settings
-from app.db import migrate_game_v1, migrate_origins_v1, migrate_pop_meta, migrate_prices_v2, migrate_sealed_v1
+from app.db import (
+    migrate_game_v1,
+    migrate_origins_v1,
+    migrate_pop_meta,
+    migrate_prices_v2,
+    migrate_sealed_v1,
+)
 from app.services import jobs
 
 _client: AsyncIOMotorClient | None = None

@@ -7,8 +7,7 @@ from bson import ObjectId
 
 from app.config import settings
 from app.main import app
-from app.services import mtg_card as m
-from tests.mtg_fx import card, cards
+from tests.mtg_fx import card
 
 M = {"X-Moc-Game": "mtg"}
 JACE = "Jace, Vryn's Prodigy"

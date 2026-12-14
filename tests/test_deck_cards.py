@@ -138,6 +138,7 @@ async def test_phone_may_only_add_deck(db, monkeypatch):
 
 async def test_deck_cards_are_not_tracked_and_priced_only_on_demand(db, client):
     from conftest import FakeCatalog
+
     from app.services import price_fetch
     from app.services.pricing import tracked_card_ids
     from app.services.refresh import refresh_prices

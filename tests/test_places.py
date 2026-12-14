@@ -168,7 +168,7 @@ async def test_where_counts_and_values_per_place_with_subtree_totals(client, db)
 
 async def test_where_counts_unpriced_copies_without_valuing_them(client, db):
     box = await place(client, "Box")
-    cid = f"pokemon:u-1"
+    cid = "pokemon:u-1"
     await db.cards.insert_one(make_card("u", "1", priced=False))
     r = await client.post("/api/collection", json={"card_id": cid, "condition": "NM", "quantity": 2, "place_id": box["id"]})
     assert r.status_code == 201

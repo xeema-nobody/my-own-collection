@@ -9,8 +9,8 @@ from bson import Binary, ObjectId
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config import settings
-from app.core.time import utcnow
 from app.core.ids import to_oid
+from app.core.time import utcnow
 
 KINDS = ("front", "back", "corner", "surface", "slab_front", "slab_back", "other")
 Image.MAX_IMAGE_PIXELS = 40_000_000

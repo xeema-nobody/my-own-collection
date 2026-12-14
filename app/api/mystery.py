@@ -2,7 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.deps import get_db, get_game
 from app.api.photos import _body, _wrap
-from app.db.models import MysteryCreateIn, MysteryItemsIn, MysteryProposeIn, MysteryPatch, MysterySettings
+from app.db.models import (
+    MysteryCreateIn,
+    MysteryItemsIn,
+    MysteryPatch,
+    MysteryProposeIn,
+    MysterySettings,
+)
 from app.services import mystery as svc
 from app.services import photos as photos_svc
 from app.services import publish_queue as pq

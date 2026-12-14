@@ -121,6 +121,7 @@ async def test_reads_a_jpeg_photo_too():
 
 async def test_one_failed_crop_read_is_no_text_not_a_failed_photo(monkeypatch):
     from PIL import Image
+
     from app.providers.ocr import tesseract as t
 
     async def boom(img, psm, whitelist=None):

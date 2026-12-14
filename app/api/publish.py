@@ -1,7 +1,7 @@
-from fastapi import Depends, APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
-from app.api.deps import get_game, get_db
+from app.api.deps import get_db, get_game
 from app.db.models import PublishConfirmIn, PublishResultIn
 from app.services import publish_queue as svc
 

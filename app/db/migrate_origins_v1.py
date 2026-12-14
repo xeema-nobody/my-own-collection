@@ -9,9 +9,9 @@ once on boot (marker doc in `migrations`) and is also safe to run again.
   name and the card is among its pulls. Ambiguous names stay unlinked (they show up as "sold without a link").
 Rows that already have an `origins` key (written by the new code) are never touched."""
 
-from app.services import origins as og
-from app.core.time import utcnow
 from app.core.ids import parse_oid
+from app.core.time import utcnow
+from app.services import origins as og
 
 MARKER = "origins_v1"
 

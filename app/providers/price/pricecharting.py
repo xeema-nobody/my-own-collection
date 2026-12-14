@@ -7,13 +7,21 @@ from urllib.parse import quote_plus, urljoin
 
 from bs4 import BeautifulSoup
 
+from app.core.time import utcnow
 from app.providers.fetcher import FetcherClient
 from app.providers.price import PricePoint
 from app.providers.price.base import (
-    GRADER_RE, JAPANESE_RE, AdapterResult, Candidate, Sale, grade_from_title, parse_money, sold_points)
+    GRADER_RE,
+    JAPANESE_RE,
+    AdapterResult,
+    Candidate,
+    Sale,
+    grade_from_title,
+    parse_money,
+    sold_points,
+)
 from app.providers.price.match import language_of, search_name, variant_candidates
 from app.providers.price.resolve import find_product, safe_fetch
-from app.core.time import utcnow
 
 SOURCE = "pricecharting"
 BASE = "https://www.pricecharting.com"

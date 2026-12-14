@@ -8,14 +8,29 @@ from urllib.parse import quote
 from bs4 import BeautifulSoup
 
 from app.config import settings
+from app.core.time import utcnow
+from app.core.variants import SEARCH_WORDS, title_variant
 from app.providers.fetcher import FetcherClient
 from app.providers.price.base import (
-    GRADER_RE, AdapterResult, Sale, grade_from_title, parse_money, sold_points)
+    GRADER_RE,
+    AdapterResult,
+    Sale,
+    grade_from_title,
+    parse_money,
+    sold_points,
+)
 from app.providers.price.match import (
-    PROMO_PREFIXES, STAR, _tokens, language_of, norm, promo_number, same_number, search_name, strip_variant)
+    PROMO_PREFIXES,
+    STAR,
+    _tokens,
+    language_of,
+    norm,
+    promo_number,
+    same_number,
+    search_name,
+    strip_variant,
+)
 from app.providers.price.resolve import safe_fetch
-from app.core.variants import SEARCH_WORDS, title_variant
-from app.core.time import utcnow
 
 SOURCE = "altxyz"
 BASE = "https://alt.xyz"

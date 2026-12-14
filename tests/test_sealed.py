@@ -10,7 +10,8 @@ from app.db.models import SealedIn
 from app.main import app
 from app.providers.price import cardmarket, pricecharting
 from app.providers.price.match import pick
-from app.services import collection as coll, listing_pack, matching, refresh, sealed
+from app.services import collection as coll
+from app.services import listing_pack, matching, refresh, sealed
 from app.services.pricing import store_scraped_points
 from app.services.search import build_query, exclude_sealed
 from app.services.sets import sets_with_stats

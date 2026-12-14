@@ -9,13 +9,12 @@ held now and what really came back when the copies were sold. Derived on read, n
 - Money = integer cents; totals add EUR only, other currencies are listed apart (same rule as `purchases.report`)."""
 from collections import defaultdict
 
+from app.core.ids import parse_oid
 from app.game import gf
 from app.services import bundles as bundles_svc
 from app.services import collection as coll
-from app.services import deck_cards, purchases
+from app.services import deck_cards, purchases, sale
 from app.services import origins as og
-from app.services import sale
-from app.core.ids import parse_oid
 
 LINES = ("opening", "bundle", "item")
 EMPTY_COPIES = {"total": 0, "held_own": 0, "held_selling": 0, "held_deck": 0, "held_mystery": 0, "sold": 0, "given": 0, "other": 0}
@@ -72,7 +71,6 @@ async def _lines(db) -> tuple[dict, dict]:
     """All lines keyed `(line, id)` plus the member detail per line (for the detail endpoint)."""
     out: dict[tuple[str, str], dict] = {}
     detail: dict[tuple[str, str], dict] = defaultdict(lambda: {"held": [], "sold": [], "given": []})
-    cards: dict = {}
 
     # ---- origin lines: openings and purchase bundles -----------------------------------------------------------
     for o in [o async for o in db.openings.find(gf())]:

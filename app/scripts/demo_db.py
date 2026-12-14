@@ -14,10 +14,10 @@ from datetime import timedelta
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.config import settings
+from app.core.time import utcnow
 from app.db.models import CollectionIn
 from app.services import collection
 from app.services.snapshots import take_snapshot
-from app.core.time import utcnow
 
 REAL_DB, DEMO_DB = "owncollection", "owncollection_demo"
 MEW = "pokemon:sv3pt5-205"

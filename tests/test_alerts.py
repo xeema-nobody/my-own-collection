@@ -5,8 +5,7 @@ import pytest
 
 from app.db.models import AlertIn
 from app.main import app
-from app.services import alerts
-from app.services import snapshots
+from app.services import alerts, snapshots
 from app.services.pricing import get_rates, store_card_prices, store_scraped_points
 from tests.conftest import make_card
 
@@ -221,6 +220,7 @@ async def test_prune_defaults_to_setting(db, monkeypatch):
 
 async def test_check_now_also_writes_the_listings_digest(db, monkeypatch):
     import httpx
+
     from app.main import app
     from app.services import reprice
     seen = []

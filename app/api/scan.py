@@ -1,10 +1,10 @@
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 
-from app.api.deps import get_game, ensure_idle, get_db, spawn
+from app.api.deps import ensure_idle, get_db, get_game, spawn
 from app.config import enabled_games, settings
-from app.game import current
 from app.db.models import CollectionIn, DeckCardIn, ScanSessionIn
+from app.game import current
 from app.providers.ocr import ImageError, OcrUnavailable, get_ocr
 from app.security import require_laptop
 from app.services import scan as svc
@@ -152,7 +152,8 @@ async def ja_suggest(code: str | None = Query(None, max_length=20), total: int |
 @router.post("/ja/import", status_code=202)
 async def ja_import(set: str = Query(..., min_length=1, max_length=20)):
     """Import ONE Japanese set into the catalog (never the collection). The id must be in TCGdex's live ja list."""
-    from app.services import catalog_ja, ja_suggest as ja
+    from app.services import catalog_ja
+    from app.services import ja_suggest as ja
     try:
         found = await ja.find_set(set)
     except Exception as e:  # noqa: BLE001

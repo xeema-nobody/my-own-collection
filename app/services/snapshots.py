@@ -1,14 +1,13 @@
 import logging
-from datetime import timedelta
 from collections import defaultdict
+from datetime import timedelta
 
-from app.config import DEFAULT_GAME, enabled_games
+from app.config import DEFAULT_GAME, enabled_games, settings
+from app.core.time import utcnow
 from app.game import current, gf, use_game
-from app.config import settings
 from app.services import acquisition, alerts, sealed
 from app.services import ownership as own
 from app.services.collection import source_ids, valuate
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 # 2 = graded stacks without a graded price are not valued. Snapshots without it used the raw fallback.

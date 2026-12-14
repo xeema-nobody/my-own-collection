@@ -80,7 +80,7 @@ async def prewarm(db, fresh: bool = False) -> bool:
     if settings.valuation_cache_ttl <= 0:
         return False
     try:
-        from app.services.collection import _valuate_all   # lazy: collection imports this module
+        from app.services.collection import _valuate_all  # lazy: collection imports this module
         if fresh:
             bump()
         await get_rows(db, _valuate_all)

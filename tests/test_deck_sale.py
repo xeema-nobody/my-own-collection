@@ -2,8 +2,8 @@
 import io
 
 import httpx
-from bson import ObjectId
 import pytest
+from bson import ObjectId
 from PIL import Image
 
 from app.main import app

@@ -8,9 +8,9 @@ Net = graded price - raw price of one copy - grading fee; per copy (quantity is 
 from datetime import datetime, timedelta
 
 from app.config import settings
+from app.core.time import utcnow
 from app.services.pricing import get_rates
 from app.services.valuation import resolve_item
-from app.core.time import utcnow
 
 GRADES = (8, 9, 10)
 COMPANIES = ("PSA", "BGS", "CGC")

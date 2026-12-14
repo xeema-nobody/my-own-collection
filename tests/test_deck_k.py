@@ -3,13 +3,13 @@ Pure, no network."""
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from test_deck_f import line_pool, odds_propose
+from test_deck_lines import check_lines, good, propose, stg1, stg2
+from test_deck_proposals import FILLER, atk, card
 
 from app.services import deck_pokemon as pm
 from app.services import deck_proposals as dp
 from app.services.deck_rules import is_pokemon
-from test_deck_f import line_pool, odds_propose
-from test_deck_lines import check_lines, good, propose, stg1, stg2
-from test_deck_proposals import FILLER, atk, card
 
 
 def solid(sid, n, q=4, dmg=70):

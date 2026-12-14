@@ -9,7 +9,7 @@ from app.providers.price.base import AdapterResult, Sale
 from app.services import price_fetch as pf
 from app.services.pricing import store_scraped_points
 from app.services.sales import store_chart_seed, store_sales
-from tests.test_price_fetch import FakeClient, FakeProvider, PC_URL, providers, pt, seed
+from tests.test_price_fetch import PC_URL, FakeClient, FakeProvider, providers, pt, seed
 
 FIXTURE = Path(__file__).parent / "fixtures/pricecharting/product_mew_ex_205.html"
 CID = "pokemon:sv3pt5-1"

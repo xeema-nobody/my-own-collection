@@ -4,9 +4,8 @@ from datetime import datetime, timezone
 import httpx
 import pytest
 
-from app.main import app
-from app.services import price_fetch as pf
 from app.core.variants import row_variant_filter
+from app.main import app
 from tests.conftest import make_card
 
 CID = "pokemon:me2pt5-56"

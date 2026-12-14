@@ -10,14 +10,22 @@ import zlib
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.game import current, gf
-from app.db.models import ENERGY_TYPES, CandPlaytest, DeckIn, DeckPatch, DeckEntry, ProposalAccept, ProposeIn
-from app.services import deck_cards as inv
-from app.services import ownership as own
-from app.services import deck_proposals, deck_rules, playtest
-from app.services.refresh import refresh_prices
-from app.core.time import utcnow
 from app.core.ids import to_oid
+from app.core.time import utcnow
+from app.db.models import (
+    ENERGY_TYPES,
+    CandPlaytest,
+    DeckEntry,
+    DeckIn,
+    DeckPatch,
+    ProposalAccept,
+    ProposeIn,
+)
+from app.game import current, gf
+from app.services import deck_cards as inv
+from app.services import deck_proposals, deck_rules, playtest
+from app.services import ownership as own
+from app.services.refresh import refresh_prices
 
 
 def oid(id_: str) -> ObjectId:

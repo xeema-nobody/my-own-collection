@@ -4,14 +4,13 @@ import io
 import cv2
 import httpx
 import numpy as np
-import pytest
 from PIL import Image
 
 from app.services import artmatch
 from tests.test_cardgeom import H, W
 
-ART_A = f"https://img.test/a.png"
-ART_B = f"https://img.test/b.png"
+ART_A = "https://img.test/a.png"
+ART_B = "https://img.test/b.png"
 
 
 def texture(seed: int, w=245, h=342) -> np.ndarray:

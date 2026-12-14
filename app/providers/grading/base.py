@@ -4,6 +4,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Protocol
+
 from app.core.time import utcnow
 
 FOUND, NOT_FOUND, BLOCKED, UNAVAILABLE, LINK_ONLY, INVALID = (

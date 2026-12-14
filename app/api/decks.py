@@ -3,7 +3,16 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import decks_game, ensure_idle, get_db, spawn
-from app.db.models import CandPlaytest, DeckCardsSet, DeckIn, DeckPatch, PlaytestAct, PlaytestStart, ProposalAccept, ProposeIn
+from app.db.models import (
+    CandPlaytest,
+    DeckCardsSet,
+    DeckIn,
+    DeckPatch,
+    PlaytestAct,
+    PlaytestStart,
+    ProposalAccept,
+    ProposeIn,
+)
 from app.security import require_laptop
 from app.services import decks as svc
 

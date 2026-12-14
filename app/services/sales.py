@@ -8,9 +8,9 @@ from datetime import date, datetime, timezone
 
 from pymongo import UpdateOne
 
-from app.services import valuation_cache
-from app.providers.price.base import Sale
 from app.core.time import utcnow
+from app.providers.price.base import Sale
+from app.services import valuation_cache
 
 
 def _utc(d: date) -> datetime:

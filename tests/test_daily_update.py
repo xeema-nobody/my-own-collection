@@ -8,7 +8,7 @@ from app.providers.price.base import AdapterResult
 from app.services import daily_update as du
 from app.services import jobs
 from app.services import price_fetch as pf
-from tests.test_price_fetch import PC_URL, FakeProvider, log_ok, own, pt, providers, seed
+from tests.test_price_fetch import PC_URL, FakeProvider, log_ok, own, providers, pt, seed
 
 
 @pytest.fixture

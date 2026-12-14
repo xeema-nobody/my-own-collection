@@ -7,6 +7,7 @@ import logging
 from datetime import timezone
 
 from app.config import enabled_games, settings
+from app.core.time import utcnow
 from app.db.mongo import get_db
 from app.game import use_game
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
@@ -14,7 +15,6 @@ from app.services import alerts, jobs, reprice
 from app.services.price_fetch import fetch_prices, stalest_owned, summary_text
 from app.services.refresh import refresh_prices
 from app.services.snapshots import take_all
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 TYPE = "daily_update"

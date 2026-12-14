@@ -3,21 +3,18 @@ from datetime import datetime, timedelta
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.game import current, gf
-from app.config import DEFAULT_GAME
+from app.config import DEFAULT_GAME, settings
+from app.core.ids import to_oid
+from app.core.time import utcnow
 from app.db.models import CollectionIn
-from app.services import acquisition, copies as copy_svc, origins as og
-from app.services import ownership as own
-from app.services import photos as photos_svc, placement, reservation
-from app.services import slab
-from app.config import settings
+from app.game import current, gf
 from app.providers.price import registry
-from app.services import valuation_cache
+from app.services import acquisition, placement, reservation, slab, valuation_cache
+from app.services import copies as copy_svc
+from app.services import origins as og
+from app.services import ownership as own
 from app.services.pricing import get_rates, latest_as_of
 from app.services.valuation import grade_key, resolve_item, spread  # noqa: F401 - grade_key re-exported
-from app.core.time import utcnow
-from app.core.ids import to_oid
-
 
 PRESENT_FIELDS = ("value", "estimated", "price_kind", "source", "match", "grade_key_used", "thin",
                   "sample_size", "as_of", "observed_on", "fetched_at", "stale", "headline_rule", "needs_price", "ref_raw_value",
@@ -324,7 +321,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         raise HTTPException(404, "item not found")
     if reason == "sold":
         own.guard_selling(it, "a sale")
-    from app.services import mystery   # local: mystery imports this module
+    from app.services import mystery  # local: mystery imports this module
     await mystery.guard_remove(db, it, reason)
     if copies is not None:
         if copy is not None:
@@ -441,5 +438,5 @@ async def exit_views(db, rows: list[dict]) -> list[dict]:
             "origins": og.clean(r.get("origins")), "net": exit_net(r), "created_at": r["created_at"].isoformat(),
             "card": {"name": c.get("name"), "number": c.get("number"), "set": (c.get("set") or {}).get("name"),
                      "image": (c.get("images") or {}).get("small")} if c else None})
-    from app.services import ledger   # local: ledger imports this module
+    from app.services import ledger  # local: ledger imports this module
     return await ledger.with_labels(db, out)

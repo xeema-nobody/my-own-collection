@@ -2,11 +2,10 @@
 user across browsers and devices). The built-in presets live in the frontend."""
 
 from fastapi import HTTPException
-from pymongo.errors import DuplicateKeyError
 
+from app.core.time import utcnow
 from app.db.models import PresetIn
 from app.services.collection import oid
-from app.core.time import utcnow
 
 # URL params a list page may save (filters, sort, view); anything else is rejected, not stored
 ALLOWED = {"q", "tcg", "set", "rarity", "type", "language", "condition", "graded", "grader", "grade",

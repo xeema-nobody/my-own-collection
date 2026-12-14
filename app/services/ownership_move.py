@@ -6,20 +6,18 @@ a crash duplicates a copy rather than losing it. Moving to Own is refused while 
 publish queue or in an open deck listing. Each row reports its own result; one bad row never blocks the others."""
 from datetime import datetime
 
-from bson import ObjectId
 from fastapi import HTTPException
 
+from app.core.time import utcnow
 from app.db.models import OwnershipMove
 from app.game import gf
-from app.services import acquisition, deck_cards, valuation_cache
-from app.services import origins as og
+from app.services import acquisition, deck_cards, placement, reservation, sale, valuation_cache
 from app.services import collection as coll
+from app.services import copies as copies_svc
+from app.services import origins as og
 from app.services import ownership as own
-from app.services import copies as copies_svc, placement, reservation
-from app.services import sale
 from app.services.deck_sale import OPEN as LISTING_OPEN
 from app.services.publish_queue import ACTIVE
-from app.core.time import utcnow
 
 
 def _tidy(moves: list[OwnershipMove]) -> list[OwnershipMove]:

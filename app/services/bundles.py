@@ -8,14 +8,13 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import HTTPException
 
+from app.core.time import utcnow
 from app.db.models import BundlePurchaseIn, BundleSaleIn, CollectionIn
 from app.game import current, gf
-from app.services import acquisition
-from app.services import origins as og
+from app.services import acquisition, copies, reservation
 from app.services import collection as coll
-from app.services import copies, reservation
+from app.services import origins as og
 from app.services import ownership as own
-from app.core.time import utcnow
 
 
 def allocate(total: int, weights: list[int]) -> list[int]:

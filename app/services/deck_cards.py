@@ -7,17 +7,17 @@ Money = integer cents; no price = None, never 0."""
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.game import current, gf
 from app.config import enabled_games
+from app.core.ids import to_oid
+from app.core.time import utcnow
 from app.db.models import CollectionIn, DeckCardIn
+from app.game import current, gf
 from app.services import collection as collection_svc
 from app.services import collection_query as cq
+from app.services import copies as copies_svc
 from app.services import origins as og
 from app.services import ownership as own
-from app.services import copies as copies_svc, placement, reservation
-from app.services import sale, valuation_cache
-from app.core.time import utcnow
-from app.core.ids import to_oid
+from app.services import placement, reservation, sale, valuation_cache
 
 
 def make_key(card_id: str, variant: str | None, language: str, ownership: str | None = None) -> str:

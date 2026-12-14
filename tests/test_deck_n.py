@@ -1,8 +1,9 @@
 """Proposer v4n (8f N, docs 12.35): plain Basics under 70 damage capped at 2, strong bonus 0.60. Pure, no network."""
+from test_deck_lines import propose
+from test_deck_m import big, cards
+
 from app.services import deck_pokemon as pm
 from app.services import deck_proposals as dp
-from test_deck_m import big, cards
-from test_deck_lines import propose
 
 
 def test_constants():

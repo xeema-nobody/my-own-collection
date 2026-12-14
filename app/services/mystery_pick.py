@@ -5,8 +5,8 @@ reserved by a deck. A booster takes singles and deck cards; a box adds sealed pr
 `extra=True` (editing an accepted product) also allows manual Others items, never another mystery product."""
 import random
 
-from app.services import ownership as own
 from app.services import collection as coll
+from app.services import ownership as own
 
 
 def _stack(source: str, item: dict, card: dict | None, value: int, free: int) -> dict:

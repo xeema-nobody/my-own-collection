@@ -6,13 +6,13 @@ on the entry as `manual_price` (cents, base currency) and `valuation.resolve_ite
 Owning one is a normal collection stack (raw, condition NM), so ownership, places, removal and exits work unchanged."""
 import re
 
+from app.core.time import utcnow
 from app.db.models import CollectionIn, OtherIn
 from app.game import current
 from app.providers.catalog.common import norm
 from app.services import collection as coll
 from app.services import valuation_cache
 from app.services.pricing import PRICE_SCHEMA
-from app.core.time import utcnow
 
 CONDITION = "NM"
 

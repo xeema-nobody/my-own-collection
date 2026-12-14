@@ -1,5 +1,6 @@
 """Step 10B: pure placement helpers (per-copy placements on a stack)."""
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.services import placement as pl
 

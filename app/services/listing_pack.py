@@ -4,11 +4,14 @@ Money is integer cents; a stack without a price gets `price None` + a warning, n
 import csv
 import io
 import zipfile
+
 from bson import ObjectId
 
-from app.services import collection as svc, copies, photos as photos_svc
-from app.services import ownership as own
 from app.core.variants import label as variant_label
+from app.services import collection as svc
+from app.services import copies
+from app.services import ownership as own
+from app.services import photos as photos_svc
 
 VINTED_TITLE_MAX = 100  # Vinted's own limits; truncation is reported as a warning
 VINTED_DESC_MAX = 2000

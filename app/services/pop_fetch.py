@@ -7,6 +7,7 @@ import asyncio
 import logging
 from datetime import datetime
 
+from app.core.time import utcnow
 from app.db.mongo import get_db
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.pop import cgc
@@ -15,7 +16,6 @@ from app.services import jobs
 from app.services.pop_match import match_rows
 from app.services.pricing import tracked_card_ids
 from app.services.sales import store_grade_pop
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 TYPE = "pop_fetch"

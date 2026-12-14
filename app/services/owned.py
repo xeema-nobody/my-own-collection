@@ -2,8 +2,8 @@
 and grade; own collection stacks (slab or raw) and own deck cards both count, sealed products never. Read-only:
 raw finds of the own rows, no valuation, so it is cheap enough to build per request."""
 from app.services import ownership as own
-from app.services.collection_query import grade_str
 from app.services import placement as pl
+from app.services.collection_query import grade_str
 
 
 async def own_index(db) -> dict[str, dict]:

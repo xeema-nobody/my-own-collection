@@ -1,11 +1,12 @@
 """Proposer v4m (8f M, docs 12.33): prints that count, good singles, weak filler, gust spill, power, dual with real hitters. Pure, no network."""
+import test_deck_trainers as tt
+from test_deck_lines import propose, stg1
+from test_deck_proposals import FILLER, atk, card, ev
+
 from app.services import deck_pokemon as pm
 from app.services import deck_proposals as dp
 from app.services import deck_trainers as tr
 from app.services.deck_rules import is_pokemon
-import test_deck_trainers as tt
-from test_deck_lines import propose, stg1
-from test_deck_proposals import FILLER, atk, card, ev
 
 
 def big(sid, n, q, dmg=100, sub=("Basic",), types=("Fire",)):
@@ -145,7 +146,7 @@ def test_casual_has_no_rule_box():
 
 
 # ---- M6 dual -----------------------------------------------------------------------------------------------------------------
-from test_deck_proposals import multi_pool          # noqa: E402
+from test_deck_proposals import multi_pool  # noqa: E402
 
 
 def duals(**kw):

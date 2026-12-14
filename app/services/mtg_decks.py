@@ -8,17 +8,15 @@ import asyncio
 
 from fastapi import HTTPException
 
-from app.game import current, gf
+from app.core.time import utcnow
 from app.db.models import MtgAccept, MtgDeckCardsSet, MtgDeckIn, MtgDeckPatch, MtgProposeIn
+from app.game import current, gf
 from app.services import collection as coll
 from app.services import deck_cards as inv
 from app.services import mtg_card as mc
-from app.services import mtg_deck as k
-from app.services import mtg_deck_rules, mtg_proposals
+from app.services import mtg_deck_rules, mtg_proposals, reservation, sale
 from app.services import ownership as own
-from app.services import reservation, sale
 from app.services.decks import _merge, oid
-from app.core.time import utcnow
 
 FIELDS = ("type_line", "faces", "oracle_text", "color_identity", "keywords", "cmc", "mana_cost", "layout", "power", "toughness")
 NONFOIL = (None, "normal", "nonfoil")

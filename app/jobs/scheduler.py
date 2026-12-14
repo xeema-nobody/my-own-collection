@@ -7,6 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.config import settings
+from app.core.time import utcnow
 from app.db.mongo import get_db
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.services import alerts, jobs
@@ -14,7 +15,6 @@ from app.services.catalog_import import import_catalog
 from app.services.price_fetch import fetch_prices, stalest_owned
 from app.services.refresh import refresh_prices
 from app.services.snapshots import take_all
-from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 

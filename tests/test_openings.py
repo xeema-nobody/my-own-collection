@@ -5,7 +5,8 @@ import pytest
 
 from app.db.models import AlertIn, SealedIn
 from app.main import app
-from app.services import alerts, collection as coll, sealed
+from app.services import alerts, sealed
+from app.services import collection as coll
 from app.services.pricing import store_scraped_points
 from tests.conftest import make_card
 from tests.test_alerts import day, pt

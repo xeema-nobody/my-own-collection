@@ -3,11 +3,10 @@ import httpx
 import pytest
 
 from app.main import app
-from app.services import playtest
 from app.services.deck_rules import analyse
 from app.services.playtest import PlaytestError, act, expand, p_no_basic, start, stats, validate
-from tests.test_decks import inv, new_deck
 from tests.test_deck_rules import e
+from tests.test_decks import inv, new_deck
 
 
 def deck60(basics=8, energy=12):

@@ -4,15 +4,13 @@ Granularity is the stack (see decisions.md). `sale` = {status, listings[], updat
 A sale itself is a `collection_exits` row (services/collection.remove), so sold copies leave the active
 collection but stay in history. Money = integer cents; `asking_base` is the asking price per copy in the
 base currency, frozen when the listing is saved (valuation never needs rates for it)."""
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
-from app.game import gf
 from app.db.models import StackSaleIn
+from app.game import gf
+from app.services import copies, reservation, valuation_cache
 from app.services import ownership as own
-from app.services import copies, reservation
-from app.services import valuation_cache
 from app.services.collection import exit_net, in_game, oid
 from app.services.pricing import get_rates
 

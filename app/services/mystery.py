@@ -15,17 +15,26 @@ from bson import ObjectId
 from fastapi import HTTPException
 
 from app.config import TCG_NAMES
-from app.db.models import CollectionIn, MysteryCreateIn, MysteryPatch, MysteryPick, MysteryProposeIn, MysterySettings, OtherIn
+from app.core.ids import to_oid
+from app.core.time import utcnow
+from app.db.models import (
+    CollectionIn,
+    MysteryCreateIn,
+    MysteryPatch,
+    MysteryPick,
+    MysteryProposeIn,
+    MysterySettings,
+    OtherIn,
+)
 from app.game import current, gf, stamp
 from app.services import collection as coll
-from app.services import copies as copies_svc, deck_cards, others, placement, valuation_cache
-from app.services import origins as og
+from app.services import copies as copies_svc
+from app.services import deck_cards, others, placement, valuation_cache
 from app.services import mystery_pick as mp
+from app.services import origins as og
 from app.services import photos as photos_svc
 from app.services.listing_pack import with_footer
 from app.services.publish_queue import ACTIVE
-from app.core.time import utcnow
-from app.core.ids import to_oid
 
 CONFIG_ID = "mystery"
 CATEGORY = "Trading card lots"

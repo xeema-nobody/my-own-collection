@@ -2,7 +2,15 @@
 We never defeat a wall: a blocked page degrades to link-only."""
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.grading.base import (
-    BLOCKED, FOUND, NOT_FOUND, RESTART_HINT, UNAVAILABLE, CertInfo, clean_cert, now)
+    BLOCKED,
+    FOUND,
+    NOT_FOUND,
+    RESTART_HINT,
+    UNAVAILABLE,
+    CertInfo,
+    clean_cert,
+    now,
+)
 
 
 class FetchedProvider:
@@ -27,7 +35,7 @@ class FetchedProvider:
         try:
             sites = await self.client.sites()
         except FetcherUnavailable:
-            return self._fail(cert, UNAVAILABLE, f"fetcher is not running: scripts/fetcher.sh start")
+            return self._fail(cert, UNAVAILABLE, "fetcher is not running: scripts/fetcher.sh start")
         if self.site not in sites:
             return self._fail(cert, UNAVAILABLE, f"fetcher has no '{self.site}' site; {RESTART_HINT}")
         try:

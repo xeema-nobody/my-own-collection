@@ -1,8 +1,8 @@
-from fastapi import Depends, APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_game, get_db
-from app.game import current
+from app.api.deps import get_db, get_game
 from app.db.models import SealedIn
+from app.game import current
 from app.services import sealed as svc
 
 router = APIRouter(prefix="/api/sealed", tags=["sealed"], dependencies=[Depends(get_game)])

@@ -3,16 +3,16 @@ Pure, no network."""
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-
-from app.services import deck_pokemon as pm
-from app.services import deck_proposals as dp
-from app.services import deck_trainers as tr
-from app.services.decks import _analyse as ev_odds
-from app.services.deck_rules import is_pokemon, stage
 from test_deck_energy import en
 from test_deck_lines import check_lines, good, propose, stg1, stg2
 from test_deck_proposals import FILLER, atk, card, ev
 from test_deck_trainers import pk, tcard, view
+
+from app.services import deck_pokemon as pm
+from app.services import deck_proposals as dp
+from app.services import deck_trainers as tr
+from app.services.deck_rules import is_pokemon
+from app.services.decks import _analyse as ev_odds
 
 NOTHING = "If your opponent doesn't have exactly 3 or 4 Prize cards remaining, this attack does nothing."
 CHAIN = "You can use this attack only if this Pokémon used Stun Needle during your last turn."

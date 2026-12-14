@@ -21,7 +21,13 @@ from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 from app.config import settings
 from app.providers.ocr import cardgeom
 from app.providers.ocr.base import CardFields, ImageError, OcrLine, OcrUnavailable
-from app.providers.ocr.fields import parse_hp, parse_mtg_number, parse_mtg_set_code, parse_number, parse_set_code
+from app.providers.ocr.fields import (
+    parse_hp,
+    parse_mtg_number,
+    parse_mtg_set_code,
+    parse_number,
+    parse_set_code,
+)
 
 log = logging.getLogger(__name__)
 Image.MAX_IMAGE_PIXELS = 40_000_000  # decompression-bomb guard (Pillow raises above 2x this)

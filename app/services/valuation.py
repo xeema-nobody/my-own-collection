@@ -16,10 +16,10 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 
 from app.config import settings
+from app.core.time import utcnow
 from app.services.fx import convert
 from app.services.price_matrix import _BUCKET, _COMPANY
-from app.services.pricing import grade_slot, price_entry, price_for
-from app.core.time import utcnow
+from app.services.pricing import price_entry, price_for
 
 NO_SALES_SOURCES = ("manual",)  # raw sales from scrapers have unknown condition -> only manual counts
 

@@ -5,9 +5,8 @@ import httpx
 import pytest
 
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
-from app.providers.price import get_provider, registry
-from app.providers.price import altxyz, cardmarket, pricecharting
-from app.providers.price.base import grade_from_title, parse_money, sold_points, Sale
+from app.providers.price import altxyz, cardmarket, get_provider, pricecharting, registry
+from app.providers.price.base import Sale, grade_from_title, parse_money, sold_points
 from app.providers.price.match import pick
 
 FX = Path(__file__).parent / "fixtures"
@@ -449,8 +448,8 @@ def test_cm_search_single_token_codes_are_unchanged():
 
 
 def test_alt_picked_print_matches_only_its_own_tiles_and_adds_words_to_the_search():
-    from app.providers.price.altxyz import search_url, tile_matches
     from app.core.variants import title_variant
+    from app.providers.price.altxyz import search_url, tile_matches
     card = {"name": "Raichu", "number": "56", "language": "en", "set": {"name": "Ascended Heroes"}}
     base = {"number": "56", "name": "Raichu", "title": "2026 Pokemon Ascended Heroes #56 Raichu PSA 10"}
     ball = {**base, "title": "2026 Pokemon Ascended Heroes #56 Raichu Poke Ball Pattern PSA 10"}

@@ -5,6 +5,7 @@ from statistics import mean
 
 from app.config import settings
 from app.core.time import utcnow
+from app.core.variants import effective_variants, row_variant_filter
 from app.game import current
 from app.services import valuation_cache
 from app.services.collection import _out
@@ -12,7 +13,6 @@ from app.services.fx import convert, rates_to_base
 from app.services.price_matrix import build_matrix, value_of
 from app.services.search import build_query, exclude_sealed, find_page
 from app.services.sets import language_filter, sets_with_stats
-from app.core.variants import effective_variants, row_variant_filter
 
 HIDDEN_CARD_FIELDS = ("search_text", "name_norm", "number_sort")
 
