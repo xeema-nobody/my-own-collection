@@ -111,6 +111,8 @@ async def init_indexes() -> None:
                                        partialFilterExpression={"key": {"$type": "string"}})
     await db.fx_rates.create_index([("date", 1), ("base", 1), ("quote", 1)], unique=True)
     await db.jobs.create_index([("started_at", DESCENDING)])
+    # Step 24D: finished job rows expire after 90 days (running rows have no finished_at and are never touched)
+    await db.jobs.create_index([("finished_at", ASCENDING)], expireAfterSeconds=90 * 86400, name="jobs_finished_ttl")
     # Orphans must be closed before the unique index can build over existing `running` rows.
     await jobs.mark_orphans(db)
     await db.jobs.create_index([("type", ASCENDING)], unique=True, name="jobs_one_running_per_type",

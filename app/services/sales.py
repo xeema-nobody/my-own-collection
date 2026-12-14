@@ -24,9 +24,9 @@ async def store_sales(db, card_id: str, sales: list[Sale]) -> int:
     ops = [UpdateOne(
         {"card_id": card_id, "source": s.source, "listing_id": s.listing_id},
         {"$set": {"variant": s.variant, "grade_key": s.grade_key, "price": s.price, "currency": s.currency,
-                  "title": s.title, "sold_at": _utc(s.sold_on), "kind": "sold", "created_by": "scraper",
-                  "fetched_at": now},
-         "$setOnInsert": {"first_seen": now}}, upsert=True) for s in sales]
+                  "title": s.title, "sold_at": _utc(s.sold_on), "kind": "sold", "created_by": "scraper"},
+         # Step 24D: no timestamp in $set, so a re-scrape of an unchanged sale is a no-op write (nothing reads fetched_at back)
+         "$setOnInsert": {"first_seen": now, "fetched_at": now}}, upsert=True) for s in sales]
     res = await db.sales.bulk_write(ops, ordered=False)
     valuation_cache.bump()
     return res.upserted_count

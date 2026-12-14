@@ -61,3 +61,9 @@ async def test_price_observation_key_unique(db):
     with pytest.raises(DuplicateKeyError):
         await db.prices.insert_one(dict(p))
     await db.prices.insert_one({**p, "observed_on": "2026-10-29"})
+
+
+async def test_finished_jobs_expire_after_90_days_running_ones_never(db):
+    info = await db.jobs.index_information()
+    assert info["jobs_finished_ttl"]["expireAfterSeconds"] == 90 * 86400
+    assert info["jobs_finished_ttl"]["key"] == [("finished_at", 1)]

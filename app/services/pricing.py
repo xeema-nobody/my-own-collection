@@ -66,7 +66,8 @@ def best_base(latest: dict, rates: dict) -> int | None:
 def _obs_op(card_id: str, p: dict, observed_on: str) -> UpdateOne:
     body = {k: v for k, v in p.items() if k not in ("source", "variant", "kind", "grade_key")}
     return UpdateOne(point_key(card_id, p, observed_on),
-                     {"$set": body, "$unset": {"seed": ""}, "$currentDate": {"fetched_at": True}},
+                     # Step 24D: fetched_at only on insert, so re-fetching an unchanged point the same day writes nothing
+                     {"$set": body, "$unset": {"seed": ""}, "$setOnInsert": {"fetched_at": datetime.now(timezone.utc)}},
                      upsert=True)
 
 
