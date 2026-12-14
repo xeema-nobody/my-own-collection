@@ -1,8 +1,9 @@
 """Top movers: each owned item valued now vs `days` ago with the same resolver as the collection
 screens (graded-aware, sold-based). Past value = observation log + sales as of that date."""
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from app.services.collection import valuate
+from app.core.time import utcnow
 
 
 def comparable(old: dict, new: dict) -> bool:
@@ -13,7 +14,7 @@ def comparable(old: dict, new: dict) -> bool:
 
 
 async def movers(db, days: int = 7, limit: int = 5) -> dict:
-    past = datetime.now(timezone.utc) - timedelta(days=days)
+    past = utcnow() - timedelta(days=days)
     old = {v["item"]["_id"]: v for v in await valuate(db, as_of=past)}
     res = []
     for new in await valuate(db):

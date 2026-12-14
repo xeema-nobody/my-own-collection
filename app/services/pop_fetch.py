@@ -5,7 +5,7 @@ see `pop_queue`). Both end in `ingest_rows`: rows -> match to our cards of the s
 not part of the daily update (census changes monthly). Pop is an override of the PriceCharting number, never a requirement."""
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 
 from app.db.mongo import get_db
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
@@ -15,6 +15,7 @@ from app.services import jobs
 from app.services.pop_match import match_rows
 from app.services.pricing import tracked_card_ids
 from app.services.sales import store_grade_pop
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 TYPE = "pop_fetch"
@@ -62,7 +63,7 @@ async def get_mapping(db, grader: str, set_ext_id: str) -> dict | None:
 
 async def save_mapping(db, grader: str, set_doc: dict, url: str, confirmed: bool, name: str | None = None) -> dict:
     doc = {"_id": f"{grader}|{set_doc['external_id']}", "grader": grader, "set_id": set_doc["external_id"], "url": url,
-           "name": name, "confirmed": confirmed, "updated_at": datetime.now(timezone.utc)}
+           "name": name, "confirmed": confirmed, "updated_at": utcnow()}
     await db.grader_sets.replace_one({"_id": doc["_id"]}, doc, upsert=True)
     return doc
 

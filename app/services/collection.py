@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -15,6 +15,8 @@ from app.providers.price import registry
 from app.services import valuation_cache
 from app.services.pricing import get_rates, latest_as_of
 from app.services.valuation import grade_key, resolve_item, spread  # noqa: F401 - grade_key re-exported
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 
 PRESENT_FIELDS = ("value", "estimated", "price_kind", "source", "match", "grade_key_used", "thin",
@@ -66,7 +68,7 @@ async def add(db, i: CollectionIn, origins: list[dict] | None = None) -> dict:
 async def _add(db, i: CollectionIn, origins: list[dict] | None = None) -> dict:
     if not await db.cards.find_one({"_id": i.card_id}, {"_id": 1}):
         raise HTTPException(404, "card not found")
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     key = stack_key(i)
     existing = await db.collection_items.find_one({"stack_key": key})
     if i.grading and i.grading.cert_number:
@@ -113,10 +115,7 @@ def _out(d: dict) -> dict:
 
 
 def oid(id_: str) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "item not found")
+    return to_oid(id_, lambda: HTTPException(404, "item not found"))
 
 
 def _comparable(best: dict, sources: dict) -> dict[str, int | None]:
@@ -137,7 +136,7 @@ async def compare_card(db, card_id: str, grading: dict | None = None, variant: s
     card = await db.cards.find_one({"_id": card_id})
     if not card:
         return None
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     sales = [s async for s in db.sales.find({"card_id": card_id, "variant": None, "sold_at": {
         "$gte": now - timedelta(days=settings.sold_window_days), "$lte": now}})]
     it = {"card_id": card_id, "quantity": 1, "variant": variant, "grading": grading}
@@ -210,7 +209,7 @@ async def valuate_items(db, items: list[dict], as_of: datetime | None = None) ->
     rates = await get_rates(db)
     ids = list({i["card_id"] for i in items})
     cards = {c["_id"]: c async for c in db.cards.find({"_id": {"$in": ids}})}
-    now = as_of or datetime.now(timezone.utc)
+    now = as_of or utcnow()
     if as_of:
         past = await latest_as_of(db, ids, as_of.strftime("%Y-%m-%d"))
         cards = {i: {**c, "latest_price": past.get(i, {})} for i, c in cards.items()}
@@ -301,8 +300,8 @@ async def set_copy_condition(db, item_id: str, copy: int, condition: str) -> dic
         cc.pop(str(copy), None)
     else:
         cc[str(copy)] = condition
-    upd = {"$set": {"copy_conditions": cc, "updated_at": datetime.now(timezone.utc)}} if cc else \
-          {"$unset": {"copy_conditions": ""}, "$set": {"updated_at": datetime.now(timezone.utc)}}
+    upd = {"$set": {"copy_conditions": cc, "updated_at": utcnow()}} if cc else \
+          {"$unset": {"copy_conditions": ""}, "$set": {"updated_at": utcnow()}}
     await db.collection_items.update_one({"_id": it["_id"]}, upd)
     return _out(await db.collection_items.find_one({"_id": it["_id"]}))
 
@@ -344,7 +343,7 @@ async def remove(db, item_id: str, quantity: int = 1, reason: str = "removed", p
         qty = min(quantity, it["quantity"])
         removed = set(range(it["quantity"] - qty + 1, it["quantity"] + 1))
     await reservation.guard_reserved(db, item_id, it["quantity"] - qty)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     sold = reason == "sold"
     day = date.isoformat() if date else now.date().isoformat()
     listings = [l for l in copy_svc.listings_all(it) if l["copy"] in removed]   # the leaving copies' listings

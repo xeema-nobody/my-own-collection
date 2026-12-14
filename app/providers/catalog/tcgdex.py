@@ -10,7 +10,6 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import AsyncIterator
 
 import httpx
@@ -19,6 +18,7 @@ from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait
 from app.config import settings
 from app.providers.catalog.common import _date, _num_sort, norm
 from app.providers.catalog.pokemontcg import IncompletePage
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 CONCURRENCY = 8
@@ -152,7 +152,7 @@ def map_card(c: dict, set_id: str, set_doc: dict, lang: str = "en", name_en: str
                 "logo_url": set_doc.get("logo_url"), "symbol_url": set_doc.get("symbol_url")},
         "images": {"small": _asset(img, "low.webp"), "large": _asset(img, "high.webp")} if img else {},
         "variants": variants, "language": lang, "external_ids": {"tcgplayer_url": None, "cardmarket_url": None},
-        "updated_at": datetime.now(timezone.utc),
+        "updated_at": utcnow(),
     }
     doc["search_text"] = norm(" ".join(filter(None, [
         name, name_en, set_doc.get("name"), number, f"{number}/{set_doc.get('printed_total')}",

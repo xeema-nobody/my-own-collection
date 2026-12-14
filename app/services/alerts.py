@@ -7,7 +7,7 @@ State machine per rule: condition true while `triggered` is false -> one event, 
 condition false -> re-armed. Condition unknown (unpriced, estimated, wrong kind, not comparable)
 leaves the state alone. The flip is one atomic update, so repeated or concurrent runs never double-fire."""
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -19,6 +19,7 @@ from app.db.models import AlertIn, AlertPatch
 from app.services.collection import row_kind as coll_row_kind, oid, valuate, valuate_wishlist
 from app.services import ownership as own
 from app.services.movers import comparable
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ async def evaluate(db, vals: list[dict] | None = None) -> int:
     rules = await db.alerts.find(gf(enabled=True)).to_list(None)
     if not rules:
         return 0
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     vals = await valuate(db) if vals is None else vals
     if any(r["scope"] in ("stack", "card") for r in rules):   # sealed stacks can carry stack / card rules
         vals = [*vals, *await valuate(db, kind="sealed")]
@@ -149,7 +150,7 @@ async def prune_events(db, now: datetime | None = None, keep_days: int | None = 
     days = settings.alert_events_keep_days if keep_days is None else keep_days
     if days <= 0:
         return 0
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+    cutoff = (now or utcnow()) - timedelta(days=days)
     return (await db.alert_events.delete_many({"read": True, "fired_at": {"$lt": cutoff}})).deleted_count
 
 
@@ -157,7 +158,7 @@ async def notify_system(db, key: str, text: str) -> bool:
     """Inbox item for an operational problem; `key` dedupes (e.g. 'fetch_skipped:2026-10-28')."""
     try:
         await db.alert_events.insert_one(stamp({"type": "system", "key": key, "rule": text, "name": None, "card_id": None,
-                                          "fired_at": datetime.now(timezone.utc), "read": False}))
+                                          "fired_at": utcnow(), "read": False}))
     except DuplicateKeyError:
         return False
     return True
@@ -192,7 +193,7 @@ async def _label(db, body: AlertIn) -> tuple[str | None, str | None]:
 async def create(db, body: AlertIn) -> dict:
     label, card_id = await _label(db, body)
     doc = {"game": current(), **body.model_dump(), "card_id": card_id, "label": label, "triggered": False, "last_value": None,
-           "last_pct": None, "last_eval": None, "created_at": datetime.now(timezone.utc)}
+           "last_pct": None, "last_eval": None, "created_at": utcnow()}
     r = await db.alerts.insert_one(doc)
     return _out({**doc, "_id": r.inserted_id})
 

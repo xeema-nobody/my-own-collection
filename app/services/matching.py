@@ -4,12 +4,12 @@ A `user` match always wins; `auto` matches (adapter resolved unambiguously) just
 Pending candidates (needs_match) are kept alongside so the UI can offer a picker."""
 import re
 from dataclasses import asdict
-from datetime import datetime, timezone
 from urllib.parse import unquote, urlparse
 
 from pymongo.errors import DuplicateKeyError
 
 from app.providers.price.base import AdapterResult
+from app.core.time import utcnow
 
 # source -> (hosts, product path marker). Same hosts as the fetcher whitelist (fetcher/sites.py).
 MATCHABLE: dict[str, tuple[tuple[str, ...], str]] = {
@@ -76,7 +76,7 @@ async def confirm(db, card_id: str, source: str, url: str) -> dict:
     await db.product_matches.update_one(
         {"_id": _key(card_id, source)},
         {"$set": {"card_id": card_id, "source": source, "url": url, "confirmed_by": "user", "title": title,
-                  "candidates": [], "updated_at": datetime.now(timezone.utc)}}, upsert=True)
+                  "candidates": [], "updated_at": utcnow()}}, upsert=True)
     return _out(await db.product_matches.find_one({"_id": _key(card_id, source)}))
 
 
@@ -92,7 +92,7 @@ async def record_result(db, card_id: str, source: str, result: AdapterResult) ->
     matter; a user-confirmed url is never replaced."""
     if source not in MATCHABLE or result.status not in ("ok", "needs_match"):
         return
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     if result.status == "needs_match":
         await db.product_matches.update_one(
             {"_id": _key(card_id, source)},
@@ -118,7 +118,7 @@ async def record_variants(db, card_id: str, source: str, variants: dict[str, str
         return
     await db.product_matches.update_one(
         {"_id": _key(card_id, source)},
-        {"$set": {"card_id": card_id, "source": source, "variants": variants, "variants_checked_at": datetime.now(timezone.utc)},
+        {"$set": {"card_id": card_id, "source": source, "variants": variants, "variants_checked_at": utcnow()},
          "$setOnInsert": {"url": None, "confirmed_by": None, "candidates": []}}, upsert=True)
     # the card keeps what was found (the catalog import only $sets its own fields) so the pickers can list it
     if variants:

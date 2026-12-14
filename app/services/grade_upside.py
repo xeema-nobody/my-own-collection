@@ -5,11 +5,12 @@ graded item, so sold / market / bucket / lower-grade rules are the ones in prici
 (base currency); a grade with no graded price is None (never the raw price, never 0).
 Net = graded price - raw price of one copy - grading fee; per copy (quantity is not applied).
 `worth` = net at grade 9 >= min net (a raw NM card rarely comes back a 10)."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from app.config import settings
 from app.services.pricing import get_rates
 from app.services.valuation import resolve_item
+from app.core.time import utcnow
 
 GRADES = (8, 9, 10)
 COMPANIES = ("PSA", "BGS", "CGC")
@@ -52,7 +53,7 @@ def _pop(card: dict | None, company: str) -> dict:
 def project(card: dict | None, item: dict, raw_unit: int | None, rates: dict, sales: list[dict], company: str,
             fee: int, min_net: int, now: datetime | None = None) -> dict:
     """Pure: the `grade_upside` block of one stack."""
-    now = now or datetime.now(timezone.utc)
+    now = now or utcnow()
     cells = {str(g): (_cell(card, item, company, g, rates, sales, now, raw_unit, fee) if card else None)
              for g in GRADES}
     nets = [c["net"] for c in cells.values() if c and c["net"] is not None]
@@ -75,7 +76,7 @@ async def annotate(db, rows: list[dict], company: str | None = None, fee: int | 
     company = company or settings.grading_default_company
     fee = settings.grading_fee_cents if fee is None else fee
     min_net = settings.grading_min_net_cents if min_net is None else min_net
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     rates = await get_rates(db)
     ids = list({r["item"]["card_id"] for r in rows})
     since = now - timedelta(days=settings.sold_window_days)

@@ -3,12 +3,14 @@ covers them. A photo belongs to the stack and to one copy of it (`copy` 1..quant
 two copies of the same card keep their own pictures behind one list row. EXIF is applied then dropped (no GPS)."""
 import asyncio
 import io
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from bson import Binary, ObjectId
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config import settings
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 KINDS = ("front", "back", "corner", "surface", "slab_front", "slab_back", "other")
 Image.MAX_IMAGE_PIXELS = 40_000_000
@@ -52,10 +54,7 @@ def compress(raw: bytes) -> tuple[bytes, bytes, int, int]:
 
 
 def _oid(value: str, what: str = "photo") -> ObjectId:
-    try:
-        return ObjectId(value)
-    except Exception:
-        raise PhotoError(404, f"{what} not found")
+    return to_oid(value, lambda: PhotoError(404, f"{what} not found"))
 
 
 def _meta(d: dict) -> dict:
@@ -108,7 +107,7 @@ async def add(db, stack_id: str, raw: bytes, kind: str = "other", copy: int | No
     first = last is None
     doc = {"stack_id": stack_id, "kind": kind, "copy": copy, "cover": first, "order": 0 if first else last["order"] + 1,
            "data": Binary(full), "thumb": Binary(thumb), "w": w, "h": h, "bytes": len(full) + len(thumb),
-           "created_at": datetime.now(timezone.utc)}
+           "created_at": utcnow()}
     res = await db.photos.insert_one(doc)
     return _meta({**doc, "_id": res.inserted_id})
 
@@ -209,6 +208,6 @@ async def stats(db) -> dict:
 
 async def scan_stack_ok(db, stack_id: str) -> bool:
     """The phone may add photos only to a stack it just scanned (recent, not undone add event)."""
-    since = datetime.now(timezone.utc) - timedelta(days=settings.scan_event_keep_days)
+    since = utcnow() - timedelta(days=settings.scan_event_keep_days)
     return bool(await db.scan_events.find_one(
         {"stack_id": stack_id, "kind": {"$in": ["add", None]}, "undone": {"$ne": True}, "at": {"$gte": since}}, {"_id": 1}))

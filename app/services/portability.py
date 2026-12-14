@@ -2,7 +2,7 @@
 import csv
 import io
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 
 from pydantic import ValidationError
 
@@ -12,6 +12,7 @@ from app.services import acquisition
 from app.services import copies as copies_svc
 from app.services import slab
 from app.services.collection import stack_key
+from app.core.time import utcnow
 
 FORMAT, VERSION = "moc-collection", 1
 MAX_ROWS = 20000
@@ -42,7 +43,7 @@ async def export_items(db) -> list[dict]:
 
 def to_json(items: list[dict]) -> str:
     return json.dumps({"format": FORMAT, "version": VERSION,
-                       "exported_at": datetime.now(timezone.utc).isoformat(), "items": items},
+                       "exported_at": utcnow().isoformat(), "items": items},
                       ensure_ascii=False, indent=1)
 
 
@@ -128,7 +129,7 @@ def parse(raw: bytes, fmt: str) -> list[dict]:
 async def import_items(db, rows: list[dict], mode: str = "set") -> dict:
     """`set`: quantity is overwritten, so re-importing a file is a no-op. `add`: quantity is added."""
     res = {"created": 0, "updated": 0, "errors": []}
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     known = {c["_id"] async for c in db.cards.find(
         {"_id": {"$in": list({r["card_id"] for r in rows if isinstance(r, dict)
                               and isinstance(r.get("card_id"), str)})}}, {"_id": 1})}

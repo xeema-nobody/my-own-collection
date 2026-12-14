@@ -2,7 +2,7 @@
 the search page is filtered to tiles with the card's number, set and rarity.
 Last verified against tests/fixtures: 2026-10-27."""
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup
@@ -15,6 +15,7 @@ from app.providers.price.match import (
     PROMO_PREFIXES, STAR, _tokens, language_of, norm, promo_number, same_number, search_name, strip_variant)
 from app.providers.price.resolve import safe_fetch
 from app.services.variants import SEARCH_WORDS, title_variant
+from app.core.time import utcnow
 
 SOURCE = "altxyz"
 BASE = "https://alt.xyz"
@@ -131,7 +132,7 @@ class AltXyzProvider:
     async def fetch(self, card: dict, client: FetcherClient, known_url: str | None = None,
                     today: date | None = None) -> AdapterResult:
         url = known_url or search_url(card)
-        today = today or datetime.now(timezone.utc).date()
+        today = today or utcnow().date()
         cutoff = today - timedelta(days=settings.altxyz_max_age_days)
         sales: list[Sale] = []
         seen: set[str] = set()

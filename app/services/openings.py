@@ -5,7 +5,6 @@ stores one `openings` doc and optionally adds the pulled cards. The link product
 opening (`pulls`), not on the collection stack: pulled copies merge into existing stacks by stack_key.
 D8: pulled cards carry no cost (acquisition 'pulled', price None) so they stay out of P/L but count in value.
 Never auto-adds: every pull is an explicit request."""
-from datetime import datetime, timezone
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -17,13 +16,12 @@ from app.services import collection as coll
 from app.services import origins as og
 from app.services import ownership as own
 from app.services.pricing import get_rates
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 
 def _oid(id_: str) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "opening not found")
+    return to_oid(id_, lambda: HTTPException(404, "opening not found"))
 
 
 def _out(d: dict) -> dict:
@@ -72,7 +70,7 @@ async def open_product(db, item_id: str, body: OpenIn) -> dict:
         raise HTTPException(400, "only a sealed product can be opened")
     await _check_pulls(db, body.pulled) if body.pulled else None
     qty = min(body.quantity, it["quantity"])
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     day = (body.date or now.date()).isoformat()
     op = {"_id": ObjectId(), "game": current(), "card_id": it["card_id"], "name": card.get("name") or it["card_id"], "quantity": qty,
           "date": day, "note": body.note, "extras": body.extras,

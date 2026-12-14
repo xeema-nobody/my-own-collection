@@ -14,6 +14,7 @@ from app.services.catalog_import import import_catalog
 from app.services.price_fetch import fetch_prices, stalest_owned
 from app.services.refresh import refresh_prices
 from app.services.snapshots import take_all
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ async def _fetch(trigger: str):
         await client.status()
     except FetcherUnavailable as e:
         await jobs.record_skipped(db, "price_fetch", trigger, str(e))
-        await alerts.notify_system(db, f"fetch_skipped:{datetime.now(timezone.utc):%Y-%m-%d}",
+        await alerts.notify_system(db, f"fetch_skipped:{utcnow():%Y-%m-%d}",
                                    f"Scheduled fetch skipped: fetcher not running ({e})")
         return
     cards = await stalest_owned(db, settings.scheduler_fetch_cap, settings.scheduler_fetch_wishlist)
@@ -102,7 +103,7 @@ async def overdue(db, now: datetime) -> list[str]:
     return out
 
 
-async def catch_up(db, now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+async def catch_up(db, now: Callable[[], datetime] = lambda: utcnow(),
                    runners: dict | None = None) -> list[str]:
     """Runs each overdue task once, sequentially. Returns the names attempted."""
     todo = await overdue(db, now())

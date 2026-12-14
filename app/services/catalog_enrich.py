@@ -6,11 +6,11 @@ else (never prices, ids, images, rarity). Idempotent and resumable: a card that 
 provider talks to the network.
 """
 import logging
-from datetime import datetime, timezone
 
 from app.db.mongo import get_db
 from app.providers.catalog.pokemontcg import IncompletePage
 from app.services import jobs, valuation_cache
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 SCOPES = ("deck", "collection", "all")
@@ -59,7 +59,7 @@ async def enrich(scope: str = "deck", provider=None, sets: list[str] | None = No
                     async for number, fields in provider.deck_fields_for(sid, numbers):
                         r = await db.cards.update_many({"tcg": "pokemon", "language": {"$ne": "ja"}, "set.id": sid, "number": number,
                                                         "attacks": {"$exists": False}},
-                                                       {"$set": {**fields, "deck_data_at": datetime.now(timezone.utc)}})
+                                                       {"$set": {**fields, "deck_data_at": utcnow()}})
                         stats["updated"] += r.modified_count
                         seen += 1
                 except IncompletePage:

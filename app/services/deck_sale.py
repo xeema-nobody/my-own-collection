@@ -6,7 +6,7 @@ decks' reserved cards (Deck cards stacks shrink, the deck is deleted) and writes
 fees, shipping, realised). Deck cards carry no cost, so realised = price - fees - shipping. Money = integer cents."""
 import math
 import random
-from datetime import datetime, timezone
+from datetime import datetime
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -18,6 +18,8 @@ from app.services import origins as og
 from app.services import ownership as own
 from app.services import photos as photos_svc
 from app.services.listing_pack import with_footer
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 OPEN = ("draft", "queued", "listed")
 DEFAULT_CATEGORY = "Card decks"
@@ -27,10 +29,7 @@ TITLE_MAX = 100
 
 
 def oid(id_: str) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "listing not found")
+    return to_oid(id_, lambda: HTTPException(404, "listing not found"))
 
 
 # ---- settings -------------------------------------------------------------------------------------------------------
@@ -181,7 +180,7 @@ async def create(db, i: DeckListingIn) -> dict:
     g = await draft(db, i.kind, i.deck_ids, i.level, i.discount_pct)   # validates counts and readiness first
     if i.deck_ids:
         await _busy(db, i.deck_ids)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     doc = {"game": current(), "kind": i.kind, "deck_ids": i.deck_ids, "level": i.level, "discount_pct": i.discount_pct, "title": g["title"],
            "description": g["description"], "price": g["price"], "currency": "EUR", "category": DEFAULT_CATEGORY,
            "parcel": "medium", "condition": "Good", "state": "draft", "url": None, "created_at": now, "updated_at": now}
@@ -213,7 +212,7 @@ async def patch(db, id_: str, p: DeckListingPatch) -> dict:
         raise HTTPException(422, "discount applies to bundles only")
     if d["state"] == "queued" and set(upd) - {"url"}:
         raise HTTPException(409, "cancel the Vinted queue entry first")
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     await db.deck_listings.update_one({"_id": d["_id"]}, {"$set": upd})
     return await get(db, id_)
 
@@ -225,7 +224,7 @@ async def redraft(db, id_: str) -> dict:
         raise HTTPException(409, "only a draft can be redrafted")
     g = await draft(db, d["kind"], d["deck_ids"], d.get("level"), d.get("discount_pct", 10))
     await db.deck_listings.update_one({"_id": d["_id"]}, {"$set": {
-        "title": g["title"], "description": g["description"], "price": g["price"], "updated_at": datetime.now(timezone.utc)}})
+        "title": g["title"], "description": g["description"], "price": g["price"], "updated_at": utcnow()}})
     return {**await get(db, id_), "suggestion": g["suggestion"]}
 
 
@@ -287,7 +286,7 @@ async def sell(db, id_: str, b: DeckSellIn) -> dict:
     for sid, n in consume.items():
         if sid not in stacks or stacks[sid]["quantity"] < n:
             raise HTTPException(409, "deck cards are missing from the inventory: nothing was sold")
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     day = (b.date or now.date()).isoformat()
     await db.deck_exits.insert_one({
         "game": current(), "listing_id": id_, "kind": d["kind"], "title": d["title"], "decks": snaps, "price": b.price, "currency": b.currency,

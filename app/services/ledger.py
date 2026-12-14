@@ -15,6 +15,7 @@ from app.services import collection as coll
 from app.services import deck_cards, purchases
 from app.services import origins as og
 from app.services import sale
+from app.core.ids import parse_oid
 
 LINES = ("opening", "bundle", "item")
 EMPTY_COPIES = {"total": 0, "held_own": 0, "held_selling": 0, "held_deck": 0, "held_mystery": 0, "sold": 0, "given": 0, "other": 0}
@@ -182,12 +183,7 @@ async def _lines(db) -> tuple[dict, dict]:
     return out, detail
 
 
-def _oid(i):
-    from bson import ObjectId
-    try:
-        return ObjectId(i)
-    except Exception:  # noqa: BLE001
-        return None
+_oid = parse_oid
 
 
 def _keep(ln: dict, kind: str | None, status: str | None, since: str | None, until: str | None, q: str | None) -> bool:

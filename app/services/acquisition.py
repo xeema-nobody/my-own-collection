@@ -3,12 +3,12 @@
 Cost model: `acquired.price` is cents PER COPY, stack cost = price x quantity. Mixed costs in one stack
 are held as the weighted average. Missing price = unknown (never 0); 0 = known free (pulled, gift).
 """
-from datetime import datetime, timezone
 
 from bson import ObjectId
 
 from app.services import valuation_cache
 from app.db.models import Acquired
+from app.core.time import utcnow
 
 TYPES = ("purchased", "pulled", "traded", "gift", "other")
 FIELDS = ("type", "price", "currency", "date", "source", "bundle_id")
@@ -58,7 +58,7 @@ def weighted_merge(old: dict | None, new: dict | None, qty_old: int, qty_new: in
 async def log_edit(db, item: dict, action: str, before: dict | None, after: dict | None) -> None:
     await db.collection_edits.insert_one({
         "item_id": str(item["_id"]), "stack_key": item.get("stack_key"), "card_id": item.get("card_id"),
-        "at": datetime.now(timezone.utc), "action": action, "before": before, "after": after})
+        "at": utcnow(), "action": action, "before": before, "after": after})
 
 
 async def apply_patch(db, oid: ObjectId, patch: dict, action: str = "edit") -> dict | None:
@@ -70,7 +70,7 @@ async def apply_patch(db, oid: ObjectId, patch: dict, action: str = "edit") -> d
     after = merge_acquired(item.get("acquired"), patch)
     if after != before:
         await db.collection_items.update_one(
-            {"_id": oid}, {"$set": {"acquired": after, "updated_at": datetime.now(timezone.utc)}})
+            {"_id": oid}, {"$set": {"acquired": after, "updated_at": utcnow()}})
         valuation_cache.bump()
         await log_edit(db, item, action, before, after)
     return await db.collection_items.find_one({"_id": oid})
@@ -111,7 +111,7 @@ async def restore(db, oid: ObjectId, edit_id: str) -> dict | None:
     cur = norm(item.get("acquired"))
     if cur != e["before"]:
         await db.collection_items.update_one(
-            {"_id": oid}, {"$set": {"acquired": e["before"], "updated_at": datetime.now(timezone.utc)}})
+            {"_id": oid}, {"$set": {"acquired": e["before"], "updated_at": utcnow()}})
         valuation_cache.bump()
         await log_edit(db, item, "restore", cur, e["before"])
     return await db.collection_items.find_one({"_id": oid})

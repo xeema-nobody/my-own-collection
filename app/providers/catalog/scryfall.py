@@ -12,7 +12,6 @@ import tempfile
 import time
 import zlib
 from collections import defaultdict
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -21,6 +20,7 @@ from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait
 
 from app.config import settings
 from app.providers.catalog.common import _date, _num_sort, norm
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 UA = "my-own-collection/1.0 (personal collection manager)"
@@ -114,7 +114,7 @@ def map_card(c: dict, card_id: str | None = None) -> dict:
                 "ptcgo_code": code.upper(), "logo_url": None, "symbol_url": None},
         "images": _face_image(c), "variants": variants, "language": "en",
         "external_ids": {"tcgplayer_url": buy.get("tcgplayer"), "cardmarket_url": buy.get("cardmarket")},
-        "updated_at": datetime.now(timezone.utc),
+        "updated_at": utcnow(),
     }
     doc["search_text"] = norm(" ".join(filter(None, [
         c["name"], c.get("set_name"), code, number, " ".join(doc["types"]), " ".join(subtypes), primary,

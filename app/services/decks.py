@@ -6,7 +6,6 @@ split across decks. Rules and the cohesion report live in `deck_rules` (pure).""
 import asyncio
 import random
 import zlib
-from datetime import datetime, timezone
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -17,13 +16,12 @@ from app.services import deck_cards as inv
 from app.services import ownership as own
 from app.services import deck_proposals, deck_rules, playtest
 from app.services.refresh import refresh_prices
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 
 def oid(id_: str) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "deck not found")
+    return to_oid(id_, lambda: HTTPException(404, "deck not found"))
 
 
 async def _get(db, id_: str) -> dict:
@@ -93,7 +91,7 @@ async def list_decks(db) -> list[dict]:
 
 
 async def create(db, i: DeckIn) -> dict:
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     doc = {"game": current(), **i.model_dump(), "cards": [], "energy": {}, "allow_missing": False, "created_at": now, "updated_at": now}
     doc["_id"] = (await db.decks.insert_one(doc)).inserted_id
     return await get(db, str(doc["_id"]))
@@ -118,7 +116,7 @@ async def patch(db, id_: str, p: DeckPatch) -> dict:
         upd["energy"] = _clean_energy(upd["energy"] or {})
     if not upd:
         raise HTTPException(422, "nothing to change")
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     await db.decks.update_one({"_id": oid(id_)}, {"$set": upd})
     return await get(db, id_)
 
@@ -165,7 +163,7 @@ async def set_cards(db, id_: str, entries: list[DeckEntry]) -> dict:
     merged = _merge(entries)
     await _check_fit(db, merged, exclude_deck=id_)
     await db.decks.update_one({"_id": oid(id_)}, {"$set": {
-        "cards": [{"stack_id": k, "quantity": v} for k, v in merged.items()], "updated_at": datetime.now(timezone.utc)}})
+        "cards": [{"stack_id": k, "quantity": v} for k, v in merged.items()], "updated_at": utcnow()}})
     return await get(db, id_)
 
 
@@ -316,7 +314,7 @@ async def accept(db, a: ProposalAccept) -> dict:
     merged = _merge(a.cards)
     energy = _clean_energy(a.energy)
     await _check_fit(db, merged)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     doc = {"game": current(), "name": a.name, "level": a.level, "power": a.power, "theme": a.theme, "notes": None, "allow_missing": False,
            "energy": energy, "cards": [{"stack_id": k, "quantity": v} for k, v in merged.items()], "created_at": now, "updated_at": now}
     return await get(db, str((await db.decks.insert_one(doc)).inserted_id))

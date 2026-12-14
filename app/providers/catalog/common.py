@@ -3,14 +3,14 @@ import re
 import unicodedata
 from datetime import datetime, timezone
 
+from app.core.money import cents
+
 
 def norm(s: str) -> str:
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower().strip()
 
 
-def _cents(v) -> int | None:
-    # Upstream sends 0 for "no data"; a price of 0 is never real, so it is missing (None).
-    return None if not v else round(float(v) * 100)
+_cents = cents   # shared helper (app/core/money.py), name kept for the providers that import it
 
 
 def _date(s: str | None) -> datetime | None:

@@ -8,9 +8,10 @@ once on boot (marker doc in `migrations`) and is also safe to run again.
 - Old exit rows of pulled cards ("opened: <box>" in `acquired.source`): linked ONLY when exactly one opening has that
   name and the card is among its pulls. Ambiguous names stay unlinked (they show up as "sold without a link").
 Rows that already have an `origins` key (written by the new code) are never touched."""
-from datetime import datetime, timezone
 
 from app.services import origins as og
+from app.core.time import utcnow
+from app.core.ids import parse_oid
 
 MARKER = "origins_v1"
 
@@ -63,13 +64,8 @@ async def migrate(db, force: bool = False) -> dict:
                 link = og.with_origin("opening", found[0]["_id"], x["quantity"])
         await db.collection_exits.update_one({"_id": x["_id"]}, {"$set": {"origins": link or []}})
         out["exits"] += 1 if link else 0
-    await db.migrations.update_one({"_id": MARKER}, {"$set": {"at": datetime.now(timezone.utc), **out}}, upsert=True)
+    await db.migrations.update_one({"_id": MARKER}, {"$set": {"at": utcnow(), **out}}, upsert=True)
     return out
 
 
-def _id(v):
-    from bson import ObjectId
-    try:
-        return ObjectId(v)
-    except Exception:  # noqa: BLE001
-        return None
+_id = parse_oid

@@ -4,7 +4,6 @@ The backend never drives the browser. One active (confirmed / publishing) entry 
 import asyncio
 import re
 import shutil
-from datetime import datetime, timezone
 from pathlib import Path
 
 from bson import ObjectId
@@ -14,6 +13,8 @@ from app.config import BRANDS, settings
 from app.db.models import PublishConfirmIn, PublishResultIn, StackSaleIn
 from app.services import ownership as own
 from app.services import copies, photos as photos_svc, sale, valuation_cache
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 ACTIVE = ("confirmed", "publishing")
 MODES = ("create", "update", "republish")
@@ -30,10 +31,7 @@ class QueueError(Exception):
 
 
 def _oid(v: str) -> ObjectId:
-    try:
-        return ObjectId(v)
-    except Exception:
-        raise QueueError(404, "queue item not found")
+    return to_oid(v, lambda: QueueError(404, "queue item not found"))
 
 
 def _view(d: dict) -> dict:
@@ -115,7 +113,7 @@ async def confirm(db, body: PublishConfirmIn) -> dict:
         doc = {"game": current(), "item_id": item_id, "stack_id": stack_id, "copy": copy, "card_id": stack["card_id"], "state": "confirmed", "mode": _mode(link, it.republish),
                "url": link, "payload": {**it.model_dump(exclude={"republish"}), "item_id": item_id, "category": "Sealed trading card products" if sealed else "Single trading cards", "brand": BRANDS.get(current(), BRANDS["pokemon"])},
                "photos": min(n_photos, VINTED_MAX_PHOTOS), "error": None,
-               "created_at": datetime.now(timezone.utc), "updated_at": datetime.now(timezone.utc)}
+               "created_at": utcnow(), "updated_at": utcnow()}
         r = await db.publish_queue.insert_one(doc)
         results.append({"item_id": item_id, "ok": True, "id": str(r.inserted_id), "mode": doc["mode"]})
     return {"queued": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results), "results": results}
@@ -138,7 +136,7 @@ async def confirm_listing(db, listing_id: str, republish: bool = False) -> dict:
     if not l.get("price"):
         raise QueueError(422, "set a price first")
     link = l.get("url")
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     payload = {"item_id": item, "title": l["title"], "description": l["description"], "price": l["price"], "currency": l.get("currency", "EUR"),
                "condition": l.get("condition", "Good"), "parcel": l.get("parcel", "medium"), "category": l.get("category") or "Card decks", "brand": BRANDS.get(current(), BRANDS["pokemon"])}
     doc = {"game": current(), "item_id": item, "card_id": None, "state": "confirmed", "mode": _mode(link, republish), "url": link, "payload": payload,
@@ -169,7 +167,7 @@ async def confirm_mystery(db, product_id: str, row=None, republish: bool = False
     republish = republish or bool(g.get("republish"))
     price = g.get("price") or p["price"]
     link = p.get("url")
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     payload = {"item_id": item, "title": g.get("title") or p["title"], "description": g.get("description") or p["description"], "price": price,
                "currency": p.get("currency", "EUR"), "condition": g.get("condition") or p.get("condition", "Good"),
                "parcel": g.get("parcel") or p.get("parcel", "medium"), "category": p.get("category") or "Trading card lots", "brand": BRANDS.get(current(), BRANDS["pokemon"])}
@@ -217,7 +215,7 @@ async def claim_next(db) -> dict | None:
     if await db.publish_queue.find_one({"state": "publishing"}, {"_id": 1}):
         raise QueueError(409, "an item is still publishing: report it (or release it) first")
     d = await db.publish_queue.find_one_and_update(
-        gf(state="confirmed"), {"$set": {"state": "publishing", "updated_at": datetime.now(timezone.utc)}},
+        gf(state="confirmed"), {"$set": {"state": "publishing", "updated_at": utcnow()}},
         sort=[("created_at", 1)], return_document=True)
     if not d:
         return None
@@ -259,7 +257,7 @@ async def photo_path(db, qid: str, n: int) -> Path:
 async def release(db, qid: str) -> dict:
     """Give a claimed item back (publishing -> confirmed), e.g. the session stopped on a CAPTCHA."""
     r = await db.publish_queue.find_one_and_update(
-        {"_id": _oid(qid), "state": "publishing"}, {"$set": {"state": "confirmed", "updated_at": datetime.now(timezone.utc)}},
+        {"_id": _oid(qid), "state": "publishing"}, {"$set": {"state": "confirmed", "updated_at": utcnow()}},
         return_document=True)
     if not r:
         raise QueueError(409, "item is not publishing")
@@ -269,7 +267,7 @@ async def release(db, qid: str) -> dict:
 
 async def cancel(db, qid: str) -> dict:
     r = await db.publish_queue.find_one_and_update(
-        {"_id": _oid(qid), "state": {"$in": list(ACTIVE)}}, {"$set": {"state": "cancelled", "updated_at": datetime.now(timezone.utc)}},
+        {"_id": _oid(qid), "state": {"$in": list(ACTIVE)}}, {"$set": {"state": "cancelled", "updated_at": utcnow()}},
         return_document=True)
     if not r:
         raise QueueError(409, "only confirmed or publishing items can be cancelled")
@@ -297,11 +295,11 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
             raise QueueError(422, "url must be a https://www.vinted.nl/items/<id> link")
         if d["item_id"].startswith("listing:"):
             await db.deck_listings.update_one({"_id": ObjectId(d["item_id"][8:])}, {"$set": {
-                "state": "listed", "url": url, "updated_at": datetime.now(timezone.utc)}})
+                "state": "listed", "url": url, "updated_at": utcnow()}})
             stack = None
         elif d["item_id"].startswith("mystery:"):
             await db.mystery_products.update_one({"_id": ObjectId(d["item_id"][8:])}, {"$set": {
-                "state": "listed", "url": url, "price": d["payload"]["price"], "updated_at": datetime.now(timezone.utc)}})
+                "state": "listed", "url": url, "price": d["payload"]["price"], "updated_at": utcnow()}})
             stack = None
         else:
             stack_id, copy = copies.parse(d["item_id"])
@@ -313,7 +311,7 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
             keep = [l for l in existing if l.get("platform") != "vinted"]
             keep = [{k: v for k, v in l.items() if k != "asking_base"} for l in keep]
             mine = {"platform": "vinted", "asking_price": p["price"], "currency": p["currency"], "url": url,
-                    "listed_at": old.get("listed_at") or datetime.now(timezone.utc).date().isoformat(),
+                    "listed_at": old.get("listed_at") or utcnow().date().isoformat(),
                     "notes": old.get("notes"), "shipping": old.get("shipping")}
             await sale.set_sale(db, stack_id, StackSaleIn(status="listed", listings=[*keep, mine], copy=copy))
             valuation_cache.bump()
@@ -322,7 +320,7 @@ async def report(db, qid: str, body: PublishResultIn) -> dict:
         upd = {"state": "failed", "error": body.error or "failed"}
         if d["item_id"].startswith("mystery:"):
             await _mystery_back(db, d["item_id"])
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     r = await db.publish_queue.find_one_and_update({"_id": d["_id"]}, {"$set": upd}, return_document=True)
     _clean(qid)
     return _view(r)
@@ -338,7 +336,7 @@ async def _mystery_back(db, item_id: str) -> None:
 
 async def retry(db, qid: str) -> dict:
     r = await db.publish_queue.find_one_and_update(
-        {"_id": _oid(qid), "state": "failed"}, {"$set": {"state": "confirmed", "error": None, "updated_at": datetime.now(timezone.utc)}},
+        {"_id": _oid(qid), "state": "failed"}, {"$set": {"state": "confirmed", "error": None, "updated_at": utcnow()}},
         return_document=True)
     if not r:
         raise QueueError(409, "only failed items can be retried")
@@ -372,7 +370,7 @@ async def _drop_vinted(db, stack: dict, stack_id: str, copy: int) -> tuple[int, 
     leave the sale (a `listed` copy left without listings becomes unpublished). Returns (entries, listings)."""
     ids = {"$in": copies.item_ids(stack_id, copy)}
     r = await db.publish_queue.update_many({"item_id": ids, "state": {"$in": ["published", "failed"]}},
-                                           {"$set": {"state": "removed", "updated_at": datetime.now(timezone.utc)}})
+                                           {"$set": {"state": "removed", "updated_at": utcnow()}})
     listings = copies.listings_of(stack, copy)
     keep = [l for l in listings if l.get("platform") != "vinted"]
     dropped = len(listings) - len(keep)
@@ -403,11 +401,11 @@ async def deleted(db, qid: str) -> dict:
     if item_id.startswith("listing:"):
         l = await db.deck_listings.find_one({"_id": ObjectId(item_id[8:])}, {"url": 1})
         old = (l or {}).get("url") or old
-        await db.deck_listings.update_one({"_id": ObjectId(item_id[8:])}, {"$set": {"url": None, "updated_at": datetime.now(timezone.utc)}})
+        await db.deck_listings.update_one({"_id": ObjectId(item_id[8:])}, {"$set": {"url": None, "updated_at": utcnow()}})
     elif item_id.startswith("mystery:"):
         m = await db.mystery_products.find_one({"_id": ObjectId(item_id[8:])}, {"url": 1})
         old = (m or {}).get("url") or old
-        await db.mystery_products.update_one({"_id": ObjectId(item_id[8:])}, {"$set": {"url": None, "updated_at": datetime.now(timezone.utc)}})
+        await db.mystery_products.update_one({"_id": ObjectId(item_id[8:])}, {"$set": {"url": None, "updated_at": utcnow()}})
     else:
         stack_id, copy = copies.parse(item_id)
         stack = await db.collection_items.find_one({"_id": _oid(stack_id)})
@@ -416,5 +414,5 @@ async def deleted(db, qid: str) -> dict:
             await _drop_vinted(db, stack, stack_id, copy)
     r = await db.publish_queue.find_one_and_update(
         {"_id": d["_id"], "state": "publishing"},
-        {"$set": {"mode": "create", "url": None, "republished_from": old, "updated_at": datetime.now(timezone.utc)}}, return_document=True)
+        {"$set": {"mode": "create", "url": None, "republished_from": old, "updated_at": utcnow()}}, return_document=True)
     return _view(r)

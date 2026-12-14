@@ -3,7 +3,6 @@ placements on collection stacks (sealed too) and deck cards, set rules, and the 
 
 `places` is game-scoped like decks. Placement itself is pure (`services/placement.py`); this module owns the tree,
 the writes and the aggregation. Money = integer cents; an unpriced copy is counted, never valued at 0."""
-from datetime import datetime, timezone
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -15,15 +14,14 @@ from app.services import collection as coll
 from app.services import deck_cards
 from app.services import placement as pl
 from app.services import valuation_cache
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 SOURCES = {"collection": "collection_items", "deck": "deck_cards"}
 
 
 def _oid(id_: str | None) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "place not found")
+    return to_oid(id_, lambda: HTTPException(404, "place not found"))
 
 
 def _out(d: dict) -> dict:
@@ -73,7 +71,7 @@ async def get(db, place_id: str) -> dict:
 async def create(db, body: PlaceIn) -> dict:
     if body.parent_id:
         await get(db, body.parent_id)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     doc = stamp({"name": body.name.strip(), "name_norm": body.name.strip().lower(), "type": body.type,
                  "parent_id": body.parent_id, "note": body.note, "created_at": now, "updated_at": now})
     if await db.places.find_one(gf(parent_id=body.parent_id, name_norm=doc["name_norm"]), {"_id": 1}):
@@ -104,7 +102,7 @@ async def patch(db, place_id: str, body: PlacePatch) -> dict:
     name_norm = upd.get("name_norm", cur["name"].strip().lower())
     if await db.places.find_one(gf(parent_id=parent, name_norm=name_norm, _id={"$ne": _oid(place_id)}), {"_id": 1}):
         raise HTTPException(409, "a place with this name already exists here")
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     return _out(await db.places.find_one_and_update(gf(_id=_oid(place_id)), {"$set": upd}, return_document=True))
 
 
@@ -186,7 +184,7 @@ async def move(db, body: PlaceMoveIn) -> dict:
                                          body.place_id, m.from_place)
                 if not moved:
                     raise HTTPException(409, "nothing to move: the copies are already there")
-                await db[cname].update_one({"_id": it["_id"]}, {"$set": {"placements": new, "updated_at": datetime.now(timezone.utc)}})
+                await db[cname].update_one({"_id": it["_id"]}, {"$set": {"placements": new, "updated_at": utcnow()}})
                 results.append({"id": m.id, "ok": True, "moved": moved})
             except HTTPException as e:
                 results.append({"id": m.id, "ok": False, "error": e.detail})

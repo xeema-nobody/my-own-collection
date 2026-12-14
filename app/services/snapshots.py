@@ -1,6 +1,5 @@
 import logging
 from collections import defaultdict
-from datetime import datetime, timezone
 
 from app.config import DEFAULT_GAME, enabled_games
 from app.game import current, gf, use_game
@@ -8,6 +7,7 @@ from app.config import settings
 from app.services import acquisition, alerts, sealed
 from app.services import ownership as own
 from app.services.collection import source_ids, valuate
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 # 2 = graded stacks without a graded price are not valued. Snapshots without it used the raw fallback.
@@ -40,7 +40,7 @@ async def take_snapshot(db) -> dict:
             by_rarity[v["card"].get("rarity") or "Unknown"] += v["value"]
             by_tcg[v["card"]["tcg"]] += v["value"]
     cs = acquisition.cost_stats(vals)
-    date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    date = utcnow().strftime("%Y-%m-%d")
     doc = {"game": current(), "date": date, "base_currency": settings.base_currency, "totals_by_source": totals, "weak_by_source": weak,
            "total_value": sum(v["value"] or 0 for v in vals), "value_kind_breakdown": dict(by_kind),
            "estimated_count": sum(1 for v in vals if v["estimated"]),
@@ -56,7 +56,7 @@ async def take_snapshot(db) -> dict:
            "own_stacks": len(mine), "own_unpriced": sum(1 for v in mine if v["value"] is None),
            "own_sealed_value": (await sealed.summary(db, own.OWN))["value"],
            "breakdowns": {"by_set": dict(by_set), "by_rarity": dict(by_rarity), "by_tcg": dict(by_tcg)},
-           "taken_at": datetime.now(timezone.utc)}
+           "taken_at": utcnow()}
     await db.collection_snapshots.update_one(gf(date=date), {"$set": doc}, upsert=True)
     try:
         await alerts.evaluate(db, every)

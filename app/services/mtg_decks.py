@@ -5,7 +5,6 @@ Same `decks` collection and reservation as the Pokémon builder (`reservation.re
 A stack is a Deck card or, when the request asks for Singles, a raw collection stack (`source` "deck" | "collection").
 Rules / report: `mtg_deck_rules` (pure); reader: `mtg_card`; generator: `mtg_proposals`. Spec: docs/mtg-deck-rules.md."""
 import asyncio
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
@@ -19,6 +18,7 @@ from app.services import mtg_deck_rules, mtg_proposals
 from app.services import ownership as own
 from app.services import reservation, sale
 from app.services.decks import _merge, oid
+from app.core.time import utcnow
 
 FIELDS = ("type_line", "faces", "oracle_text", "color_identity", "keywords", "cmc", "mana_cost", "layout", "power", "toughness")
 NONFOIL = (None, "normal", "nonfoil")
@@ -127,7 +127,7 @@ async def list_decks(db) -> list[dict]:
 
 
 async def create(db, i: MtgDeckIn) -> dict:
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     doc = {"game": current(), **i.model_dump(), "theme": None, "cards": [], "commanders": [], "basic_fill": {}, "created_at": now, "updated_at": now}
     doc["_id"] = (await db.decks.insert_one(doc)).inserted_id
     return await get(db, str(doc["_id"]))
@@ -160,7 +160,7 @@ async def patch(db, id_: str, p: MtgDeckPatch) -> dict:
         upd["basic_fill"] = _clean_fill(upd["basic_fill"] or {})
     if not upd:
         raise HTTPException(422, "nothing to change")
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     await db.decks.update_one({"_id": oid(id_)}, {"$set": upd})
     return await get(db, id_)
 
@@ -196,7 +196,7 @@ async def set_cards(db, id_: str, b: MtgDeckCardsSet) -> dict:
     fill = _clean_fill(b.basic_fill)
     await db.decks.update_one({"_id": oid(id_)}, {"$set": {
         "cards": [{"stack_id": s, "quantity": q} for s, q in merged.items()], "commanders": list(b.commanders), "basic_fill": fill,
-        "updated_at": datetime.now(timezone.utc)}})
+        "updated_at": utcnow()}})
     return await get(db, id_)
 
 
@@ -343,7 +343,7 @@ async def accept(db, a: MtgAccept) -> dict:
     if any(c not in merged for c in a.commanders):
         raise HTTPException(422, "commanders must be cards of the deck")
     await _check_fit(db, merged)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     doc = {"game": current(), "name": a.name, "power": a.power, "theme": a.theme, "notes": None, "commanders": list(a.commanders),
            "basic_fill": _clean_fill(a.basic_fill), "cards": [{"stack_id": s, "quantity": q} for s, q in merged.items()], "created_at": now, "updated_at": now}
     return await get(db, str((await db.decks.insert_one(doc)).inserted_id))

@@ -8,7 +8,6 @@ same `stack_key`, else a recreated stack with the old id. The product shows up i
 `other:<game>:mystery-<id>` (`manual_price` = the asking price) with one stack of 1, so Others value, places, sale
 and removal work unchanged. Order of writes: add to the target first, shrink the source last (a crash duplicates a
 copy, never loses it)."""
-from datetime import datetime, timezone
 import random
 from pathlib import Path
 
@@ -25,6 +24,8 @@ from app.services import mystery_pick as mp
 from app.services import photos as photos_svc
 from app.services.listing_pack import with_footer
 from app.services.publish_queue import ACTIVE
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 CONFIG_ID = "mystery"
 CATEGORY = "Trading card lots"
@@ -34,10 +35,7 @@ SNAP_DROP = ("sale", "placements", "copy_conditions", "origins")   # a stack com
 
 
 def oid(id_: str) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "mystery product not found")
+    return to_oid(id_, lambda: HTTPException(404, "mystery product not found"))
 
 
 # ---- settings -------------------------------------------------------------------------------------------------------
@@ -118,7 +116,7 @@ async def _take(db, source: str, stack_id: str, qty: int, unit_value: int | None
 
 
 async def _shrink(db, source: str, it_id: str, qty: int) -> None:
-    col, now = _col(db, source), datetime.now(timezone.utc)
+    col, now = _col(db, source), utcnow()
     q = {"_id": coll.oid(it_id)} if source == "collection" else {"_id": deck_cards.oid(it_id)}
     it = await col.find_one(q)
     if not it:
@@ -144,12 +142,12 @@ async def _move_in(db, product_id: ObjectId, picks: list[MysteryPick], pool: lis
         d = await db.mystery_products.find_one({"_id": product_id}, {"items": 1})
         cur = next((i for i in d["items"] if i["source"] == p.source and i["stack_id"] == p.stack_id), None)
         if cur is None:
-            await db.mystery_products.update_one({"_id": product_id}, {"$push": {"items": item}, "$set": {"updated_at": datetime.now(timezone.utc)}})
+            await db.mystery_products.update_one({"_id": product_id}, {"$push": {"items": item}, "$set": {"updated_at": utcnow()}})
         else:
             await db.mystery_products.update_one(
                 {"_id": product_id, "items": {"$elemMatch": {"source": p.source, "stack_id": p.stack_id}}},
                 {"$inc": {"items.$.quantity": p.quantity},
-                 "$set": {"items.$.unit_value": item["unit_value"], "updated_at": datetime.now(timezone.utc),
+                 "$set": {"items.$.unit_value": item["unit_value"], "updated_at": utcnow(),
                           "items.$.origins": og.norm(og.merge(cur.get("origins"), item["origins"]), cur["quantity"] + p.quantity)}})
         await _shrink(db, p.source, p.stack_id, p.quantity)
     valuation_cache.bump()
@@ -157,7 +155,7 @@ async def _move_in(db, product_id: ObjectId, picks: list[MysteryPick], pool: lis
 
 async def _restore(db, item: dict, qty: int) -> None:
     """Put `qty` copies of an item back, unplaced."""
-    col, now = _col(db, item["source"]), datetime.now(timezone.utc)
+    col, now = _col(db, item["source"]), utcnow()
     snap = item["stack"]
     sid = coll.oid(item["stack_id"]) if item["source"] == "collection" else deck_cards.oid(item["stack_id"])
     back, _ = og.take(item.get("origins"), item["quantity"], qty)    # the leaving copies take their origins back
@@ -239,7 +237,7 @@ async def list_all(db, states: list[str] | None = None) -> list[dict]:
 async def create(db, b: MysteryCreateIn) -> dict:
     pool = await _pool(db, b.type, b.include_slabs)
     picks = _check(b.picks, pool)
-    pid, now = ObjectId(), datetime.now(timezone.utc)
+    pid, now = ObjectId(), utcnow()
     entry = await others.ensure_entry(db, OtherIn(name=f"Mystery {b.type} {str(pid)[-6:]}", unit_price=b.price))
     await db.cards.update_one({"_id": entry["_id"]}, {"$set": {"mystery_id": str(pid)}})
     stack = await coll.add(db, CollectionIn(card_id=entry["_id"], condition=others.CONDITION, quantity=1))
@@ -299,7 +297,7 @@ async def patch(db, id_: str, p: MysteryPatch) -> dict:
         raise HTTPException(409, "product is sold")
     if set(upd) - {"url"}:
         await _editable(db, d)
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     await db.mystery_products.update_one({"_id": d["_id"]}, {"$set": upd})
     if "price" in upd:
         await others.set_price(db, d["card_id"], upd["price"])
@@ -374,9 +372,9 @@ async def guard_remove(db, item: dict, reason: str) -> None:
 async def on_removed(db, item: dict, reason: str) -> None:
     p = await _by_stack(db, item)
     if p and reason == "sold":
-        await db.mystery_products.update_one({"_id": p["_id"]}, {"$set": {"state": "sold", "updated_at": datetime.now(timezone.utc)}})
+        await db.mystery_products.update_one({"_id": p["_id"]}, {"$set": {"state": "sold", "updated_at": utcnow()}})
         await db.publish_queue.update_many({"item_id": f"mystery:{p['_id']}", "state": {"$in": list(ACTIVE)}},
-                                           {"$set": {"state": "cancelled", "updated_at": datetime.now(timezone.utc)}})
+                                           {"$set": {"state": "cancelled", "updated_at": utcnow()}})
 
 
 async def guard_not_product(db, item: dict, action: str) -> None:

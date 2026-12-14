@@ -1,10 +1,10 @@
 """FX rates cached per day in Mongo; falls back to latest stored rate if the API is down."""
 import logging
-from datetime import datetime, timezone
 
 from app.services import valuation_cache
 from app.config import settings
 from app.providers.price.fx import fetch_rate
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 
@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 async def get_rate(db, base: str, quote: str) -> float | None:
     if base == quote:
         return 1.0
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = utcnow().strftime("%Y-%m-%d")
     doc = await db.fx_rates.find_one({"date": today, "base": base, "quote": quote})
     if doc:
         return doc["rate"]

@@ -8,11 +8,12 @@ derived from the copies (strongest wins), so every existing filter / preset / re
 Pure helpers first (no database), then `drop`, which keeps photos and queue entries consistent when copies leave."""
 import re
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from app.config import settings
 from app.services import photos as photos_svc
+from app.core.time import utcnow
 
 STRENGTH = ("listed",)   # a copy is published (listed) or not; old stored ready / reserved / withdrawn read as "none"
 ACTIVE = ("confirmed", "publishing")
@@ -83,7 +84,7 @@ def build(statuses: dict[int, str], listings: list[dict], now: datetime | None =
     if not active:
         return None
     return {"status": combine(active.values()), "copies": active, "listings": listings,
-            "updated_at": now or datetime.now(timezone.utc)}
+            "updated_at": now or utcnow()}
 
 
 def normalize(item: dict) -> dict:
@@ -191,7 +192,7 @@ async def drop(db, stack_id: str, old_qty: int, removed: set[int]) -> None:
     (the stack document is updated by the caller first, then this; there are no transactions)."""
     if not removed:
         return
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     await photos_svc.remove_copies(db, stack_id, sorted(removed))
     for c in sorted(removed):
         ids = {"$in": item_ids(stack_id, c)}

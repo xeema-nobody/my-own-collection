@@ -11,7 +11,6 @@ Vinted publish queue, reprice and alerts all work unchanged. What differs:
 - `collection.valuate` keeps sealed rows out of every card total (`kind="cards"` default); `summary` reports them apart.
 - Stacks use condition NM internally (a sealed product is mint); the UI and listing text show 'Sealed'."""
 import re
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
@@ -20,6 +19,7 @@ from app.db.models import CollectionIn, SealedIn
 from app.providers.catalog.common import norm
 from app.services import collection as coll, others
 from app.services.pricing import PRICE_SCHEMA
+from app.core.time import utcnow
 
 TYPES: dict[str, str] = {
     "booster_box": "Booster Box", "booster_bundle": "Booster Bundle", "etb": "Elite Trainer Box",
@@ -80,7 +80,7 @@ async def ensure_entry(db, body: SealedIn) -> dict:
 
         "external_ids": {"tcgplayer_url": None, "cardmarket_url": None},
         "search_text": norm(" ".join(filter(None, [name, s["name"], TYPES[body.type], edition, "sealed"]))),
-        "updated_at": datetime.now(timezone.utc)}
+        "updated_at": utcnow()}
     await db.cards.update_one({"_id": cid}, {"$setOnInsert": doc}, upsert=True)
     return await db.cards.find_one({"_id": cid}, {"raw": 0})
 

@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 
 from fastapi import Depends, APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -22,6 +21,7 @@ from app.services.price_fetch import price_freshness
 from app.services.sealed import summary as sealed_summary
 from app.services.valuation import manual_priced
 from app.services.refresh import price_new_tracked
+from app.core.time import utcnow
 
 KIND_RE = "^(cards|slabs|singles|sealed|other)$"
 
@@ -43,7 +43,7 @@ async def export(format: str = Query("json", pattern="^(json|csv)$")):
     db = get_db()
     items = await portability.export_items(db)
     body = await portability.to_csv(db, items) if format == "csv" else portability.to_json(items)
-    day = datetime.now(timezone.utc).strftime("%Y%m%d")
+    day = utcnow().strftime("%Y%m%d")
     return Response(body, media_type="text/csv" if format == "csv" else "application/json",
                     headers={"Content-Disposition": f'attachment; filename="collection-{day}.{format}"'})
 
@@ -147,7 +147,7 @@ async def listing_pack_csv(ids: str = Query(min_length=1), strategy: str = Query
     """Cardmarket stock sheet of the raw stacks in `ids` (comma separated)."""
     id_list = [i for i in ids.split(",") if i][:200]
     body = await listing_svc.cardmarket_sheet(get_db(), id_list, strategy, pct)
-    day = datetime.now(timezone.utc).strftime("%Y%m%d")
+    day = utcnow().strftime("%Y%m%d")
     return Response(body, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="cardmarket-{day}.csv"'})
 
 
@@ -272,7 +272,7 @@ async def patch_item(item_id: str, body: CollectionPatch):
         await reservation.guard_reserved(db, item_id, fields["quantity"])
         before = await db.collection_items.find_one({"_id": oid})
     if fields:
-        fields["updated_at"] = datetime.now(timezone.utc)
+        fields["updated_at"] = utcnow()
         upd: dict = {"$set": fields}
         gone: set[int] = set()
         if before and fields["quantity"] < before["quantity"]:      # fewer copies: the top ones leave with their state

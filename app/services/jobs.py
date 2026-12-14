@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime
 
 from pymongo.errors import DuplicateKeyError
 
 from app.config import settings
 from app.services import valuation_cache
+from app.core.time import utcnow
 
 # jobs that change what the valuation shows: when one ends, rebuild the cache in the background (Step 17H)
 PREWARM_AFTER = {"price_fetch", "price_refresh", "daily_update", "catalog_import", "catalog_enrich", "catalog_images"}
@@ -20,7 +21,7 @@ async def is_running(db, type_: str) -> bool:
 async def start(db, type_: str, trigger: str = "manual") -> object:
     # The partial unique index on (type, status=running) makes this check atomic.
     try:
-        r = await db.jobs.insert_one({"type": type_, "started_at": datetime.now(timezone.utc),
+        r = await db.jobs.insert_one({"type": type_, "started_at": utcnow(),
                                       "status": "running", "stats": {}, "trigger": trigger})
     except DuplicateKeyError:
         raise JobRunning(f"{type_} already running") from None
@@ -30,13 +31,13 @@ async def start(db, type_: str, trigger: str = "manual") -> object:
 async def mark_orphans(db) -> int:
     """Jobs left `running` by a crashed/restarted process would block their type forever."""
     r = await db.jobs.update_many({"status": "running"}, {"$set": {
-        "status": "interrupted", "finished_at": datetime.now(timezone.utc)}})
+        "status": "interrupted", "finished_at": utcnow()}})
     return r.modified_count
 
 
 async def finish(db, job_id, status: str, stats: dict | None = None, error: str | None = None):
     await db.jobs.update_one({"_id": job_id}, {"$set": {
-        "status": status, "finished_at": datetime.now(timezone.utc),
+        "status": status, "finished_at": utcnow(),
         "stats": stats or {}, "error": error}})
     if status in ("ok", "partial") and settings.valuation_cache_ttl > 0:
         doc = await db.jobs.find_one({"_id": job_id}, {"type": 1})
@@ -50,7 +51,7 @@ async def progress(db, job_id, stats: dict):
 
 async def record_skipped(db, type_: str, trigger: str, reason: str):
     """A scheduled run that could not start; visible in the jobs log, never blocks the type."""
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     await db.jobs.insert_one({"type": type_, "started_at": now, "finished_at": now, "status": "skipped",
                               "stats": {}, "trigger": trigger, "error": reason})
 

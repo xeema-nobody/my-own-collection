@@ -18,6 +18,7 @@ from app.services.fx import convert, rates_to_base
 from app.services.price_matrix import build_matrix, value_of
 from app.services.search import build_query, exclude_sealed, find_page
 from app.services.sets import language_filter, sets_with_stats
+from app.core.time import utcnow
 
 router = APIRouter(prefix="/api", tags=["cards"], dependencies=[Depends(get_game)])
 
@@ -63,7 +64,7 @@ async def card_detail(card_id: str, variant: str | None = None):
 
 async def _sales_stats(card_id: str, last: int = 10, days: int = 90, vf: dict | None = None) -> list[dict]:
     db = get_db()
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    since = utcnow() - timedelta(days=days)
     groups: dict = {}
     async for s in db.sales.find({"card_id": card_id, "sold_at": {"$gte": since}, **({"variant": vf} if vf else {})}).sort("sold_at", -1):
         groups.setdefault((s["source"], s["grade_key"], s["currency"]), []).append(s["price"])
@@ -78,7 +79,7 @@ async def price_history(card_id: str, source: list[str] | None = Query(None), ki
     """Observation log, oldest first; one point per (series, observed_on). `market_base` = EUR-style
     base-currency cents (today's FX) so series in different currencies share one axis."""
     db = get_db()
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+    since = (utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
     flt: dict = {"card_id": card_id, "grade_key": grade_key, "observed_on": {"$gte": since}}
     if source:
         flt["source"] = {"$in": source}

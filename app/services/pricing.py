@@ -12,6 +12,7 @@ from app.services import valuation_cache
 from app.providers.catalog.common import extract_prices
 from app.services.fx import convert, rates_to_base
 from app.services.variants import ALIASES, canonical, effective_variants, is_base_print
+from app.core.time import utcnow
 
 NO_VARIANT = "_"  # latest_price slot for variant=None
 BEST_SOURCES = ("cardmarket", "tcgplayer")  # headline price preference
@@ -20,7 +21,7 @@ CATALOG_SOURCES = ("tcgplayer", "cardmarket")  # written by the catalog refresh;
 
 
 def today() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return utcnow().strftime("%Y-%m-%d")
 
 
 def grade_slot(grade_key: str) -> str:
@@ -67,7 +68,7 @@ def _obs_op(card_id: str, p: dict, observed_on: str) -> UpdateOne:
     body = {k: v for k, v in p.items() if k not in ("source", "variant", "kind", "grade_key")}
     return UpdateOne(point_key(card_id, p, observed_on),
                      # Step 24D: fetched_at only on insert, so re-fetching an unchanged point the same day writes nothing
-                     {"$set": body, "$unset": {"seed": ""}, "$setOnInsert": {"fetched_at": datetime.now(timezone.utc)}},
+                     {"$set": body, "$unset": {"seed": ""}, "$setOnInsert": {"fetched_at": utcnow()}},
                      upsert=True)
 
 
@@ -93,7 +94,7 @@ async def store_card_prices(db, card_doc: dict, rates: dict, observed_on: str | 
     points = extract_prices(card_doc)
     if points:
         await db.prices.bulk_write([_obs_op(card_doc["_id"], p, observed_on) for p in points], ordered=False)
-    latest = build_latest(points, observed_on, datetime.now(timezone.utc))
+    latest = build_latest(points, observed_on, utcnow())
     upd: dict = {"$set": {"price_base": best_base(latest, rates), "price_schema": PRICE_SCHEMA}}
     for src in card_doc.get("_sources", CATALOG_SOURCES):
         if src in latest:
@@ -117,7 +118,7 @@ async def store_scraped_points(db, card_id: str, points: list[dict], observed_on
            if type(p.get("as_of")) is date else p for p in points]
     await db.prices.bulk_write([_obs_op(card_id, p, observed_on) for p in pts], ordered=False)
     sets = {f"latest_price.{src}.{kind}.{g}.{v}": val
-            for src, kinds in build_latest(pts, observed_on, datetime.now(timezone.utc)).items() for kind, grades in kinds.items()
+            for src, kinds in build_latest(pts, observed_on, utcnow()).items() for kind, grades in kinds.items()
             for g, variants in grades.items() for v, val in variants.items()}
     await db.cards.update_one({"_id": card_id}, {"$set": sets})
     valuation_cache.bump(soft=True)

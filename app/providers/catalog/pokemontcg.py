@@ -1,6 +1,5 @@
 """pokemontcg.io catalog adapter. API is deprecated (keys valid to 2027-03-01); swap for Scrydex later."""
 import logging
-from datetime import datetime, timezone
 from typing import AsyncIterator
 
 import httpx
@@ -8,6 +7,7 @@ from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait
 
 from app.config import settings
 from app.providers.catalog.common import _cents, _date, _num_sort, extract_prices, norm  # noqa: F401 (re-exported)
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 PAGE_SIZE = 100
@@ -72,7 +72,7 @@ def map_card(c: dict) -> dict:
         },
         "images": c.get("images") or {}, "variants": variants, "language": "en",
         "external_ids": {"tcgplayer_url": tp.get("url"), "cardmarket_url": cm.get("url")},
-        "updated_at": datetime.now(timezone.utc),
+        "updated_at": utcnow(),
     }
     doc["search_text"] = norm(" ".join(filter(None, [
         c["name"], st.get("name"), number, f"{number}/{st.get('printedTotal')}",

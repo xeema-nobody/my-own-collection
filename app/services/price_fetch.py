@@ -16,6 +16,7 @@ from app.services.pricing import store_scraped_points, tracked_card_ids
 from app.services.sales import store_chart_seed, store_grade_pop, store_sales
 from app.services.variants import BASE_PRINT, ORDER, canonical
 from app.services.snapshots import evaluate_alerts_all, take_all
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ async def price_freshness(db, fresh_days: int = 7) -> dict:
     Top-level keys cover owned cards; `wishlist` covers wishlisted cards not owned (no double counting)."""
     owned = await db.collection_items.distinct("card_id")
     wish = sorted(set(await db.wishlist.distinct("card_id")) - set(owned))
-    last, cutoff = await _last_ok(db), datetime.now(timezone.utc) - timedelta(days=fresh_days)
+    last, cutoff = await _last_ok(db), utcnow() - timedelta(days=fresh_days)
     return {"owned_cards": len(owned), **_bucket(owned, last, cutoff), "fresh_days": fresh_days,
             "wishlist": {"cards": len(wish), **_bucket(wish, last, cutoff)}}
 
@@ -86,7 +87,7 @@ async def price_freshness(db, fresh_days: int = 7) -> dict:
 async def wishlist_freshness(db, fresh_days: int = 7) -> dict:
     """All wishlisted cards (owned or not) by price freshness, for the Wishlist page."""
     wish = sorted(await db.wishlist.distinct("card_id"))
-    last, cutoff = await _last_ok(db), datetime.now(timezone.utc) - timedelta(days=fresh_days)
+    last, cutoff = await _last_ok(db), utcnow() - timedelta(days=fresh_days)
     return {"cards": len(wish), **_bucket(wish, last, cutoff), "fresh_days": fresh_days}
 
 
@@ -104,7 +105,7 @@ async def _order_pool(db, pool: list[str], mode: str, stale_days: int, wishlist:
     if mode == "never":
         return [c for c in pool if c not in last]
     epoch = datetime.min.replace(tzinfo=timezone.utc)
-    cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+    cutoff = utcnow() - timedelta(days=stale_days)
     return sorted((c for c in pool if last.get(c, epoch) < cutoff), key=lambda c: last.get(c, epoch))
 
 
@@ -162,7 +163,7 @@ async def _fresh(db, card_id: str, source: str) -> bool:
     d = await db.fetch_log.find_one({"_id": f"{card_id}|{source}"}, {"status": 1, "fetched_at": 1})
     if not d or d.get("status") != "ok" or not d.get("fetched_at"):
         return False
-    return datetime.now(timezone.utc) - d["fetched_at"].replace(tzinfo=timezone.utc) < CACHE_TTL
+    return utcnow() - d["fetched_at"].replace(tzinfo=timezone.utc) < CACHE_TTL
 
 
 async def _watch_login(db, job_id, client, stats: dict):
@@ -223,7 +224,7 @@ async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, fo
     client = client or FetcherClient()
     sources = [s for s in SCRAPED if (not sources or s in sources) and (not variant or s in VARIANT_SOURCES)]
     job = await jobs.start(db, "price_fetch", trigger)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     stats = {"total": len(card_ids) * len(sources), "done": 0, "ok": 0, "failed": 0, "needs_match": 0,
              "not_found": 0, "sales_new": 0, "seeded": 0, "skipped_cached": 0, "skipped_site": 0, "current": None,
              "waiting_login": [], "failures": [], "needs_match_list": [], "mode": mode, "cards": len(card_ids),
@@ -266,7 +267,7 @@ async def fetch_prices(card_ids: list[str], sources: list[str] | None = None, fo
                         skip_sites.add(source)
                         if trigger != "manual":
                             await alerts.notify_system(
-                                db, f"login_needed:{source}:{datetime.now(timezone.utc):%Y-%m-%d}",
+                                db, f"login_needed:{source}:{utcnow():%Y-%m-%d}",
                                 f"Scheduled fetch skipped {source}: login or challenge needed "
                                 f"(log in via Settings > Fetch)")
                     elif res == "unreachable":
@@ -356,7 +357,7 @@ async def _fetch_one(db, client, provider, card: dict, source: str, stats: dict,
         await db.fetch_log.update_one(
             {"_id": f"{card_id}|{source}" + (f"|{pv}" if pv else "")},
             {"$set": {"card_id": card_id, "source": source, "variant": pv, "status": res.status, "detail": res.detail,
-                      "url": (res.variants or {}).get(pv) or res.url if pv else res.url, "fetched_at": datetime.now(timezone.utc)}}, upsert=True)
+                      "url": (res.variants or {}).get(pv) or res.url if pv else res.url, "fetched_at": utcnow()}}, upsert=True)
         if res.status == "error":
             try:
                 await client.status()

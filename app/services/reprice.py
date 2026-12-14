@@ -18,6 +18,7 @@ from app.services.collection_query import _fetched
 from app.services.listing_pack import price_for
 from app.services.pricing import get_rates
 from app.services.valuation import grade_key
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 COMPS_PER_STACK = 5          # newest comps per stack and run: a long-listed stack never floods the inbox
@@ -168,7 +169,7 @@ async def evaluate(db) -> dict:
     Counts stacks whose market gap to the asking price *crossed* the threshold since it was last notified (state per
     listing in `reprice_state`, cleared when the gap closes) and sold comps first seen since the previous run (capped
     per stack). The Reprice page is the detail. Idempotent, never raises."""
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     moved = comps_new = 0
     top: list[dict] = []
     try:

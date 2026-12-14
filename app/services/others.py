@@ -5,7 +5,6 @@ The entry id is the game + the normalised name, so the same name is one entry. T
 on the entry as `manual_price` (cents, base currency) and `valuation.resolve_item` reads it. No price = unpriced, never 0.
 Owning one is a normal collection stack (raw, condition NM), so ownership, places, removal and exits work unchanged."""
 import re
-from datetime import datetime, timezone
 
 from app.db.models import CollectionIn, OtherIn
 from app.game import current
@@ -13,6 +12,7 @@ from app.providers.catalog.common import norm
 from app.services import collection as coll
 from app.services import valuation_cache
 from app.services.pricing import PRICE_SCHEMA
+from app.core.time import utcnow
 
 CONDITION = "NM"
 
@@ -30,7 +30,7 @@ async def ensure_entry(db, body: OtherIn) -> dict:
                                       "printed_total": None, "total": None},
            "images": {}, "variants": [], "language": "en", "price_schema": PRICE_SCHEMA,
            "external_ids": {"tcgplayer_url": None, "cardmarket_url": None},
-           "search_text": norm(f"{body.name} other"), "updated_at": datetime.now(timezone.utc)}
+           "search_text": norm(f"{body.name} other"), "updated_at": utcnow()}
     await db.cards.update_one({"_id": cid}, {"$setOnInsert": doc}, upsert=True)
     if body.unit_price is not None:
         await set_price(db, cid, body.unit_price)

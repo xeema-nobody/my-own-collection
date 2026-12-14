@@ -2,7 +2,6 @@
 
 Money = integer cents. The split is server-side and exact: shares always add up to the typed total.
 """
-from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from bson import ObjectId
@@ -16,6 +15,7 @@ from app.services import origins as og
 from app.services import collection as coll
 from app.services import copies, reservation
 from app.services import ownership as own
+from app.core.time import utcnow
 
 
 def allocate(total: int, weights: list[int]) -> list[int]:
@@ -214,7 +214,7 @@ async def plan_sale(db, body: BundleSaleIn) -> dict:
     errors = [{"id": r["id"], "name": r.get("name"), **e} for r in rows for e in r["errors"]]
     known = [r["realised"] for r in rows if r.get("realised") is not None]
     return {"kind": "sale", "items": rows, "total": body.total, "currency": body.currency, "platform": body.platform,
-            "date": (body.date or datetime.now(timezone.utc).date()).isoformat(), "note": body.note,
+            "date": (body.date or utcnow().date()).isoformat(), "note": body.note,
             "fees": body.fees, "shipping_paid": body.shipping_paid, "fees_total": body.fees or 0,
             "shipping_total": body.shipping_paid or 0, "net": coll.net_of(body.total, body.fees, body.shipping_paid),
             "reference_total": reference, "adjustment": None if reference is None else reference - body.total,
@@ -241,7 +241,7 @@ async def sell(db, body: BundleSaleIn) -> dict:
     if not plan["ok"]:
         _raise(plan)
     bid = ObjectId()
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     members, delist, applied, realised, closed = [], set(), [], [], []
     status, failure = "ok", None
     for r, inp in zip(plan["items"], body.items):
@@ -392,7 +392,7 @@ async def plan_purchase(db, body: BundlePurchaseIn) -> dict:
             adjustment = reference - total
     errors = [{"id": r["id"], "name": r.get("name"), **e} for r in rows for e in r["errors"]]
     return {"kind": "purchase", "items": rows, "total": total, "currency": body.currency,
-            "date": (body.date or datetime.now(timezone.utc).date()).isoformat(), "source": body.source, "note": body.note,
+            "date": (body.date or utcnow().date()).isoformat(), "source": body.source, "note": body.note,
             "reference_total": reference, "adjustment": adjustment,
             "adjustment_pct": round(adjustment / reference * 100, 1) if reference else None,
             "percent": pct_of(total, reference) if reference else None, "ownership": body.ownership,
@@ -437,7 +437,7 @@ async def buy(db, body: BundlePurchaseIn) -> dict:
         members.append(member)
     rec = {"_id": bid, "game": current(), "kind": "purchase", "status": status, "total": plan["total"], "currency": body.currency,
            "date": plan["date"], "reference_total": plan["reference_total"], "adjustment": plan["adjustment"],
-           "source": body.source, "note": body.note, "members": members, "created_at": datetime.now(timezone.utc)}
+           "source": body.source, "note": body.note, "members": members, "created_at": utcnow()}
     if plan["new_count"]:
         rec["ownership"] = body.ownership
     if failure:

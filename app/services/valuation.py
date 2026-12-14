@@ -19,6 +19,7 @@ from app.config import settings
 from app.services.fx import convert
 from app.services.price_matrix import _BUCKET, _COMPANY
 from app.services.pricing import grade_slot, price_entry, price_for
+from app.core.time import utcnow
 
 NO_SALES_SOURCES = ("manual",)  # raw sales from scrapers have unknown condition -> only manual counts
 
@@ -108,7 +109,7 @@ def _price_at(card, item, grade, rates, sales, cfg, only, now=None):
                 "source": "+".join(sorted({s for *_, s in last})), "sample_size": len(last),
                 "variant_est": False, "as_of": last[0][0], "observed_on": None, "stale": False}
     variant = item.get("variant")
-    hit = _market_hit(card, item, grade, rates, cfg, only, now or datetime.now(timezone.utc))
+    hit = _market_hit(card, item, grade, rates, cfg, only, now or utcnow())
     if hit:
         return hit
     if pool:

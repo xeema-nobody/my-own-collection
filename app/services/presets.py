@@ -1,12 +1,12 @@
 """Saved filter presets for the Collection / Wishlist lists (stored in Mongo so they follow the
 user across browsers and devices). The built-in presets live in the frontend."""
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
 from app.db.models import PresetIn
 from app.services.collection import oid
+from app.core.time import utcnow
 
 # URL params a list page may save (filters, sort, view); anything else is rejected, not stored
 ALLOWED = {"q", "tcg", "set", "rarity", "type", "language", "condition", "graded", "grader", "grade",
@@ -38,7 +38,7 @@ async def create(db, body: PresetIn) -> dict:
     # same name replaces (save-over); `page` is never part of a preset
     await db.list_presets.update_one(
         {"scope": body.scope, "name": name},
-        {"$set": {"query": body.query}, "$setOnInsert": {"created_at": datetime.now(timezone.utc)}}, upsert=True)
+        {"$set": {"query": body.query}, "$setOnInsert": {"created_at": utcnow()}}, upsert=True)
     return _out(await db.list_presets.find_one({"scope": body.scope, "name": name}))
 
 

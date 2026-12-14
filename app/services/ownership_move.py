@@ -4,7 +4,7 @@ Quantity-aware. A whole stack with no twin on the other side flips in place (sam
 partial move, or one that meets a twin, adds to the target first (weighted cost merge) and shrinks the source last, so
 a crash duplicates a copy rather than losing it. Moving to Own is refused while the row is on a sale list, in the
 publish queue or in an open deck listing. Each row reports its own result; one bad row never blocks the others."""
-from datetime import datetime, timezone
+from datetime import datetime
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -19,6 +19,7 @@ from app.services import copies as copies_svc, placement, reservation
 from app.services import sale
 from app.services.deck_sale import OPEN as LISTING_OPEN
 from app.services.publish_queue import ACTIVE
+from app.core.time import utcnow
 
 
 def _tidy(moves: list[OwnershipMove]) -> list[OwnershipMove]:
@@ -71,7 +72,7 @@ async def _one_collection(db, m: OwnershipMove, to: str) -> dict:
         if await db.publish_queue.find_one({**copies_svc.stack_filter(m.id), "state": {"$in": list(ACTIVE)}}, {"_id": 1}):
             raise HTTPException(409, "this stack is in the publish queue: cancel it first")
     qty = min(m.quantity or it["quantity"], it["quantity"])
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     key = own.key(own.base_key(it["stack_key"]), to)
     twin = await db.collection_items.find_one({"stack_key": key})
     whole = qty == it["quantity"]
@@ -141,7 +142,7 @@ async def _one_deck(db, m: OwnershipMove, to: str) -> dict:
     if to == own.OWN and await _in_open_listing(db, m.id):
         raise HTTPException(409, "a deck using this card is in an open listing: take it out of the listing first")
     qty = min(m.quantity or it["quantity"], it["quantity"])
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     key = own.key(own.base_key(it["stack_key"]), to)
     twin = await db.deck_cards.find_one(gf(stack_key=key))
     whole = qty == it["quantity"]

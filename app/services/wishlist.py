@@ -2,7 +2,6 @@
 
 Priced like one owned copy (`collection.valuate_wishlist`). A target price keeps one linked
 "below target" alert rule (`auto` flag) in sync, so the alert engine does the notifying."""
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
@@ -10,6 +9,7 @@ from app.game import current, gf
 from app.db.models import AlertIn, WishIn, WishPatch
 from app.services import alerts
 from app.services.collection import oid, valuate_wishlist
+from app.core.time import utcnow
 
 PRICE_FIELDS = ("value", "estimated", "price_kind", "source", "match", "thin", "stale", "needs_price", "as_of")
 
@@ -57,7 +57,7 @@ async def add(db, body: WishIn) -> dict:
     if not await db.cards.find_one({"_id": body.card_id}, {"_id": 1}):
         raise HTTPException(404, "card not found")
     key = make_wish_key(body.card_id, body.variant, body.grading)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     sets = {"updated_at": now, "alert": body.alert}
     for f in ("target_price", "note"):
         if f in body.model_fields_set:
@@ -86,7 +86,7 @@ async def list_(db, card_id: str | None = None) -> list[dict]:
 async def patch(db, id_: str, body: WishPatch) -> dict:
     upd = body.model_dump(exclude_unset=True)
     if upd:
-        upd["updated_at"] = datetime.now(timezone.utc)
+        upd["updated_at"] = utcnow()
         r = await db.wishlist.update_one(gf(_id=oid(id_)), {"$set": upd})
         if not r.matched_count:
             raise HTTPException(404, "wishlist entry not found")

@@ -4,7 +4,7 @@ Order: tracked price refresh (catalog API) -> scraped fetch of the stalest owned
 snapshot -> alert rules + listings digest. One `daily_update` job record with one entry per phase. A phase that fails or
 cannot run (fetcher down, another refresh running) is recorded and the rest still runs. Reuses the existing functions."""
 import logging
-from datetime import datetime, timezone
+from datetime import timezone
 
 from app.config import enabled_games, settings
 from app.db.mongo import get_db
@@ -14,6 +14,7 @@ from app.services import alerts, jobs, reprice
 from app.services.price_fetch import fetch_prices, stalest_owned, summary_text
 from app.services.refresh import refresh_prices
 from app.services.snapshots import take_all
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 TYPE = "daily_update"
@@ -87,7 +88,7 @@ async def status(db) -> dict:
     """Last run for the buttons: the latest job (same shape as the other jobs) plus its age and whether an update is due (last success older than 24 h)."""
     cur = await jobs.current(db, TYPE)
     last = await jobs.last_success(db, TYPE)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     if last is not None and last.tzinfo is None:
         last = last.replace(tzinfo=timezone.utc)
     age_h = round((now - last).total_seconds() / 3600, 1) if last else None

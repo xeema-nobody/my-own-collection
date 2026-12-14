@@ -7,7 +7,6 @@ One `pop_fetch` job record (same type as the fetcher route: one run at a time) c
 `pop_queue`. A login / challenge page ends the run ("log in to PSA in this Chrome"), never retried, never bypassed."""
 import logging
 import re
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from bson import ObjectId
@@ -17,6 +16,7 @@ from app.providers.pop import psa
 from app.providers.price.match import norm
 from app.services import jobs
 from app.services.pop_fetch import (CAP, TYPE, get_mapping, grader_info, ingest_rows, save_mapping, sets_for)
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 HASH = "#moc-pop"
@@ -31,7 +31,7 @@ class QueueError(Exception):
 
 
 def _now():
-    return datetime.now(timezone.utc)
+    return utcnow()
 
 
 def _out(item: dict) -> dict:

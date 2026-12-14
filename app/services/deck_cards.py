@@ -3,7 +3,6 @@
 Own `deck_cards` collection, one stack per card/variant/language (no condition, grading or cost). It is never read
 by the collection valuation, snapshots, alerts, exports or the sell flows, so it cannot leak into collection value.
 Money = integer cents; no price = None, never 0."""
-from datetime import datetime, timezone
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -17,6 +16,8 @@ from app.services import origins as og
 from app.services import ownership as own
 from app.services import copies as copies_svc, placement, reservation
 from app.services import sale, valuation_cache
+from app.core.time import utcnow
+from app.core.ids import to_oid
 
 
 def make_key(card_id: str, variant: str | None, language: str, ownership: str | None = None) -> str:
@@ -24,10 +25,7 @@ def make_key(card_id: str, variant: str | None, language: str, ownership: str | 
 
 
 def oid(id_: str) -> ObjectId:
-    try:
-        return ObjectId(id_)
-    except Exception:
-        raise HTTPException(404, "deck card not found")
+    return to_oid(id_, lambda: HTTPException(404, "deck card not found"))
 
 
 async def add(db, i: DeckCardIn, origins: list[dict] | None = None) -> dict:
@@ -37,7 +35,7 @@ async def add(db, i: DeckCardIn, origins: list[dict] | None = None) -> dict:
         raise HTTPException(404, "card not found")
     from app.services import places  # local: places imports this module
     await places.check_place(db, i.place_id)
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     key = make_key(i.card_id, i.variant, i.language, i.ownership)
     await db.deck_cards.update_one(
         gf(stack_key=key),
@@ -154,7 +152,7 @@ async def patch(db, id_: str, quantity: int | None, notes: str | None) -> dict:
             upd["placements"] = placement.trim(cur["quantity"], cur.get("placements"), quantity)
             _, o_set, o_unset = og.after_take(cur, cur["quantity"] - quantity)
             upd.update(o_set)
-    upd["updated_at"] = datetime.now(timezone.utc)
+    upd["updated_at"] = utcnow()
     r = await db.deck_cards.find_one_and_update({"_id": oid(id_)}, {"$set": upd, **({"$unset": o_unset} if o_unset else {})}, return_document=True)
     if not r:
         raise HTTPException(404, "deck card not found")
@@ -174,14 +172,14 @@ async def remove(db, id_: str, quantity: int | None = None) -> dict:
     else:
         _, o_set, o_unset = og.after_take(it, qty)
         await db.deck_cards.update_one({"_id": it["_id"]}, {"$set": {
-            "quantity": left, "updated_at": datetime.now(timezone.utc), "placements": placement.trim(it["quantity"], it.get("placements"), left),
+            "quantity": left, "updated_at": utcnow(), "placements": placement.trim(it["quantity"], it.get("placements"), left),
             **o_set}, **({"$unset": o_unset} if o_unset else {})})
     return {"deleted": left <= 0, "quantity": max(left, 0), "removed": qty}
 
 
 async def _log_move(db, direction: str, it: dict, qty: int, extra: dict) -> None:
     await db.deck_moves.insert_one({
-        "game": current(), "at": datetime.now(timezone.utc), "direction": direction, "card_id": it["card_id"], "variant": it.get("variant"),
+        "game": current(), "at": utcnow(), "direction": direction, "card_id": it["card_id"], "variant": it.get("variant"),
         "language": it.get("language"), "quantity": qty, **extra})
 
 
@@ -220,7 +218,7 @@ async def move_to_deck(db, item_id: str, quantity: int) -> dict:
             o_set, o_unset = og.set_fields(o_left, left)
             unset = {**c_unset, **o_unset}
             await db.collection_items.update_one(
-                {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": datetime.now(timezone.utc), **c_set, **o_set,
+                {"_id": it["_id"]}, {"$set": {"quantity": left, "updated_at": utcnow(), **c_set, **o_set,
                                               "placements": placement.trim(it["quantity"], it.get("placements"), left)},
                                      **({"$unset": unset} if unset else {})})
             await copies_svc.drop(db, str(it["_id"]), it["quantity"], set(range(left + 1, it["quantity"] + 1)))   # top copies' photos

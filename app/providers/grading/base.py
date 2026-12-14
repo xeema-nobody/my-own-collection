@@ -2,8 +2,9 @@
 never raises for not-found / blocked / fetcher down: the link is always built for a valid cert."""
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Protocol
+from app.core.time import utcnow
 
 FOUND, NOT_FOUND, BLOCKED, UNAVAILABLE, LINK_ONLY, INVALID = (
     "found", "not_found", "blocked", "unavailable", "link_only", "invalid")
@@ -47,7 +48,7 @@ class CertProvider(Protocol):
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return utcnow()
 
 
 def clean_cert(cert: str | None) -> str | None:

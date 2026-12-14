@@ -10,6 +10,7 @@ from pymongo import UpdateOne
 
 from app.services import valuation_cache
 from app.providers.price.base import Sale
+from app.core.time import utcnow
 
 
 def _utc(d: date) -> datetime:
@@ -20,7 +21,7 @@ async def store_sales(db, card_id: str, sales: list[Sale]) -> int:
     """Upsert scraped sales; returns the number of new rows."""
     if not sales:
         return 0
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     ops = [UpdateOne(
         {"card_id": card_id, "source": s.source, "listing_id": s.listing_id},
         {"$set": {"variant": s.variant, "grade_key": s.grade_key, "price": s.price, "currency": s.currency,
@@ -40,7 +41,7 @@ async def store_chart_seed(db, card_id: str, source: str, chart: list[tuple[date
     Does not touch `latest_price` / `price_base`."""
     if not chart:
         return 0
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     ops = [UpdateOne(
         {"card_id": card_id, "variant": None, "source": source, "kind": "market", "grade_key": "raw",
          "observed_on": d.isoformat()},
@@ -62,7 +63,7 @@ async def store_grade_pop(db, card_id: str, pop: dict[str, dict[str, int]], sour
     Idempotent; empty `pop` or nothing writable = no write. `top` = `{company: {pristine, perfect, black}}` for tooltips."""
     if not pop:
         return False
-    at = at or datetime.now(timezone.utc)
+    at = at or utcnow()
     if source in OFFICIAL_SOURCES_NOT:
         card = await db.cards.find_one({"_id": card_id}, {"grade_pop_meta": 1}) or {}
         locked = {c for c, m in (card.get("grade_pop_meta") or {}).items() if m.get("source") not in OFFICIAL_SOURCES_NOT}

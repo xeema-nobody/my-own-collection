@@ -13,6 +13,7 @@ from app.providers.price.base import (
     GRADER_RE, JAPANESE_RE, AdapterResult, Candidate, Sale, grade_from_title, parse_money, sold_points)
 from app.providers.price.match import language_of, search_name, variant_candidates
 from app.providers.price.resolve import find_product, safe_fetch
+from app.core.time import utcnow
 
 SOURCE = "pricecharting"
 BASE = "https://www.pricecharting.com"
@@ -155,7 +156,7 @@ class PriceChartingProvider:
         r = await safe_fetch(client, self.site, url)
         if isinstance(r, AdapterResult):
             return r
-        res = parse_product(r.html, url, today or datetime.now(timezone.utc).date())
+        res = parse_product(r.html, url, today or utcnow().date())
         known = card.get("_variants_known")
         if known is None and known_url and card.get("_wanted_variants"):   # matched earlier, a variant is wanted: search once
             sr = await safe_fetch(client, self.site, s_url)

@@ -9,7 +9,7 @@ Run the app against it with docker-compose.demo.yml (see docs/README.md).
 """
 import asyncio
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from motor.motor_asyncio import AsyncIOMotorClient
 
@@ -17,6 +17,7 @@ from app.config import settings
 from app.db.models import CollectionIn
 from app.services import collection
 from app.services.snapshots import take_snapshot
+from app.core.time import utcnow
 
 REAL_DB, DEMO_DB = "owncollection", "owncollection_demo"
 MEW = "pokemon:sv3pt5-205"
@@ -61,7 +62,7 @@ async def create(client) -> None:
     # a week of fake history so the chart and movers have data: older snapshots from today's valuation
     snap = await take_snapshot(demo)
     for n in (7, 3):
-        day = (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
+        day = (utcnow() - timedelta(days=n)).strftime("%Y-%m-%d")
         scale = 0.9 if n == 7 else 0.95
         await demo.collection_snapshots.replace_one({"date": day}, {
             **{k: v for k, v in snap.items() if k != "_id"}, "date": day,

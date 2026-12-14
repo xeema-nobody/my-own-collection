@@ -7,7 +7,7 @@ import difflib
 import logging
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 from bson import ObjectId
 
@@ -25,6 +25,7 @@ from app.services import origins as og
 from app.services import slab as slab_svc
 from app.services import valuation_cache
 from app.services.search import build_query, exclude_sealed, find_page
+from app.core.time import utcnow
 
 log = logging.getLogger(__name__)
 MAX_CARDS = 40
@@ -511,7 +512,7 @@ def _session_out(s: dict | None) -> dict | None:
 
 async def start_session(db, mode: str = "raw") -> dict:
     """Laptop opens a session in raw or slab mode (the phone follows); any older open one is closed (one at a time)."""
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     await db.scan_sessions.update_many(gf(status="open"), {"$set": {"status": "closed", "closed_at": now}})
     res = await db.scan_sessions.insert_one(stamp({"status": "open", "mode": mode, "created_at": now, "last_activity": now}))
     return _session_out({"_id": res.inserted_id, "created_at": now, "mode": mode})
@@ -519,7 +520,7 @@ async def start_session(db, mode: str = "raw") -> dict:
 
 async def current_session(db) -> dict | None:
     """The open, not idle-expired session (what the phone polls), or None."""
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=SESSION_IDLE_MIN)
+    cutoff = utcnow() - timedelta(minutes=SESSION_IDLE_MIN)
     s = await db.scan_sessions.find_one(gf(status="open", last_activity={"$gte": cutoff}), sort=[("_id", -1)])
     return _session_out(s)
 
@@ -530,7 +531,7 @@ async def close_session(db, session_id: str) -> bool:
     except Exception:
         return False
     r = await db.scan_sessions.update_one({"_id": oid, "status": "open"},
-                                          {"$set": {"status": "closed", "closed_at": datetime.now(timezone.utc)}})
+                                          {"$set": {"status": "closed", "closed_at": utcnow()}})
     return bool(r.matched_count)
 
 
@@ -547,7 +548,7 @@ async def add_scanned(db, body: CollectionIn, session_id: str | None = None) -> 
     if body.grading:
         g = body.grading
         label += f" ({(g.grader_name or 'Other') if g.company == 'OTHER' else g.company} {g.grade:g})"
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     ev = {"game": current(), "at": now, "kind": "add", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
           "quantity_added": added, "quantity_after": stack["quantity"],
           "type_conflict": bool(stack.get("type_conflict")), "condition": body.condition,
@@ -568,7 +569,7 @@ async def add_deck_scanned(db, body: DeckCardIn, session_id: str | None = None) 
     stack = await deck_svc.add(db, body)
     card = await db.cards.find_one({"_id": body.card_id}, {"name": 1, "set.name": 1})
     label = f"{card['name']}, {(card.get('set') or {}).get('name', '?')} (deck cards)"
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     ev = {"game": current(), "at": now, "kind": "add", "inventory": "deck", "card_id": body.card_id, "label": label, "stack_id": stack["id"],
           "quantity_added": body.quantity, "quantity_after": stack["quantity"], "type_conflict": False,
           "condition": None, "grading": None, "language": body.language, "session_id": session_id, "existed": False,
@@ -597,7 +598,7 @@ async def undo(db, event_id: str) -> dict:
     if ev.get("undone"):
         raise ScanError(409, "already undone")
     at = ev["at"] if ev["at"].tzinfo else ev["at"].replace(tzinfo=timezone.utc)
-    if datetime.now(timezone.utc) - at > timedelta(minutes=UNDO_WINDOW_MIN):
+    if utcnow() - at > timedelta(minutes=UNDO_WINDOW_MIN):
         raise ScanError(409, "too late to undo, fix it on the laptop")
     if await db.scan_events.find_one({"_id": {"$gt": oid}, "kind": {"$in": ["add", None]}, "undone": {"$ne": True}}):
         raise ScanError(409, "only the last card can be undone")
@@ -619,7 +620,7 @@ async def undo(db, event_id: str) -> dict:
             pls = stack.get("placements")
             if ev.get("place_id"):      # the added copies sit in that place: they leave it first
                 pls, _ = placement.relocate(stack["quantity"], pls, ev["quantity_added"], None, frm=ev["place_id"])
-            fields = {"quantity": left, "updated_at": datetime.now(timezone.utc),
+            fields = {"quantity": left, "updated_at": utcnow(),
                       "placements": placement.trim(stack["quantity"], pls, left)}
             if ev.get("existed") and not deck:
                 fields["acquired"] = ev.get("prev_acquired")  # undo the weighted-average cost merge too
@@ -647,7 +648,7 @@ async def undo(db, event_id: str) -> dict:
         valuation_cache.bump()
     await db.scan_events.update_one({"_id": oid}, {"$set": {"undone": True}})
     res = await db.scan_events.insert_one({
-        "game": ev.get("game") or current(), "at": datetime.now(timezone.utc), "kind": "undo", "card_id": ev["card_id"], "label": ev["label"],
+        "game": ev.get("game") or current(), "at": utcnow(), "kind": "undo", "card_id": ev["card_id"], "label": ev["label"],
         "stack_id": ev["stack_id"], "quantity_added": ev["quantity_added"], "quantity_after": max(left, 0),
         "type_conflict": False, "session_id": ev.get("session_id"), "undoes": event_id})
     return {"label": ev["label"], "quantity": max(left, 0), "deleted": left <= 0, "event_id": str(res.inserted_id)}
