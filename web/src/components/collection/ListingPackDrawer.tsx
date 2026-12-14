@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePublishQueue } from "../../hooks/usePublishQueue";
 import { api, money, type PackItem, type PackStrategy, type VintedCondition, type VintedParcel } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { AutoStartToggle, AUTOSTART_BLOCKED, QueueList, REPUBLISH_STATE, startVintedRun, useAutoStart, useMarkPublished } from "./PublishQueue";
@@ -31,8 +32,7 @@ export default function ListingPackDrawer({ ids, open, onClose }: { ids: string[
   const set = (id: string, e: Edit) => setEdits((x) => ({ ...x, [id]: { ...x[id], ...e } }));
   const priceOf = (p: PackItem) => { const e = edits[p.item_id]?.price; return e !== undefined ? parseEuros(e) : p.price; };
 
-  const queue = useQuery({ queryKey: ["publish-queue"], enabled: open && platform === "vinted", refetchInterval: open ? 5000 : false,
-    queryFn: () => api.publishQueue(["confirmed", "publishing", "failed", "published"]) });
+  const queue = usePublishQueue({ states: ["confirmed", "publishing", "failed", "published"] }, open && platform === "vinted");
   const entryOf = (p: PackItem) => queue.data?.filter((q) => (q.stack_id ?? q.item_id) === (p.stack_id ?? p.item_id) && (q.copy ?? null) === (p.copy ?? null) && ACTIVE.includes(q.state))[0];
   const [startNow, setStartNow] = useAutoStart();
   const [blocked, setBlocked] = useState(false);

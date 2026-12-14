@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePublishQueue } from "../../hooks/usePublishQueue";
 import { api, copyStatus, money, photoUrl, type Listing, type Photo, type Platform, type SaleStatus, type StackSale } from "../../lib/api";
 import { parseEuros } from "../../lib/money";
 import { PLATFORMS, PLATFORM_LABEL } from "./platforms";
@@ -31,7 +32,7 @@ const VINTED_STATE: Record<string, string> = { confirmed: "Confirmed: publishing
 
 /** Vinted publish state of one stack + the button that opens the Publish table (the per-item confirm there is the only approval). */
 function VintedPublish({ id, link, onPublish, label = "" }: { id: string; link: string | null; onPublish: (id: string) => void; label?: string }) {
-  const q = useQuery({ queryKey: ["publish-queue", "stack", id], refetchInterval: 5000, refetchIntervalInBackground: false, queryFn: () => api.publishQueue(undefined, id) });
+  const q = usePublishQueue({ stackId: id });
   const qc = useQueryClient();
   const [ask, setAsk] = useState(false);
   const last = [...(q.data ?? [])].filter((e) => e.state !== "cancelled" && e.state !== "removed").pop();

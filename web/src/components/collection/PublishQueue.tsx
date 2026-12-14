@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePublishQueue } from "../../hooks/usePublishQueue";
 import { api, money, type PublishEntry } from "../../lib/api";
 import { Button, Checkbox, Input, Skeleton } from "../ui";
 import { afterListingChange } from "../../lib/invalidate";
@@ -114,7 +115,7 @@ export function AutoStartToggle({ on, onChange }: { on: boolean; onChange: (v: b
 /** Settings > Data: every queue entry (all states), with Cancel / Release / Retry / Mark as published. The Claude session works "Waiting" ones one at a time. */
 export default function PublishQueueView() {
   const qc = useQueryClient();
-  const queue = useQuery({ queryKey: ["publish-queue", "all"], refetchInterval: 5000, refetchIntervalInBackground: false, queryFn: () => api.publishQueue() });
+  const queue = usePublishQueue({ all: true });
   const act = useMutation({ mutationFn: ({ id, a }: { id: string; a: QueueAct }) => api.publishAct(id, a),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["publish-queue"] }); qc.invalidateQueries({ queryKey: ["mystery"] }); } });
   const marked = useMarkPublished();
