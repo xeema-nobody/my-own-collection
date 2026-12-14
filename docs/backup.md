@@ -16,7 +16,7 @@ scripts/backup.sh --no-catalog    # skip cards + sets (re-importable), ~1/3 the 
 scripts/backup.sh --no-photos     # skip card photos (not re-creatable: only for a quick dump)
 scripts/backup.sh /some/folder    # or MOC_BACKUP_DIR=...
 ```
-Newest `MOC_BACKUP_KEEP` (default 14) `moc-*.archive.gz` files stay; older ones are pruned. Nothing else in the folder is touched. `backups/` is gitignored. Credentials come from the mongo container's environment; the script never reads `.env`.
+Retention (Step 24, `scripts/moc-retention.py`): the newest archive of each of the last 5 days (`MOC_BACKUP_DAILY`) plus the newest archive of each of the last 5 completed ISO weeks (`MOC_BACKUP_WEEKLY`) stay, so about 9-10 files; after every backup the rest of the `moc-*.archive.gz` files are pruned. `MOC_BACKUP_KEEP=<n>` still works as the old rule (newest n files only). Nothing else in the folder is touched. `backups/` is gitignored. Credentials come from the mongo container's environment; the script never reads `.env`.
 
 ## Verify (do this occasionally)
 ```bash
@@ -39,4 +39,4 @@ scripts/backup_schedule.sh install     # daily 05:30 (before the 06:00 snapshot)
 scripts/backup_schedule.sh status      # loaded?, last exit code, newest archives, log tail
 scripts/backup_schedule.sh uninstall
 ```
-Writes `~/Library/LaunchAgents/local.moc.backup.plist`, logs to `~/.moc-backup.log`. Change the time or retention at install: `MOC_BACKUP_HOUR=3 MOC_BACKUP_KEEP=30 scripts/backup_schedule.sh install`. Run once now: `launchctl kickstart gui/$(id -u)/local.moc.backup`. Docker Desktop must be running; the script exits non-zero with a message when the mongo container is down (see the log). Retention is count-based: 14 daily archives = two weeks of history.
+Writes `~/Library/LaunchAgents/local.moc.backup.plist`, logs to `~/.moc-backup.log`. Change the time or retention at install: `MOC_BACKUP_HOUR=3 MOC_BACKUP_DAILY=7 MOC_BACKUP_WEEKLY=8 scripts/backup_schedule.sh install`. Run once now: `launchctl kickstart gui/$(id -u)/local.moc.backup`. Docker Desktop must be running; the script exits non-zero with a message when the mongo container is down (see the log). Retention is daily + weekly: 5 days and 5 weeks of history, older ones thin out to one per week.

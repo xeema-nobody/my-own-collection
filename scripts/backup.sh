@@ -4,7 +4,9 @@
 #   dir               target folder (default: $MOC_BACKUP_DIR or ./backups)
 #   --no-catalog      skip cards + sets (re-importable); much smaller
 #   --no-photos       skip the photos collection (card photos for listings; NOT re-creatable)
-# Env: MOC_BACKUP_KEEP (default 14) newest archives kept, MOC_DB (default owncollection),
+# Retention (Step 24): newest archive of each of the last MOC_BACKUP_DAILY (5) days + of each of the last MOC_BACKUP_WEEKLY (5)
+#      completed weeks (scripts/moc-retention.py). MOC_BACKUP_KEEP=<n> = the old rule: newest n archives, nothing else.
+# Env: MOC_DB (default owncollection),
 #      MOC_COMPOSE_SERVICE (default mongo).
 # Credentials come from the mongo container's own env; .env is never read here.
 set -euo pipefail
@@ -12,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 DB="${MOC_DB:-owncollection}"
 SVC="${MOC_COMPOSE_SERVICE:-mongo}"
-KEEP="${MOC_BACKUP_KEEP:-14}"
+KEEP="${MOC_BACKUP_KEEP:-}"
 DIR="${MOC_BACKUP_DIR:-$ROOT/backups}"
 EXCLUDE=""
 NO_PHOTOS=""
@@ -39,7 +41,11 @@ docker compose exec -T "$SVC" sh -c 'mongodump --quiet --username "$MONGO_INITDB
 mv "$OUT.part" "$OUT"
 echo "backup: $OUT ($(du -h "$OUT" | cut -f1))"
 
-# retention: only our own pattern, newest $KEEP stay
-ls -1t "$DIR"/moc-*.archive.gz 2>/dev/null | tail -n +"$((KEEP + 1))" | while read -r old; do
-  rm -f -- "$old" && echo "pruned: $old"
-done
+# retention: only our own pattern (moc-*.archive.gz), nothing else in the folder is touched
+if [ -n "$KEEP" ]; then
+  ls -1t "$DIR"/moc-*.archive.gz 2>/dev/null | tail -n +"$((KEEP + 1))" | while read -r old; do
+    rm -f -- "$old" && echo "pruned: $old"
+  done
+else
+  python3 "$ROOT/scripts/moc-retention.py" "$DIR" "${MOC_BACKUP_DAILY:-5}" "${MOC_BACKUP_WEEKLY:-5}" --delete | sed 's/^/pruned: /'
+fi

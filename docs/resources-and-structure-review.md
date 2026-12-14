@@ -168,7 +168,7 @@ Update at the end: `docs/architecture.md` (new file map, layering rule, `app/cor
 
 | Metric | Before (2026-12-14) | After |
 |---|---|---|
-| `moc-mongo` log lines / 5 min | 629 (464 NETWORK, 137 ACCESS) | |
+| `moc-mongo` log lines / 5 min | 621 (489 NETWORK, 144 ACCESS) | |
 | `moc-mongo` idle CPU | 1-5 % | |
 | `moc-mongo-test` running when idle | yes (23 h) | |
 | writes (`sales` + `prices`) per daily update | to measure | |
@@ -178,7 +178,10 @@ Update at the end: `docs/architecture.md` (new file map, layering rule, `app/cor
 | `api/` modules importing the db | 24 of 25 | |
 | `_oid` copies / `datetime.now(timezone.utc)` | 6 / 130 | |
 | ruff in hook | no | |
-| `all` wall time | about 70 s | |
+| `all` wall time | 68 s (1 678 passed, 4 workers) | |
+| 3-file run (`test_jobs`, `test_alerts`, `test_price_fetch`) | 3.6 s warm mongo-test, 11.8 s cold (after `stop`) | |
+| ruff errors | ruff not in the test image; measured in 24I | |
+| `moc-mongo` / `moc-mongo-test` / `moc-app` idle RAM | 169 / 169 / 129 MB | |
 
 Deviations from this plan go here.
 
