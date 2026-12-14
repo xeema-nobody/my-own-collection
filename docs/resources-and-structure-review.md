@@ -85,9 +85,9 @@ Measure the baseline first (section 4) and write it in "Results" (section 5).
 ### 24B Test mongo off when not testing (1.3)
 - `scripts/test.sh`: after any backend mode (`all`, `full`, files, `staged`) except when `MOC_TEST_KEEP=1`, run `docker compose --profile test rm -sf mongo-test` in the existing exit trap (after the lock logic, not before the tests finish; staged hook runs too). Keep `stop`.
 - Measure the cold start cost (`up -d --wait mongo-test`) and the effect on a 3-file run; if > 8 s, keep it up for 10 minutes instead (a `sleep 600 && rm` detached watcher that checks for a newer run via the lock) and document the choice.
-- `app-test` container is already `--rm`; confirm no leftover `moc-app-test` / `mongo-test` after a Ctrl-C and after `kill -9` of the runner (extend `tests/test_scripts_workers.py`-style shell self-test).
+- `app-test` container is already `--rm`; confirm no leftover `moc-app-test` / `mongo-test` after a Ctrl-C and after `kill -9` of the runner (extend `tests/system/test_scripts_workers.py`-style shell self-test).
 - Reduce the delete storm: check `tests/conftest.py` cleanup; if it runs `delete_many({})` on every collection per test, clear only collections written by the test file or drop the per-worker database once at the end of the module. Accept: same results, `all` not slower.
-- Never point any test at `moc-mongo`: `tests/test_conftest_guard.py` already guards; extend it so `MOC_TEST_MONGO=shared` is refused unless the DB name starts with `moc_test_` and the run ends by dropping it.
+- Never point any test at `moc-mongo`: `tests/system/test_conftest_guard.py` already guards; extend it so `MOC_TEST_MONGO=shared` is refused unless the DB name starts with `moc_test_` and the run ends by dropping it.
 
 ### 24C Stray databases in the real mongo (1.2 #5)
 - Read-only first: list `moc_test_*` databases in `moc-mongo` with sizes and show them to the user.
@@ -100,7 +100,7 @@ Measure the baseline first (section 4) and write it in "Results" (section 5).
 - `services/pricing/sales.py`: build `bulk_write` ops with `UpdateOne(filter, {"$setOnInsert": doc}, upsert=True)` for rows that cannot change after insert; for mutable fields use `$set` only when a hash of the row differs (store `row_hash`). Test: running the same import twice gives `modified_count == 0` the second time and identical data.
 - Same check for `pricing._obs_op` price points (unique key already; only `$set` when `price` changed).
 - `jobs` collection: TTL index on `finished_at` (90 days) in `db/mongo.py init_indexes`, keeps running rows; `test_indexes.py` updated. Do not prune `fetch_log` rows that the Reprice digest reads (check `services/trade/reprice.py` first).
-- Accept: writes per daily update drop (number in Results), no change in `/api/collection` totals, `scripts/test.sh tests/test_import_refresh.py tests/test_jobs.py tests/test_indexes.py` green.
+- Accept: writes per daily update drop (number in Results), no change in `/api/collection` totals, `scripts/test.sh tests/pricing/test_import_refresh.py tests/system/test_jobs.py tests/system/test_indexes.py` green.
 
 ### 24E Shared core helpers (1.4 duplicates)
 - New `app/core/` (or `app/util/`): `time.py` (`utcnow()`, tz-aware), `ids.py` (`to_oid(value, what=...)` raising the same `HTTPException` / `ValueError` types the 6 existing `_oid` copies raise today: check each, there are differences), `money.py` (`cents(v)`; only the provider copy and a service copy).
@@ -109,7 +109,7 @@ Measure the baseline first (section 4) and write it in "Results" (section 5).
 
 ### 24F Routers thin, layers enforced (1.4)
 - `api/cards.py` (19 `db.` calls) -> new `services/catalog/catalog_query.py` (`search_cards`, `card_detail`, `card_sales`, `add_manual_sale`); same for the 7 calls in `api/collection.py` and the one in `api/admin.py`. Routers keep: parse request, call one service function, map to response / HTTP errors.
-- New test `tests/test_layering.py`: parses imports with `ast` and fails if a module in `app/api/` imports `app.db.mongo` directly (only `Depends(get_db)` from `app/api/deps.py` allowed), if `app/services/` imports `app.api`, if `app/providers/` imports `app.services`, and if anything except `providers/` imports `httpx`. Start with an explicit allow-list of the remaining offenders (target: empty after 24F).
+- New test `tests/system/test_layering.py`: parses imports with `ast` and fails if a module in `app/api/` imports `app.db.mongo` directly (only `Depends(get_db)` from `app/api/deps.py` allowed), if `app/services/` imports `app.api`, if `app/providers/` imports `app.services`, and if anything except `providers/` imports `httpx`. Start with an explicit allow-list of the remaining offenders (target: empty after 24F).
 - Accept: endpoint responses identical (existing API tests unchanged), layering test green.
 
 ### 24G Split the big files (1.4)
@@ -138,7 +138,7 @@ app/services/
 
 ### 24I Tooling guards (1.4)
 - Backend: run `ruff check` (+ `ruff format --check` on changed files only) in `.githooks/pre-commit` and `scripts/test.sh staged`; fix or `per-file-ignores` the existing findings in the same commit (measure the count first; if > 300 findings, enable the rule families `E,F,I,B,UP` only).
-- `tests/test_file_size.py`: fail when a backend file > 600 lines or an FE page / component > 350 lines, with an allow-list that must shrink (start with what exists after 24G).
+- `tests/system/test_file_size.py`: fail when a backend file > 600 lines or an FE page / component > 350 lines, with an allow-list that must shrink (start with what exists after 24G).
 - FE: add ESLint (flat config, `typescript-eslint`, `react-hooks`, no style rules; Prettier not added) as `npm run lint`; hook runs it on staged FE files only. Keep the extra hook time < 10 s.
 
 ### 24J Tests layout
@@ -162,7 +162,7 @@ Update at the end: `docs/architecture.md` (new file map, layering rule, `app/cor
 
 ## 4. Baseline to measure before changing anything (write into section 5)
 
-`docker stats --no-stream` x5 over 2 min idle (CPU of `moc-mongo`, `moc-mongo-test`, `moc-app`); `docker logs --since 5m moc-mongo | wc -l` and the `"c":` split; mongo `top` writeLock counters per namespace before / after one "Run daily update"; `scripts/test.sh all` wall time and `scripts/test.sh tests/test_pricing.py tests/test_jobs.py tests/test_alerts.py` wall time (cold and warm mongo-test); `find app -name '*.py' | xargs wc -l | sort -rn | head -10`; count of `_oid` defs and `datetime.now(timezone.utc)`; `ruff check app | tail -1`.
+`docker stats --no-stream` x5 over 2 min idle (CPU of `moc-mongo`, `moc-mongo-test`, `moc-app`); `docker logs --since 5m moc-mongo | wc -l` and the `"c":` split; mongo `top` writeLock counters per namespace before / after one "Run daily update"; `scripts/test.sh all` wall time and `scripts/test.sh tests/test_pricing.py tests/system/test_jobs.py tests/system/test_alerts.py` wall time (cold and warm mongo-test); `find app -name '*.py' | xargs wc -l | sort -rn | head -10`; count of `_oid` defs and `datetime.now(timezone.utc)`; `ruff check app | tail -1`.
 
 ## 5. Results (the implementer fills this in)
 

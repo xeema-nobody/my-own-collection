@@ -52,10 +52,10 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 
 ## 12C. The slow files (`slow` marker)
 
-- `tests/test_scan_accuracy.py`: NOT a hang, just very slow: it reads `tests/private/scan_samples/` (git-ignored, 76 files on the user's machine, `labels.json`) and runs real Tesseract serially (`scan.read_until_match` = several OCR passes per photo, then `read_fields` for every photo again), inside the amd/arm container. Tens of minutes. Roadmap lists "`test_scan_accuracy` OCR timeout" as parked; this item only makes it practical, it does not change the scan algorithm or the thresholds (`MIN_HIT_RATE` / `MIN_NUMBER_RATE` 0.8).
+- `tests/scan/test_scan_accuracy.py`: NOT a hang, just very slow: it reads `tests/private/scan_samples/` (git-ignored, 76 files on the user's machine, `labels.json`) and runs real Tesseract serially (`scan.read_until_match` = several OCR passes per photo, then `read_fields` for every photo again), inside the amd/arm container. Tens of minutes. Roadmap lists "`test_scan_accuracy` OCR timeout" as parked; this item only makes it practical, it does not change the scan algorithm or the thresholds (`MIN_HIT_RATE` / `MIN_NUMBER_RATE` 0.8).
   - Ideas: run photos concurrently (`asyncio.gather` + a thread pool / `asyncio.to_thread`, bounded to the CPU count); cache the OCR result per (file hash, tesseract / code version) in `tests/private/.ocr_cache/` (git-ignored) so a re-run with unchanged code is instant; add a `--sample N` / env `SCAN_ACCURACY_SAMPLE` for a quick subset; print progress with `capsys.disabled()`; give it its own timeout (`@pytest.mark.timeout(1800)`).
   - Keep it `slow`: runs only with `scripts/test.sh full` or `-m slow`.
-- `tests/test_ocr_tesseract.py`: 13 tests, ~15 s each on synthetic images. Profile why (tesseract start-up per call, large 630x880 images, repeated `find_card` / `read_fields` passes); try smaller images, a module-scoped rendered image, one OCR call shared by several assertions. If each drops under ~2 s, remove it from `SLOW_FILES` so it joins the default run.
+- `tests/scan/test_ocr_tesseract.py`: 13 tests, ~15 s each on synthetic images. Profile why (tesseract start-up per call, large 630x880 images, repeated `find_card` / `read_fields` passes); try smaller images, a module-scoped rendered image, one OCR call shared by several assertions. If each drops under ~2 s, remove it from `SLOW_FILES` so it joins the default run.
 - Report before / after per test.
 
 ## 12D. Pre-commit safety net (trunk-based)
@@ -104,6 +104,6 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 
 ## Step 20 (2026-12-07)
 
-- Hook: `scripts/hook-web-tests.sh` (tested in `tests/test_hook_web_tests.py`). A type-only diff of `lib/api.ts` / `lib/api/*.ts` runs only the tests that mention a changed type name (`tsc` always runs); a runtime diff of a domain file runs the tests mentioning its exports or `/api/<segment>` + `lib/api.test.ts`. Type-only commit: 70 files / 73 s -> 0-few files / ~20 s.
+- Hook: `scripts/hook-web-tests.sh` (tested in `tests/system/test_hook_web_tests.py`). A type-only diff of `lib/api.ts` / `lib/api/*.ts` runs only the tests that mention a changed type name (`tsc` always runs); a runtime diff of a domain file runs the tests mentioning its exports or `/api/<segment>` + `lib/api.test.ts`. Type-only commit: 70 files / 73 s -> 0-few files / ~20 s.
 - `Scan.test` fake timers (9.2 s -> 1.4 s), `CardWishlist.test` `userEvent` delay 0 (6 s -> 0.6 s), shared `DEFAULT_ROUTES` mock layer.
 - FE `all`: 122 s (load 17) -> 83 s after 20A -> 100 s at the end (89 files / 502 tests, load 5). Target 55 s not met: import 37 s + environment 59 s of CPU over 2 workers.

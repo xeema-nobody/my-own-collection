@@ -53,7 +53,7 @@ Measure the baseline first (section 4) and write it in the "Results" section of 
 
 ### 17E Memory-aware worker count (F1)
 - `scripts/test.sh workers_for`: if `MOC_TEST_N` is unset, read available RAM from the VM (`docker stats --no-stream --format '{{.MemUsage}}'` summed vs `docker info --format '{{.MemTotal}}'`; one call, about 1-2 s) and choose: available >= 1.5 GB -> 4 workers (backend), 3 (unchanged for small selections: serial for <= 4 files); 0.8-1.5 GB -> 2; < 0.8 GB -> serial plus a printed warning. Same rule picks vitest `maxWorkers` via `--maxWorkers` (2 default, 1 under 0.8 GB). Print the chosen numbers ("tests: 3 workers, 1.9 GB free").
-- Accept: with `MOC_TEST_N` set, behaviour is unchanged; the computation is a small pure shell function covered by a script test (`tests/test_scripts_workers.py` or a bats-free shell self-test invoked from pytest) using injected memory numbers.
+- Accept: with `MOC_TEST_N` set, behaviour is unchanged; the computation is a small pure shell function covered by a script test (`tests/system/test_scripts_workers.py` or a bats-free shell self-test invoked from pytest) using injected memory numbers.
 
 ### 17F Memory limits and mongo cap (F1, F6)
 - `docker-compose.yml`: `moc-mongo` `command: ["mongod", "--wiredTigerCacheSizeGB", "0.5"]` (the image entrypoint still handles auth init), `mem_limit` (starting values, re-measure under a full `all` + `fe all` run and a price fetch): `mongo` 768m, `mongo-test` 512m, `app` 512m, `web` 512m, `app-test` 1g.
@@ -64,7 +64,7 @@ Measure the baseline first (section 4) and write it in the "Results" section of 
 - `app/services/pricing/valuation_cache.py`: `bump(soft: bool = False)`. Hard bump = today's behaviour (drop rows, bump version). Soft bump keeps the cached rows and sets `_dirty = True`; `get_rows` rebuilds only when `_dirty` and `now - _built_at >= settings.valuation_min_rebuild_s` (new setting, default 20; `0` = always rebuild = old behaviour, used by the tests). A hard bump always wins (clears `_dirty`).
 - Soft callers (background price / catalog writes only): `pricing.store_card_prices`, `pricing.store_scraped_points`, `fx.py`, `catalog_import.py`, `catalog_enrich.py`, `catalog_images.py`, `catalog_ja.py`. All user-edit paths (stacks, sales, places, ownership, acquisition, scan, others, mystery, deck cards, portability, publish queue) stay hard.
 - Do not break "a build started before a bump is not stored": the version counter still increments on both kinds.
-- Tests (`tests/test_valuation_cache.py`): soft bump within the interval keeps serving the old rows; after the interval one rebuild; hard bump drops immediately; hard bump during a pending soft one wins; interval 0 equals old behaviour; the existing suite stays green (conftest keeps TTL 0 / interval 0).
+- Tests (`tests/pricing/test_valuation_cache.py`): soft bump within the interval keeps serving the old rows; after the interval one rebuild; hard bump drops immediately; hard bump during a pending soft one wins; interval 0 equals old behaviour; the existing suite stays green (conftest keeps TTL 0 / interval 0).
 - Accept: a price fetch of N cards while the list is polled triggers about one rebuild per 20 s (log or counter), the list endpoint stays warm (about 80 ms), a stack edit is visible at once.
 
 ### 17H Prewarm the cache (F7)

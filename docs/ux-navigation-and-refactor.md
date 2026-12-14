@@ -198,7 +198,7 @@ All API routes and response shapes (except the new purchases / trade endpoints, 
 
 - `services/trade/purchases.py`: `list_purchases(db, game, kind, since, until, source, type, q, limit, cursor)` builds rows from stacks (`status: "owned"`) and exits (`status: "sold" | "gifted" | "removed"`) with `{id, card_id, name, kind, quantity, unit_price, total, currency, date, source, type, bundle_id, status, exit_id?}`; bundle purchases appear as one grouped row (members listed). `report(db, game, since, until)` returns `{spent, received, net_cash, realised, owned_at_cost, unrecovered, free_count, no_cost_count, by_month[{month, spent, received}], by_kind, by_source, by_platform, currency_other{}}`.
 - Routes (router `api/trade.py`, prefix `/api/trade`): `GET /purchases`, `GET /report?since&until`. Read-only; the sold side keeps using `/api/collection/exits` and `/api/collection/sales/report`.
-- Tests (`tests/test_trade_purchases.py`, `tests/test_trade_report.py`): owned stack with cost, sold exit with snapshot cost, gifted exit (unrecovered), pulled card (free, not spent), stack without cost (counted apart), bundle purchase grouped once with exact total, weighted-merge stack, other currency, period filter, kind filter, month grouping, old exits without `net` (computed on read), the totals add up (`spent = owned_at_cost + cost of exits`).
+- Tests (`tests/trade/test_trade_purchases.py`, `tests/test_trade_report.py`): owned stack with cost, sold exit with snapshot cost, gifted exit (unrecovered), pulled card (free, not spent), stack without cost (counted apart), bundle purchase grouped once with exact total, weighted-merge stack, other currency, period filter, kind filter, month grouping, old exits without `net` (computed on read), the totals add up (`spent = owned_at_cost + cost of exits`).
 
 ### 5.4 Optional ledger (not built by default, D4)
 
@@ -346,7 +346,7 @@ Read CLAUDE.md, then docs/ux-navigation-and-refactor.md completely (request, ana
 - **Sold list filters + pagination**: Sold keeps the existing list (30 rows); Bought has the filters and paging.
 - **Hook rule for type-only `lib/api*` changes (T2)**, fake timers in `Scan` / `CardWishlist` (T4), shared default `mockApi` routes (T3 part): not done. A commit touching `lib/api.ts` still runs about 420 tests (73 s).
 - Remaining hand-written `invalidateQueries` lists (jobs + one domain key in settings tabs, scan, alerts) were left; the stack, listing, wishlist and job groups are used where the lists overlapped.
-- `test_trade_report.py` merged into `tests/test_trade_purchases.py` (same cases).
+- `test_trade_report.py` merged into `tests/trade/test_trade_purchases.py` (same cases).
 - Test setup changes (routes / imports only): `lib/game.test.tsx` opens `/collection/singles` and `/decks` so the tab links are visible; `pages/settings/DataTab.bundles.test.tsx` renders `pages/trade/Sold` (the sections moved).
 - Behaviour notes of 19A: invalid money input is now `null` instead of `NaN` (same JSON on the wire); comma and dot work in more forms.
 

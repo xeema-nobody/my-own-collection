@@ -135,14 +135,14 @@ Card not in the catalog (422 row error); sealed / other card id (422, G2); quant
 ## 8. Work plan (build in this order, tests first, one small commit per item, on `main`)
 
 Part A
-- [x] **22A Fix the move paths (F1, F2, F3).** Pure helpers + `ownership_move`, `deck_cards.move_to_deck`, `mystery` changes of section 6.2. Tests (`tests/test_copy_condition_moves.py`): partial move of top copies with mixed conditions to a fresh stack, to a twin, whole stack to a twin (numbers appended after the twin's), source renumbered / pruned, deck move prunes, mystery snapshot drops `copy_conditions`, no stale override survives a later `+1 copy`.
+- [x] **22A Fix the move paths (F1, F2, F3).** Pure helpers + `ownership_move`, `deck_cards.move_to_deck`, `mystery` changes of section 6.2. Tests (`tests/collection/test_copy_condition_moves.py`): partial move of top copies with mixed conditions to a fresh stack, to a twin, whole stack to a twin (numbers appended after the twin's), source renumbered / pruned, deck move prunes, mystery snapshot drops `copy_conditions`, no stale override survives a later `+1 copy`.
 - [x] **22B Own stacks condition select (F4).** `CopyConditionSelect`, `CopyConditions`, drawer wiring, tests.
 - [x] **22C (optional) CSV export per condition (F5).**
 
 Part B
 - [x] **22D Models + pure maths.** `BundleNewItemIn`, `BundlePurchaseIn` validator (items / new_items / total xor percent / ownership), `percent -> total` helper (`round_half_up`, integer maths), `pct_of` helper. Tests for the four worked examples of 7.1 and the validators.
 - [x] **22E Plan / preview for new items.** `plan_purchase` with `new_items` (virtual valuation, `joins`, per-row `market_pct`, bundle `percent`), errors per 7.4. Tests (API level through `/purchase/preview`).
-- [x] **22F Apply.** `buy` creates the stacks with cost, ownership, merge rule, member record, partial failure. Tests (`tests/test_bundles_new_items.py`), plus the `Trade > Bought` check.
+- [x] **22F Apply.** `buy` creates the stacks with cost, ownership, merge rule, member record, partial failure. Tests (`tests/trade/test_bundles_new_items.py`), plus the `Trade > Bought` check.
 - [x] **22G Fetch missing prices for not-owned cards** (`card_ids` mode if needed). Tests.
 - [x] **22H FE dialog `BundleBuy.tsx`, Add menu entry, `?add=bundle`, api calls and types (`lib/api/collection.ts`), tests** (`BundleBuy.test.tsx`: add two cards, type 70 %, preview shows 7.00 / 3.50 / 3.50, switch to Selling, confirm sends `new_items` + `ownership`; Add menu test).
 - [x] **22I Docs, full runs, commit, push, summary** (section 11).
@@ -157,7 +157,7 @@ Part B
 
 ## 10. Test plan notes
 
-Backend files: `tests/test_copy_condition_moves.py`, `tests/test_bundles_new_items.py`, extend `tests/test_bundles_purchase.py` only for the validator. Frontend: `components/stack/CopyConditions.test.tsx`, `components/bundle/BundleBuy.test.tsx`, `app/AddMenu.test.tsx` (if present). Run only these while working; run `scripts/test.sh all` and `scripts/test.sh fe all` **once** before the final commit (CLAUDE.md), wrapped in `timeout`.
+Backend files: `tests/collection/test_copy_condition_moves.py`, `tests/trade/test_bundles_new_items.py`, extend `tests/trade/test_bundles_purchase.py` only for the validator. Frontend: `components/stack/CopyConditions.test.tsx`, `components/bundle/BundleBuy.test.tsx`, `app/AddMenu.test.tsx` (if present). Run only these while working; run `scripts/test.sh all` and `scripts/test.sh fe all` **once** before the final commit (CLAUDE.md), wrapped in `timeout`.
 
 ## 11. Docs to update when built
 
@@ -186,7 +186,7 @@ When everything is built:
 
 **Commits (main):** 22A `42a95a8` (move paths), 22B `7883208` (Own condition select), 22C `760fd15` (CSV per condition), 22D-22G `12b262a` (models, plan / preview, buy, fetch test: one commit, they share the same service and test file), 22H `1a18c5e` (BundleBuy, Add menu), docs + shape-test fix in the last commit.
 
-**Numbers.** Backend `scripts/test.sh all`: 1622 passed, 4 skipped (about 72 s). New: `tests/test_copy_condition_moves.py` (9), `tests/test_bundles_new_items.py` (27 collected, 25 functions, including the four worked examples of 7.1 to the cent), one test in `tests/test_portability.py`. Frontend `scripts/test.sh fe all`: 553 passed in 95 files; new: `CopyConditions.test.tsx` (2), `BundleBuy.test.tsx` (4), one Add menu test. `tsc --noEmit` clean.
+**Numbers.** Backend `scripts/test.sh all`: 1622 passed, 4 skipped (about 72 s). New: `tests/collection/test_copy_condition_moves.py` (9), `tests/trade/test_bundles_new_items.py` (27 collected, 25 functions, including the four worked examples of 7.1 to the cent), one test in `tests/system/test_portability.py`. Frontend `scripts/test.sh fe all`: 553 passed in 95 files; new: `CopyConditions.test.tsx` (2), `BundleBuy.test.tsx` (4), one Add menu test. `tsc --noEmit` clean.
 
 **Deviations from the spec (code wins, spec text above left as planned):**
 - API types and calls live in `web/src/lib/api/bundles.ts` (Step 20C split), not `lib/api/collection.ts`.

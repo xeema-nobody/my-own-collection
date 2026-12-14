@@ -90,7 +90,7 @@ Flow the user described (done by hand today, to be done by the extension):
 | Slice | What | Notes |
 | --- | --- | --- |
 | 21A | **Read-only DOM capture** of an own item page and the delete modal in the user's Chrome (Claude in Chrome, or ask the user for the HTML): `data-testid` of Delete, Edit listing, the modal and its two buttons; what the page shows right after confirming (redirect target) and a deleted item's URL (404 text, redirect). Press **Cancel** in the modal, never Delete. Record in `vinted-sell-flow.md` | needs the user's OK to open an item; do not delete anything |
-| 21B | Backend: model field, three modes, `claim_next`, `deleted` endpoint + shared helper, fetcher refusal; tests | `tests/test_publish_queue.py`, `test_mystery_publish.py`; cases in section 5 |
+| 21B | Backend: model field, three modes, `claim_next`, `deleted` endpoint + shared helper, fetcher refusal; tests | `tests/trade/test_publish_queue.py`, `test_mystery_publish.py`; cases in section 5 |
 | 21C | Extension recipe functions + tests with jsdom fixtures built from 21A's real markup | `extension/test/recipe.test.js` |
 | 21D | Extension content script steps, failure rules, version bump | thin; logic lives in `recipe.js` |
 | 21E | Web: api types, drawer buttons / warning / status, queue + sale panel wording, decks / mystery buttons; tests | `ListingPackDrawer.test.tsx`, `PublishQueue.test.tsx`, `SalePanel.test.tsx`, `SellDecks.test.tsx` |

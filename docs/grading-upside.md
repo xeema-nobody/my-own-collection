@@ -51,7 +51,7 @@ Money rules unchanged: cents + currency, missing = `None`, never 0.
 
 ## 4. Tests (no live network, fixtures under `tests/fixtures/`)
 
-Backend (`tests/test_grade_upside.py`, plus additions to `tests/test_collection_query.py`):
+Backend (`tests/collection/test_grade_upside.py`, plus additions to `tests/collection/test_collection_query.py`):
 - exact `PSA9` sold price wins; bucket `G9` fallback is `estimated`; lower grade fallback; nothing graded -> `None` (never the raw price); PSA 10 present but 8 / 9 missing.
 - net arithmetic with fee, with `raw_unit None` -> net `None`, per-copy (quantity 3 does not multiply), base-currency conversion.
 - company switch (BGS reads `BGS9` or bucket, never PSA data).

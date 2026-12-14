@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Which web test files must the pre-commit hook run for the staged web files? (Step 20A, tests/test_hook_web_tests.py)
+# Which web test files must the pre-commit hook run for the staged web files? (Step 20A, tests/system/test_hook_web_tests.py)
 #   scripts/hook-web-tests.sh            reads the git index, prints test files (repo relative, one per line)
 #   sourced: moc_type_only OLD NEW       exit 0 when OLD and NEW differ only in `type` / `interface` declarations and comments
 #            moc_changed_types OLD NEW   names of the type declarations that were added, removed or changed

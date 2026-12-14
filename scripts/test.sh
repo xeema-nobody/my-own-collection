@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backend tests in the app image (throwaway mongo), front-end tests in the web container. Small by default; the full run is opt-in.
-#   scripts/test.sh                 fast: only test files changed since HEAD (+ tests/test_<service>*.py of changed app files)
+#   scripts/test.sh                 fast: only test files changed since HEAD (+ tests/<domain>/test_<module>*.py of changed app files)
 #   scripts/test.sh tests/test_x.py [pytest args]   exactly those
 #   scripts/test.sh all             whole suite without the slow files (parallel, xdist)
 #   scripts/test.sh full            everything incl. slow OCR / accuracy tests (hang-prone: 120 s per-test timeout, 30 min for the accuracy run)
@@ -37,8 +37,8 @@ backend_files() {
   local list="$1" f b
   while IFS= read -r f; do
     case "$f" in
-      tests/test_*.py) [ -f "$f" ] && echo "$f" ;;
-      app/*/*.py|app/*.py) b="$(basename "$f" .py)"; for t in tests/test_"$b"*.py; do [ -f "$t" ] && echo "$t"; done ;;
+      tests/test_*.py|tests/*/test_*.py) [ -f "$f" ] && echo "$f" ;;
+      app/*/*.py|app/*.py) b="$(basename "$f" .py)"; for t in tests/test_"$b"*.py tests/*/test_"$b"*.py; do [ -f "$t" ] && echo "$t"; done ;;
     esac
   done <<< "$list" | sort -u
 }
@@ -66,7 +66,7 @@ run_backend() {   # run_backend <workers|""> <pytest args...>
   local n="$1"; shift
   local src="${SRC_ROOT:-$PWD}"   # the working tree, or an export of the git index (staged mode)
   local mounts=(-e SCAN_ACCURACY_SAMPLE -e SCAN_ACCURACY_WORKERS -e SCAN_ACCURACY_NO_CACHE -v "$src/tests:/code/tests" -v "$src/lan:/code/lan" -v "$src/pytest.ini:/code/pytest.ini" -v "$src/app:/code/app" -v "$src/scripts:/code/scripts:ro")
-  [ ! -d "$src/web/src" ] || mounts+=(-v "$src/web/src:/code/web/src:ro")   # tests/test_file_size.py counts front-end lines
+  [ ! -d "$src/web/src" ] || mounts+=(-v "$src/web/src:/code/web/src:ro")   # tests/system/test_file_size.py counts front-end lines
   local run='n="$1"; shift; OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -n "$n" --timeout=120 "$@"'
   if [ "${MOC_TEST_MONGO:-}" = shared ]; then
     # Step 24C: 4+ workers restarted the real mongo; refuse instead of trusting a note in CLAUDE.md

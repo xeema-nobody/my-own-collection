@@ -47,7 +47,7 @@ Keep the row height sane: the third line must not wrap (`whitespace-nowrap`, `te
 
 ## 5. Tests (no live network)
 
-Backend (`tests/test_adapters.py` for the parser on the fixture, `tests/test_grade_upside.py`, `tests/test_prices_v2.py` or `test_price_fetch*` for storage):
+Backend (`tests/pricing/test_adapters.py` for the parser on the fixture, `tests/collection/test_grade_upside.py`, `tests/pricing/test_prices_v2.py` or `test_price_fetch*` for storage):
 - `parse_pop` on the real fixture -> PSA 10 = 5563, PSA 9 = 8985, CGC 10 = 1355; page with no `pop_data` -> `{}`; broken JSON, wrong length, negative / non-int, unknown grader key -> skipped, no raise.
 - store: written once, merged per grader (second fetch with only PSA keeps CGC), idempotent, empty = no write, `grade_pop_at` set.
 - `project`: pop follows the company (PSA vs CGC vs BGS missing -> all `None`), share base `total` = sum of grades 1..10, a card with pop but no graded price keeps `best_net` / `worth` unchanged (`None` / False), zero is kept as `0` (not `None`).
