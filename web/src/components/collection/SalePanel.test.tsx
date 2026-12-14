@@ -176,7 +176,7 @@ it("Vinted block: a waiting republish says the old item is deleted then publishe
 });
 
 it("each copy has its own condition select; changing one calls the copy condition route", async () => {
-  const f = routes((url, init) => (url.endsWith("/copies/2/condition") ? { id: "s1", copy_conditions: { "2": "EX" } } : undefined));
+  const f = routes((url) => (url.endsWith("/copies/2/condition") ? { id: "s1", copy_conditions: { "2": "EX" } } : undefined));
   wrap(<SalePanel id="s1" sale={TWO} quantity={2} name="Mew" conditions={{ condition: "NM", copy_conditions: { "2": "LP" } }} />);
   expect(screen.getByRole("combobox", { name: "Condition copy 1" }).textContent).toBe("NM");
   expect(screen.getByRole("combobox", { name: "Condition copy 2" }).textContent).toBe("LP");

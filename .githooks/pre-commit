@@ -47,7 +47,10 @@ if [ -n "$web" ]; then
   if moc_green_hit web "$web_hash"; then
     echo "pre-commit: web checks already green for this content" >&2
   else
-    echo "pre-commit: tsc + vitest ($(echo $tests | wc -w | tr -d ' ') test files) for staged web files" >&2
+    echo "pre-commit: eslint + tsc + vitest ($(echo $tests | wc -w | tr -d ' ') test files) for staged web files" >&2
+    # Step 24I: eslint on the staged files only (errors block, hook-dependency warnings do not)
+    # shellcheck disable=SC2086
+    docker compose exec -T web npx eslint $(echo "$web" | sed 's|^web/||') || { echo "pre-commit: eslint failed (bypass: git commit --no-verify)" >&2; exit 1; }
     docker compose exec -T web npx tsc --noEmit || { echo "pre-commit: tsc failed (bypass: git commit --no-verify)" >&2; exit 1; }
     if [ -n "$tests" ]; then
       # shellcheck disable=SC2086

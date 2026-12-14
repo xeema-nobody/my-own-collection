@@ -16,7 +16,7 @@ it("shows photos with the cover marked, and an empty hint", async () => {
 });
 
 it("uploads chosen files with the kind, makes cover, deletes", async () => {
-  let list = [P("a", { cover: true }), P("b", { order: 1 })];
+  const list = [P("a", { cover: true }), P("b", { order: 1 })];
   const api = mockApi({
     "GET /api/collection/s1/photos": () => list,
     "POST /api/collection/s1/photos": () => P("c"),

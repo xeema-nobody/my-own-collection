@@ -7,7 +7,7 @@ import JaSets from "./JaSets";
 import CardImages from "./CardImages";
 import DeckData from "./DeckData";
 import { errorText } from "../../components/QueryState";
-import { Badge, Button, Checkbox, Chip, Drawer, EmptyState, Input, Section, Table, THead, Td, Th, Tr } from "../../components/ui";
+import { Badge, Button, Chip, Drawer, EmptyState, Input, Section, Table, THead, Td, Th, Tr } from "../../components/ui";
 import { afterCatalogChange } from "../../lib/invalidate";
 
 type Filter = "not_imported" | "incomplete" | "no_prices";

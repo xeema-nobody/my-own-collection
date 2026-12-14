@@ -13,7 +13,7 @@ const PACK = { platform: "vinted", strategy: "market", pct: 5, missing: [], item
   { item_id: "s2", card_id: "pokemon:a-2", title: "Mew", description: "Mew", price: null, currency: "EUR", quantity: 1, photos: [], warnings: ["needs price: no market price for this stack", "no photos"], slab: true, vinted_condition: "New without tags", vinted_parcel: "medium", vinted_url: null }] };
 
 function stub() {
-  const f = vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, status: 200, json: async () => (String(url).includes("listing-pack") ? PACK : String(url).includes("/api/publish/queue") ? [] : String(url).includes("/api/publish/confirm") ? { queued: 1, failed: 0, results: [{ item_id: "s1", ok: true }] } : { id: "s1", sale: {} }), text: async () => "{}" }));
+  const f = vi.fn(async (url: string, _init?: RequestInit) => ({ ok: true, status: 200, json: async () => (String(url).includes("listing-pack") ? PACK : String(url).includes("/api/publish/queue") ? [] : String(url).includes("/api/publish/confirm") ? { queued: 1, failed: 0, results: [{ item_id: "s1", ok: true }] } : { id: "s1", sale: {} }), text: async () => "{}" }));
   vi.stubGlobal("fetch", f);
   return f;
 }
@@ -85,7 +85,7 @@ it("a per-copy row saves only that copy's listing (the request carries copy)", a
     { ...PACK.items[0], item_id: "s1#1", stack_id: "s1", copy: 1, quantity: 2, sale: { status: "listed", copies: { "1": "listed", "2": "listed" }, listings: [
       { platform: "ebay", asking_price: 2000, currency: "EUR", copy: 1 }, { platform: "ebay", asking_price: 1800, currency: "EUR", copy: 2 }] } },
     { ...PACK.items[0], item_id: "s1#2", stack_id: "s1", copy: 2, quantity: 2, price: 900, photos: ["p2"] }] };
-  const f = vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, status: 200, text: async () => "{}",
+  const f = vi.fn(async (url: string, _init?: RequestInit) => ({ ok: true, status: 200, text: async () => "{}",
     json: async () => (String(url).includes("listing-pack") ? pack : String(url).includes("/api/publish/queue") ? [] : { id: "s1", sale: {} }) }));
   vi.stubGlobal("fetch", f);
   wrap(<ListingPackDrawer ids={["s1"]} open onClose={() => {}} />);

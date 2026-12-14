@@ -38,7 +38,7 @@ import { SaleBadge } from "../../components/collection/SalePanel";
 import AddSealed from "../../components/collection/AddSealed";
 import AddOther from "../../components/collection/AddOther";
 import MysteryPanel from "../../components/collection/MysteryPanel";
-import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Pagination, Select, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
+import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Pagination, Skeleton, SortTh, Table, THead, Td, Th, Tr, ViewToggle, VIEWS } from "../../components/ui";
 import { afterJobChange, afterStackChange } from "../../lib/invalidate";
 import { useAddFlag } from "../../hooks/useAddFlag";
 import { useSelection } from "../../hooks/useSelection";

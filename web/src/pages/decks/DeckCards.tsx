@@ -14,7 +14,7 @@ import { BulkMoveToPlace } from "../../components/MoveToPlace";
 import PlaceChips from "../../components/PlaceChips";
 import OwnedBadge from "../../components/OwnedBadge";
 import { groupOf, placeOptions, usePlaces } from "../../lib/place";
-import { Badge, BulkBar, Button, Card, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../../components/ui";
+import { Badge, BulkBar, Button, Checkbox, Drawer, EmptyState, Input, Kpi, Pagination, Select, Skeleton, SortTh, Stepper, Table, THead, Td, Th, Tr } from "../../components/ui";
 import { useSelection } from "../../hooks/useSelection";
 
 type Sort = "added" | "value" | "unit" | "qty" | "name" | "set" | "place";
