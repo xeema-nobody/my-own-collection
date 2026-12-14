@@ -1,4 +1,4 @@
-/** One label map for card variants (Step 16B). Canonical keys match the backend (`app/services/variants.py`);
+/** One label map for card variants (Step 16B). Canonical keys match the backend (`app/core/variants.py`);
  *  catalog sources spell some differently, `reverse` folds onto `reverseHolofoil`. Nothing else hard-codes labels. */
 export const VARIANT_LABEL: Record<string, string> = {
   normal: "Normal", holofoil: "Holo", reverseHolofoil: "Reverse Holo", pokeBall: "Poké Ball", masterBall: "Master Ball", energy: "Energy",

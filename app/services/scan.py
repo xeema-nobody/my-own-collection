@@ -12,7 +12,7 @@ from datetime import timedelta, timezone
 from bson import ObjectId
 
 from app.game import current, gf, stamp
-from app.api.deps import clean
+from app.services.catalog_query import clean
 from app.db.models import CollectionIn, DeckCardIn
 from app.providers.catalog.common import norm
 from app.providers.ocr import CardFields, ImageError, OcrLine, OcrUnavailable

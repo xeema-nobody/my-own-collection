@@ -7,7 +7,7 @@ from app.db.models import FetchControlIn, FetchIn, PopFetchIn, PopSetIn
 from app.providers.fetcher import FetcherClient, FetcherUnavailable
 from app.providers.price import registry_json
 from app.services.catalog_import import import_catalog, incomplete_sets
-from app.services import catalog_audit, catalog_enrich, catalog_images, catalog_ja, jobs as jobs_svc
+from app.services import catalog_audit, catalog_enrich, catalog_images, catalog_ja, catalog_query, jobs as jobs_svc
 from app.services.price_fetch import fetch_prices, resolve_bulk, resolve_targets
 from app.services.refresh import SCOPES, refresh_prices
 from app.db import migrate_game_v1, migrate_ownership_v1
@@ -36,8 +36,7 @@ async def catalog_available_sets(tcg: str = "mtg"):
         theirs = await (await get_catalog(tcg)).list_sets()
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"catalog provider unavailable: {e}") from None
-    have = {r["_id"]: r["n"] async for r in get_db().cards.aggregate(
-        [{"$match": {"tcg": tcg}}, {"$group": {"_id": "$set.id", "n": {"$sum": 1}}}])}
+    have = await catalog_query.cards_per_set(get_db(), tcg)
     return [{"id": s["external_id"], "name": s["name"], "series": s.get("series"), "release_date": s.get("release_date"),
              "total": s.get("total"), "code": s.get("ptcgo_code"), "imported": have.get(s["external_id"], 0)} for s in theirs]
 
@@ -250,7 +249,7 @@ async def pop_set_confirm(body: PopSetIn):
     g = body.grader.upper()
     if g not in pop_fetch.GRADERS or not {"CGC": pop_cgc, "PSA": pop_psa}[g].valid_set_url(body.url):
         raise HTTPException(400, "not a population report set page of that grader")
-    s = await get_db().sets.find_one({"external_id": body.set_id})
+    s = await pop_fetch.set_by_external_id(get_db(), body.set_id)
     if not s:
         raise HTTPException(404, "unknown set")
     m = await pop_fetch.save_mapping(get_db(), g, s, body.url, True)
@@ -267,8 +266,7 @@ async def snapshot():
 
 @router.get("/jobs")
 async def jobs(limit: int = Query(20, ge=1, le=200)):
-    return [{**{k: v for k, v in j.items() if k != "_id"}, "id": str(j["_id"])}
-            async for j in get_db().jobs.find().sort("started_at", -1).limit(limit)]
+    return await jobs_svc.recent(get_db(), limit)
 
 
 @router.get("/status")

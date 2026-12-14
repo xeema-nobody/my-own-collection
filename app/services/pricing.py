@@ -11,7 +11,7 @@ from pymongo import UpdateOne
 from app.services import valuation_cache
 from app.providers.catalog.common import extract_prices
 from app.services.fx import convert, rates_to_base
-from app.services.variants import ALIASES, canonical, effective_variants, is_base_print
+from app.core.variants import ALIASES, canonical, effective_variants, is_base_print
 from app.core.time import utcnow
 
 NO_VARIANT = "_"  # latest_price slot for variant=None

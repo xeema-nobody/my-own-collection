@@ -13,6 +13,7 @@ from app.services import origins as og
 from app.services import collection_query as cq
 from app.services import copies, listing_pack as listing_svc, photos as photos_svc, presets, sale
 from app.services import collection as svc
+from app.services import collection_edit as edit
 from app.services import openings as openings_svc
 from app.services import others as others_svc, ownership_move, portability
 from app.services import places as places_svc
@@ -101,7 +102,7 @@ async def list_items(q: str | None = None, tcg: str | None = None, set: str | No
     if kind in ("cards", "slabs", "singles"):
         await places_svc.prepare_owned(db, query)
     if has_photos is not None:
-        query.extra["photo_ids"] = {x for x in await db.photos.distinct("stack_id")}  # `set` is a query param here
+        query.extra["photo_ids"] = await edit.photo_stack_ids(db)
     rows = await svc.valuate(db, kind=kind)
     grading = None
     if kind == "singles" and cq.wants_upside(query):   # Step 11: other kinds ignore the params
@@ -254,65 +255,13 @@ async def bulk_acquired(body: BulkAcquiredIn):
 
 @router.patch("/{item_id}")
 async def patch_item(item_id: str, body: CollectionPatch):
-    db = get_db()
-    oid = svc.oid(item_id)
-    fields = body.model_dump(mode="json", exclude_unset=True)
-    if "acquired" in fields and fields["acquired"] is None:
-        raise HTTPException(422, "acquired cannot be null; send null fields to clear them")
-    acq = fields.pop("acquired", None)
-    unit_price = fields.pop("unit_price", None)
-    if unit_price is not None:
-        it = await _get(db, oid)
-        card = await db.cards.find_one({"_id": it["card_id"]}, {"kind": 1, "tcg": 1})
-        if not manual_priced(card):
-            raise HTTPException(422, "unit_price is only for Others and non-Pokémon sealed products (Pokémon sealed is priced by the scraped sources)")
-        await others_svc.set_price(db, it["card_id"], unit_price)
-    before = None
-    if fields.get("quantity") is not None:
-        await reservation.guard_reserved(db, item_id, fields["quantity"])
-        before = await db.collection_items.find_one({"_id": oid})
-    if fields:
-        fields["updated_at"] = utcnow()
-        upd: dict = {"$set": fields}
-        gone: set[int] = set()
-        if before and fields["quantity"] < before["quantity"]:      # fewer copies: the top ones leave with their state
-            gone = set(range(fields["quantity"] + 1, before["quantity"] + 1))
-            _, o_set, o_unset = og.after_take(before, len(gone))     # origins: untracked copies leave first
-            fields.update(o_set)
-            if o_unset:
-                upd.setdefault("$unset", {}).update(o_unset)
-            if before.get("sale"):
-                sale_doc = copies.sale_after(before, gone)
-                if sale_doc:
-                    fields["sale"] = sale_doc
-                else:
-                    upd.setdefault("$unset", {})["sale"] = ""
-            cc_set, cc_unset = copies.condition_patch(before, gone)
-            fields.update(cc_set)
-            if cc_unset:
-                upd.setdefault("$unset", {}).update(cc_unset)
-        if not (await db.collection_items.update_one({"_id": oid}, upd)).matched_count:
-            raise HTTPException(404, "item not found")
-        if gone:
-            await copies.drop(db, item_id, before["quantity"], gone)
-        valuation_cache.bump()
-    if acq:
-        if await acquisition.apply_patch(db, oid, acq) is None:
-            raise HTTPException(404, "item not found")
-    return svc._out(await _get(db, oid))
-
-
-async def _get(db, oid):
-    it = await db.collection_items.find_one({"_id": oid})
-    if not it:
-        raise HTTPException(404, "item not found")
-    return it
+    return await edit.patch_item(get_db(), item_id, body)
 
 
 @router.get("/{item_id}/history")
 async def item_history(item_id: str):
     db = get_db()
-    await _get(db, svc.oid(item_id))
+    await edit.get_item(db, svc.oid(item_id))
     return await acquisition.history(db, item_id)
 
 
@@ -362,7 +311,4 @@ async def open_product(item_id: str, body: OpenIn):
 @router.delete("/{item_id}", status_code=204)
 async def delete_item(item_id: str):
     db = get_db()
-    it = await db.collection_items.find_one({"_id": svc.oid(item_id)}, {"quantity": 1})
-    if not it:
-        raise HTTPException(404, "item not found")
-    await svc.remove(db, item_id, quantity=it["quantity"])  # logged as 'removed', never silent
+    await svc.remove(db, item_id, quantity=await edit.quantity_of(db, item_id))  # logged as 'removed', never silent

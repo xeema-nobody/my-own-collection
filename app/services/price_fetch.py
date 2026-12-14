@@ -14,7 +14,7 @@ from app.services import alerts, jobs, matching
 from app.services.collection import needs_price_card_ids, oid, valuate, valuate_wishlist
 from app.services.pricing import store_scraped_points, tracked_card_ids
 from app.services.sales import store_chart_seed, store_grade_pop, store_sales
-from app.services.variants import BASE_PRINT, ORDER, canonical
+from app.core.variants import BASE_PRINT, ORDER, canonical
 from app.services.snapshots import evaluate_alerts_all, take_all
 from app.core.time import utcnow
 

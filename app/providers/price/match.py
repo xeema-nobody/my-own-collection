@@ -143,7 +143,7 @@ def variant_candidates(card: dict, cands: list[Candidate]) -> dict[str, str]:
     """`{variant: url}` of the Reverse / Poke Ball / Master Ball prints of this card among the search hits: same number, base
     name, language and set as an accepted base match, carrying a known variant tag. The base match itself still refuses
     tagged hits (penalty), so a tag never becomes the base print."""
-    from app.services.variants import tag_variant
+    from app.core.variants import tag_variant
     out: dict[str, str] = {}
     for c in cands:
         v = tag_variant(c.name)

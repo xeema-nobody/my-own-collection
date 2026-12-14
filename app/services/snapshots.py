@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 from collections import defaultdict
 
 from app.config import DEFAULT_GAME, enabled_games
@@ -78,3 +79,14 @@ async def evaluate_alerts_all(db) -> None:
     for g in enabled_games():
         with use_game(g):
             await alerts.evaluate(db)
+
+
+async def history(db, days: int, include_legacy: bool = False) -> list[dict]:
+    """Snapshots of the last `days` days, oldest first. Snapshots from before `VALUATION_VERSION` 2 priced graded stacks at
+    their raw price: hidden unless asked (Step 24F: moved out of the router)."""
+    since = (utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+    flt: dict = gf(date={"$gte": since})
+    if not include_legacy:
+        flt["valuation_version"] = {"$gte": VALUATION_VERSION}
+    return [{**{k: v for k, v in s.items() if k != "_id"}, "legacy_valuation": s.get("valuation_version", 1) < VALUATION_VERSION}
+            async for s in db.collection_snapshots.find(flt).sort("date", 1)]

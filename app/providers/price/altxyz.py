@@ -14,7 +14,7 @@ from app.providers.price.base import (
 from app.providers.price.match import (
     PROMO_PREFIXES, STAR, _tokens, language_of, norm, promo_number, same_number, search_name, strip_variant)
 from app.providers.price.resolve import safe_fetch
-from app.services.variants import SEARCH_WORDS, title_variant
+from app.core.variants import SEARCH_WORDS, title_variant
 from app.core.time import utcnow
 
 SOURCE = "altxyz"

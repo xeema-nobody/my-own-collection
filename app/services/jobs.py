@@ -81,3 +81,9 @@ async def current(db, type_: str) -> dict | None:
     d = await db.jobs.find_one({"type": type_, "status": "running"}) \
         or await db.jobs.find_one({"type": type_}, sort=[("started_at", -1)])
     return {**{k: v for k, v in d.items() if k != "_id"}, "id": str(d["_id"])} if d else None
+
+
+async def recent(db, limit: int) -> list[dict]:
+    """Newest job rows first, `_id` as `id`."""
+    return [{**{k: v for k, v in j.items() if k != "_id"}, "id": str(j["_id"])}
+            async for j in db.jobs.find().sort("started_at", -1).limit(limit)]

@@ -201,3 +201,8 @@ async def run(grader: str, scope: str = "owned", set_ids: list[str] | None = Non
                         + (f", {len(stats['needs_confirm'])} sets need a confirmed page" if stats["needs_confirm"] else ""))
     await jobs.finish(db, job, status, stats, error)
     return stats
+
+
+async def set_by_external_id(db, set_id: str) -> dict | None:
+    """The catalog set doc a grader set page is mapped to (Step 24F: moved out of the router)."""
+    return await db.sets.find_one({"external_id": set_id})

@@ -5,7 +5,7 @@ from pathlib import Path
 from app.providers.price import pricecharting
 from app.providers.price.match import pick, variant_candidates
 from app.services import matching, price_fetch as pf
-from app.services.variants import label, tag_variant
+from app.core.variants import label, tag_variant
 from tests.test_adapters import FakeFetcher
 from tests.test_price_fetch import FakeClient, providers
 
@@ -120,7 +120,7 @@ import httpx  # noqa: E402
 import pytest  # noqa: E402
 
 from app.main import app  # noqa: E402
-from app.services.variants import union  # noqa: E402
+from app.core.variants import union  # noqa: E402
 
 
 def test_union_keeps_catalog_adds_found_in_fixed_order_and_never_invents():
@@ -138,7 +138,7 @@ async def api(db):
 
 async def test_find_variants_endpoint_records_and_the_card_payload_lists_the_union(api, db, monkeypatch):
     from app.api import cards as cards_api
-    monkeypatch.setattr("app.services.variants.with_set_variants", lambda v, s: list(v or []))   # the static BALL_SETS list is tested apart
+    monkeypatch.setattr("app.core.variants.with_set_variants", lambda v, s: list(v or []))   # the static BALL_SETS list is tested apart
     cid = "pokemon:rsv10pt5-17"
     await db.cards.insert_one({"_id": cid, "name": "Lampent", "number": "17", "tcg": "pokemon", "kind": "card", "language": "en",
                                "variants": ["normal", "reverseHolofoil"], "set": {"id": "rsv10pt5", "name": "White Flare"}})
@@ -154,7 +154,7 @@ async def test_find_variants_endpoint_records_and_the_card_payload_lists_the_uni
 
 
 def test_ball_sets_add_ball_variants_only_to_cards_with_a_reverse():
-    from app.services.variants import with_set_variants
+    from app.core.variants import with_set_variants
     assert with_set_variants(["normal", "reverseHolofoil"], "pokemon:sv8pt5") == ["normal", "reverseHolofoil", "pokeBall", "masterBall"]
     assert with_set_variants(["reverseHolofoil", "normal"], "rsv10pt5") == ["normal", "reverseHolofoil", "pokeBall", "masterBall"]
     assert with_set_variants(["holofoil"], "sv8pt5") == ["holofoil"]            # ex / full art: no reverse, no ball
@@ -163,7 +163,7 @@ def test_ball_sets_add_ball_variants_only_to_cards_with_a_reverse():
 
 
 def test_ascended_heroes_ball_and_energy_tags_and_static_patterns():
-    from app.services.variants import with_pattern_variants
+    from app.core.variants import with_pattern_variants
     assert tag_variant("Raichu [Ball] #56") == "pokeBall" and tag_variant("Raichu [Energy] #56") == "energy"
     assert tag_variant("Raichu #56") is None and label("energy") == "Energy"
     assert with_pattern_variants([], "me2pt5", "Common") == ["normal", "pokeBall", "energy"]

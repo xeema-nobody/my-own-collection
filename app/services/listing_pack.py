@@ -8,7 +8,7 @@ from bson import ObjectId
 
 from app.services import collection as svc, copies, photos as photos_svc
 from app.services import ownership as own
-from app.services.variants import label as variant_label
+from app.core.variants import label as variant_label
 
 VINTED_TITLE_MAX = 100  # Vinted's own limits; truncation is reported as a warning
 VINTED_DESC_MAX = 2000

@@ -7,7 +7,7 @@ from app import game as game_ctx
 from app.config import DEFAULT_GAME, enabled_games
 from app.db.mongo import get_db  # noqa: F401  (re-export: routers import db accessor from here)
 from app.services import jobs as jobs_svc
-from app.services.variants import effective_variants
+from app.services.catalog_query import clean  # noqa: F401  (re-export: routers import it from here)
 
 log = logging.getLogger(__name__)
 _tasks: set[asyncio.Task] = set()
@@ -24,17 +24,6 @@ async def ensure_idle(type_: str):
     # Fast 409; the unique partial index on `jobs` is the race-free backstop.
     if await jobs_svc.is_running(get_db(), type_):
         raise HTTPException(409, f"{type_} already running")
-
-
-def clean(d: dict | None) -> dict | None:
-    if d is None:
-        return None
-    d = {k: v for k, v in d.items() if k not in ("search_text", "name_norm", "number_sort")}
-    d["id"] = d.pop("_id")
-    v = effective_variants(d)        # catalog + found at price sources + static set patterns (services/variants.py)
-    if v is not None or "variants" in d:
-        d["variants"] = v or []
-    return d
 
 
 async def get_game(x_moc_game: str | None = Header(None), game: str | None = Query(None)) -> str:
