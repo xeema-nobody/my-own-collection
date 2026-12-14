@@ -780,3 +780,13 @@ Built-as-decided notes (2026-12-06): PSA public in the user's Chrome session (no
 - **Rejected**: a copy-level ledger (breaks on quantity edits, merges), allocating the box cost over the pulled cards (D8), a cost on pulled cards.
 - **As built, deviations** (details in `docs/investment-ledger.md` section 12): bundle origin of an owned stack covers only its untracked copies; item lines cost only copies without an origin (no double count with bundle lines); backfill links an old sold pull only with a unique box name AND the card in its pulls; the portfolio is a strict partition; deck-listing sales leave their copies "not traced"; `unrecovered` = gifted / removed + boxes whose pulls were all given away.
 
+
+## Step 24 (2026-12-14): resources, DB writes, structure
+
+- **D1 test mongo lifecycle (changed while building):** not stopped at the end of the run but 10 minutes later by a detached reaper (cold start costs 8 s, which the plan said to avoid above 8 s); `MOC_TEST_LINGER=0` / `MOC_TEST_KEEP=1` override. The real `moc-mongo` is never stopped or reset by a test or script; it was restarted once, after `scripts/backup.sh`, to apply the new health check, with document counts verified equal.
+- **D2 health checks:** TCP probe (`bash -c ':> /dev/tcp/127.0.0.1/27017'`) every 30 s, 2-3 s while starting (`start_interval`); `--quiet` on mongod removes the connection lines. No `mongosh` process per probe.
+- **D3 writes:** a re-fetch of unchanged `sales` / `prices` rows writes nothing (`fetched_at` moved to `$setOnInsert`; the rest of the row is written by `$set`, which Mongo skips when equal); finished `jobs` rows expire after 90 days (TTL index). Stored data and screens unchanged, except that `sales.fetched_at` / `prices.fetched_at` now mean "first fetched" (nothing reads them back).
+- **D4 refactors** behaviour-preserving: tests changed only in imports, module paths in `monkeypatch` strings, `Path(__file__)` depth, and the 3 `monkeypatch.setattr(dp, CONSTANT)` calls that now target the module that reads the constant (`deck_proposals.build`, `.entry`).
+- **D5 layering enforced by a test** (`tests/system/test_layering.py`), not by convention; size guard `tests/system/test_file_size.py`; lint in the hook.
+- **D6 e2e:** skipped by the user, to be planned as a later step after the ones in the roadmap. **D7 built web app instead of the Vite dev server:** not built; measured `moc-web` idle 33 MB / 0 % CPU, so a static server would save about 13 MB.
+- **Backups (user request 2026-12-14):** keep the newest archive of each of the last 5 days and of each of the last 5 completed weeks (`scripts/moc-retention.py`, applied after every `scripts/backup.sh`); replaces "newest 14".

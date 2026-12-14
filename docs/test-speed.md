@@ -107,3 +107,11 @@ Facts (2026-12-03, `npx vitest run --testTimeout=30000 --no-file-parallelism`): 
 - Hook: `scripts/hook-web-tests.sh` (tested in `tests/system/test_hook_web_tests.py`). A type-only diff of `lib/api.ts` / `lib/api/*.ts` runs only the tests that mention a changed type name (`tsc` always runs); a runtime diff of a domain file runs the tests mentioning its exports or `/api/<segment>` + `lib/api.test.ts`. Type-only commit: 70 files / 73 s -> 0-few files / ~20 s.
 - `Scan.test` fake timers (9.2 s -> 1.4 s), `CardWishlist.test` `userEvent` delay 0 (6 s -> 0.6 s), shared `DEFAULT_ROUTES` mock layer.
 - FE `all`: 122 s (load 17) -> 83 s after 20A -> 100 s at the end (89 files / 502 tests, load 5). Target 55 s not met: import 37 s + environment 59 s of CPU over 2 workers.
+
+## Step 24 (2026-12-14)
+
+- The throwaway `moc-mongo-test` is no longer left running: `scripts/test.sh` stamps the end of a backend run and a detached reaper removes the container after `MOC_TEST_LINGER` seconds (default 600) unless a newer run happened or a run holds the lock (`scripts/moc-testmongo.sh`, tested in `tests/system/test_scripts_testmongo.py`). `MOC_TEST_LINGER=0` removes it right away, `MOC_TEST_KEEP=1` never, runs with `MOC_TEST_NOLOCK=1` never. Cold start cost: 3-file run 3.6 s warm vs 11.8 s cold; with the 10 minute linger only the first run after a pause pays it.
+- `db` fixture no longer clears every collection after the test as well (the next test clears first, the session fixture drops the database): half the deletes on the test mongo.
+- `MOC_TEST_MONGO=shared` is refused with more than 2 workers; the `fresh_db` and session fixtures drop their `moc_test_*` database in `finally`.
+- Backend tests live in `tests/<domain>/` (collection, trade, decks, mtg, catalog, pricing, scan, system) mirroring `app/services/`; `scripts/test.sh` maps a changed `app/**/<module>.py` to `tests/*/test_<module>*.py`. `scripts/test.sh lint` runs ruff; the hook runs ruff on the staged python files and ESLint on the staged web files.
+- `all`: 1 786 passed, 4 skipped, about 63-72 s (4 workers). FE `all`: 98 files / 564 tests, 105 s.

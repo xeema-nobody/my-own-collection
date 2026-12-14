@@ -1,6 +1,6 @@
 # Resources, DB writes and code structure review (roadmap Step 24)
 
-**Status:** planned 2026-12-14 (user feedback), not built. Builds on `performance-and-test-stability.md` (Step 17: memory limits, test lock, worker count) and `ux-followup.md` (Step 20: FE split). Nothing here changes behaviour the user sees; it is resource tuning plus structure refactors.
+**Status:** built 2026-12-14 (all of it except 24K e2e and 24L built web app, skipped by decision, see sections 6 and 8); results in section 5, deviations in section 8. Builds on `performance-and-test-stability.md` (Step 17: memory limits, test lock, worker count) and `ux-followup.md` (Step 20: FE split). Nothing here changes behaviour the user sees; it is resource tuning plus structure refactors.
 **Rules that apply:** trunk-based on `main`, small verified commits, tests first for behaviour changes, run only the affected tests (`scripts/test.sh`), `timeout` on long runs, **never `docker compose down -v`, never delete or reset `moc-mongo` / the `owncollection` database** (user rule 2026-12-14), never read `.env`. Run `scripts/backup.sh` before any step that restarts `moc-mongo`.
 
 ## 1. Situation (measured 2026-12-14)
@@ -164,33 +164,31 @@ Update at the end: `docs/architecture.md` (new file map, layering rule, `app/cor
 
 `docker stats --no-stream` x5 over 2 min idle (CPU of `moc-mongo`, `moc-mongo-test`, `moc-app`); `docker logs --since 5m moc-mongo | wc -l` and the `"c":` split; mongo `top` writeLock counters per namespace before / after one "Run daily update"; `scripts/test.sh all` wall time and `scripts/test.sh tests/test_pricing.py tests/system/test_jobs.py tests/system/test_alerts.py` wall time (cold and warm mongo-test); `find app -name '*.py' | xargs wc -l | sort -rn | head -10`; count of `_oid` defs and `datetime.now(timezone.utc)`; `ruff check app | tail -1`.
 
-## 5. Results (the implementer fills this in)
+## 5. Results (measured 2026-12-14)
 
-| Metric | Before (2026-12-14) | After |
+| Metric | Before | After |
 |---|---|---|
-| `moc-mongo` log lines / 5 min | 621 (489 NETWORK, 144 ACCESS) | |
-| `moc-mongo` idle CPU | 1-5 % | |
-| `moc-mongo-test` running when idle | yes (23 h) | |
-| writes (`sales` + `prices`) per daily update | to measure | |
-| `jobs` rows | 229 and growing | |
-| stray `moc_test_*` DBs in `moc-mongo` | 2 | |
-| largest backend file | 1 051 lines | |
-| `api/` modules importing the db | 24 of 25 | |
-| `_oid` copies / `datetime.now(timezone.utc)` | 6 / 130 | |
-| ruff in hook | no | |
-| `all` wall time | 68 s (1 678 passed, 4 workers) | |
-| 3-file run (`test_jobs`, `test_alerts`, `test_price_fetch`) | 3.6 s warm mongo-test, 11.8 s cold (after `stop`) | |
-| ruff errors | ruff not in the test image; measured in 24I | |
-| `moc-mongo` / `moc-mongo-test` / `moc-app` idle RAM | 169 / 169 / 129 MB | |
-
-Deviations from this plan go here.
+| `moc-mongo` log lines / 5 min | 621 (489 NETWORK, 144 ACCESS) | **5** (all WTCHKPT checkpoints) |
+| `moc-mongo` idle CPU | 1-5 % (`mongosh` every 10 s) | 0.6-2 % (0.64-0.87 % typical) |
+| `moc-mongo-test` running when idle | yes (23 h) | no: removed 10 min after the last run (cold start +8 s on the first run after a pause: 3-file run 3.6 s warm, 11.8 s cold) |
+| writes per daily update | not measurable offline | re-fetch of unchanged `sales` / `prices` rows: 0 modified rows (`tests/pricing/test_unchanged_writes.py`); before, every row was rewritten by `fetched_at` (7 458 `sales` + 3 788 `prices` writes in 3 days). Not measured against the live sites |
+| `jobs` rows | 229 and growing | 229, TTL index `jobs_finished_ttl` (90 days) live on the real DB since the app restart |
+| stray `moc_test_*` DBs in `moc-mongo` | 2 | 0 (dropped with the user's OK; a shared-mode run with `test_jobs.py` leaves none) |
+| largest backend file | 1 051 lines (`deck_proposals.py`) | 577 (`decks/deck_trainers.py`); `deck_proposals` = 10 files <= 224 lines, `db/models` = 10 files <= 199 lines |
+| routers querying a collection / importing `app.db.mongo` | 24 of 25 imported the db (`cards.py` 19 calls, `collection.py` 7, `dashboard.py` 1, `admin.py` 3) | 0 / 0 (`tests/system/test_layering.py`, allow-lists empty) |
+| `_oid` copies / `datetime.now(timezone.utc)` | 6 (11 id parsers with `oid`, `_id`) / 130 | 0 copies (`app/core/ids.py`) / 1 (`app/core/time.py`) |
+| ruff in hook | no (268 findings in `app/` under the default rules) | yes: pyflakes + syntax + import order on staged files, 0 findings in `app/` and `tests/`; ESLint in the hook too (0 errors, 5 `exhaustive-deps` warnings) |
+| `all` wall time | 68 s (1 678 passed) | 63-72 s (1 786 passed: +108 tests = API smoke 80, retention, layering, size, core, test mongo, unchanged writes) |
+| FE `all` | not re-measured before | 98 files / 564 tests, 105 s |
+| `moc-mongo` / `moc-mongo-test` / `moc-app` / `moc-web` idle RAM | 169 / 169 / 129 / n.m. MB | 226 (cache warmed after the restart) / 0 (not running) / 136 / 33 MB |
 
 ## 6. Open questions for the user (defaults in bold)
 
-1. E2E browser suite (24K): **skip for now** / build the 5-flow smoke.
-2. Built web app instead of Vite (24L): **skip** / add the profile.
-3. Deploy target: there is no CI or deploy in the repo. Push only publishes to `origin`. **Assume no deploy outside the repo**; tell us if there is one.
-4. Dropping the 2 stray `moc_test_*` databases (24C): the implementer lists them and waits for the OK.
+1. E2E browser suite (24K): **skip for now** (user: plan it as a later step after the roadmap items already planned).
+2. Built web app instead of Vite (24L): user said yes only if it improves performance; measured `moc-web` idle 33 MB / 0 % CPU, a static server would save about 13 MB: **not built**.
+3. Deploy target: **none** (user: local use only). No CI or deploy exists in the repo; `git push origin main` only publishes.
+4. Dropping the 2 stray `moc_test_*` databases (24C): **yes**, only those names, never the volume data. Done after `scripts/backup.sh`.
+5. (asked by the user while answering) backups: they existed (daily 05:30, newest 14). Changed to the newest archive of each of the last 5 days + each of the last 5 completed weeks.
 
 ## 7. Implementation prompt (paste into a fresh session)
 
@@ -203,3 +201,19 @@ Order: measure the baseline (section 4) and fill the "Before" column first. Then
 
 At the end: fill the Results table and the deviations in section 5, update every doc listed in 24N (architecture, README, performance-and-test-stability, test-speed, decisions, roadmap, CLAUDE.md) so they match the code as built, run `scripts/test.sh all` and `scripts/test.sh fe all`, commit, then `git push origin main` (I ask for the push here; there is no CI/deploy in the repo, say so if you find none). Finish with a summary: what changed per step, before / after numbers, deviations, anything left undone and why.
 ```
+
+## 8. Deviations from the plan (as built)
+
+- **24A** `--quiet` alone removed the connection lines, so no `logComponentVerbosity` tuning; `start_interval` (Docker 25+) gives 2-3 s probes while starting, 30 s after. The app waits for mongo healthy as before.
+- **24B** the test mongo is not stopped at the end of the run but 10 minutes later by a detached reaper (cold start 8.2 s is above the plan's 8 s threshold). Runs with `MOC_TEST_NOLOCK=1` never remove it. The `db` fixture skips the second `clear()`; the extension of `test_conftest_guard` was not needed: `_assert_test_db` already refuses non-`moc_test_` names and shared mode with more than 2 workers is now refused by `scripts/test.sh`.
+- **24C** the leak could not be reproduced after the fixes (shared-mode run leaves no database); a worker killed with `kill -9` can still leave a `moc_test_*` database in the throwaway mongo, which is removed with the container.
+- **24D** TTL on `jobs.finished_at` instead of a prune of old rows: running rows have no `finished_at`, so they are never touched. `last_success` of a job type that did not finish for 90 days now reads "never". `sales.fetched_at` / `prices.fetched_at` now mean first fetched (nothing reads them). The live write count of a daily update was not measured (needs the live sites); the unit tests prove 0 modified rows for unchanged data.
+- **24E** only one `_cents` copy existed (provider); `app/core/money.cents` keeps its "0 / None = missing" rule. `to_oid(value, error_factory)` / `parse_oid` replace 11 parsers (5 `_oid`, 5 `oid`, `_id`); `ObjectId(None)` used to mint a fresh id, now `None` is invalid (same 404 result). The codemod was a one-off and is not kept.
+- **24F** the "24 of 25 routers import the db" in section 1 counted `app.db.models`; routers never imported `app.db.mongo`. The layering test therefore checks `db.<collection>.<op>` calls in routers instead, plus the three import rules. Fixing it also moved `clean` (card doc for the API) to `catalog/catalog_query.py` (services/scan imported it from `api/deps`), and `variants` to `app/core/variants.py` (providers imported it from services). `PATCH /api/collection/{id}` moved wholesale to `collection/collection_edit.py` (still raises `HTTPException`, like the other services).
+- **24G** `deck_proposals.py` became `decks/proposals/` (10 files; the entry module is `entry.py` because a `propose.py` module would be shadowed by the `propose` function re-exported from the package). `db/models` got an extra `types.py` for the shared Literal aliases (cycle breaker). `scan.py` split into `scan.py` + `scan_sessions.py`. `deck_trainers.py` (577), `bundles.py` (497), `collection.py`, `publish_queue.py` are under the 600-line guard and have one responsibility each: not split. Tests changed beyond imports: 4 `monkeypatch.setattr` calls now target the module that reads the constant (`deck_proposals.build.BOUNDS` / `SHORT_P_MAX` / `REPAIR_*`, `deck_pokemon.DUAL_HARD`), and session helpers are called as `scan_sessions.*`.
+- **24H** memberships adjusted after reading imports: `pop_*` -> `pricing/` (not `trade/`), `photos`, `presets`, `completion`, `others` -> `collection/`, `alerts` -> `system/`, `deck_sale` -> `trade/`, `mtg_*` keep their file names, `deck_proposals` -> `decks/proposals/`; the JSON rule files moved with their modules and two `Path(__file__)` roots got one level deeper (`ja_suggest`, `mystery`). No re-export shims were kept: every import was rewritten by a one-off codemod (`from app.services import x` -> `from app.services.<pkg> import x`).
+- **24I** `ruff format` is not used (the code base is dense by design; it would reformat everything); the rule set is F, E4, E7, E9, I (E741 / E731 ignored, F841 / E402 / E702 ignored in `tests/`), not E, F, I, B, UP. Ruff runs from the host through `uv` (it is not in the test image), in the hook on the staged python files and as `scripts/test.sh lint`, not inside `scripts/test.sh staged`. ESLint: typescript-eslint recommended minus `no-explicit-any`, `react-hooks/rules-of-hooks` as error, `exhaustive-deps` as warning (5 left), run on staged web files only.
+- **24J** `conftest.py`, `fixtures/`, `private/` and `mtg_fx.py` stay at the root of `tests/`; the smoke test reads the routes from the OpenAPI document because FastAPI keeps included routers as `_IncludedRouter` objects (80 routes, all < 500). FE tests untouched.
+- **24M** the three direct `fetch(` calls named in the plan did not exist (the grep matched `refetch(`); the only direct `fetch` is inside `lib/api/`. `usePublishQueue(scope)` keeps one server-side filter per scope instead of one shared list because the server caps a list at 200 oldest-first rows; it is the single place that sets the 5 s poll.
+- **Extra (user request):** backup retention 5 daily + 5 weekly (`scripts/moc-retention.py`, `docs/backup.md`); the launchd job was re-installed with the new env. Old archives beyond the rule are pruned by the next backup run (05:30), not by hand.
+- **Not done:** 24K e2e (user: later step), 24L built web app (no gain, see section 6).

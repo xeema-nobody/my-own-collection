@@ -4,7 +4,18 @@ Browser (Vite React SPA :5180) -> FastAPI (:8100) -> MongoDB 7 (compose network 
 
 ## Backend layering
 
-`api/` (thin routers) -> `services/` (logic) -> `providers/` (only place that does HTTP) + `db/`.
+`api/` (thin routers) -> `services/<domain>/` (logic) -> `providers/` (only place that does HTTP) + `db/`; `core/` holds the helpers every layer may use.
+
+Rules (Step 24, checked by `tests/system/test_layering.py`, size limits by `tests/system/test_file_size.py`; the allow-lists in those tests are empty and may only shrink):
+
+- a router parses the request, calls one service function and maps the result / exception to HTTP; it never imports `app.db.mongo` (the db comes from `app.api.deps.get_db`) and never calls `db.<collection>.<op>`
+- `services/` never imports `api/`; `providers/` never imports `services/`; only `providers/` imports httpx
+- a backend file stays under 600 lines, a front-end page / component under 350
+- `app/core/`: `ids.to_oid(value, lambda: <the caller's own exception>)` / `parse_oid`, `time.utcnow()`, `money.cents`, `variants` (variant vocabulary); no dependency on the other layers
+
+Packages under `services/` (no module at the root): `collection/` (stacks and what hangs off them: collection, collection_query, collection_edit, copies, owned, ownership, ownership_move, origins, ledger, portfolio, openings, reservation, placement, places, mystery, mystery_pick, sealed, wishlist, grade_upside, acquisition, others, completion, photos, presets), `trade/` (bundles, sale, sold, purchases, publish_queue, listing_pack, reprice, deck_sale), `decks/` (decks, deck_cards, deck_energy, deck_pokemon, deck_rules, deck_trainers, playtest, `proposals/` = consts, scoring, pool, fill, rank, plans, build, notes, why, entry), `mtg/` (mtg_card, mtg_deck, mtg_decks, mtg_deck_rules, mtg_proposals, mtg_rules.json), `catalog/` (catalog_audit / enrich / extras / images / import / ja / provider, `catalog_query` = card detail, search, price history, sets and filters behind `/api/cards`, sets, search, matching, artmatch, ja_suggest), `pricing/` (pricing, price_fetch, price_matrix, fx, refresh, snapshots, valuation, valuation_cache, movers, sales, pop_fetch, pop_match, pop_queue), `scan/` (scan, scan_sessions, slab), `system/` (jobs, alerts, daily_update, portability). Request models: `db/models/` by domain (`types`, `collection`, `bundles`, `trade`, `catalog`, `alerts`, `scan`, `decks`, `places`, `mystery`), all re-exported from `app.db.models`. Tests mirror this under `tests/<domain>/`.
+
+Tooling: `scripts/lint.sh` (ruff: pyflakes, syntax-level pycodestyle, import order; `ruff format` is not used), ESLint in `web/` (`npm run lint`), both in the pre-commit hook on the staged files. `tests/system/test_api_smoke.py` calls every GET route without path parameters (from the OpenAPI document) and fails on a 5xx.
 
 | Module | Role |
 |---|---|
@@ -168,7 +179,7 @@ Local single-user, no auth. API bound to 127.0.0.1 (phone access only through th
 
 ## Docker
 
-`moc-mongo` (volume `moc_mongo_data`), `moc-app` (`./app` mounted, no reload), `moc-web` (node:20, vite dev, deps in volume).
+`moc-mongo` (volume `moc_mongo_data`; `--quiet`, TCP health check every 30 s instead of a `mongosh` process every 10 s, so about 20 log lines per 5 min instead of 620), `moc-app` (`./app` mounted, no reload), `moc-web` (node:20, vite dev, deps in volume). Every service caps its Docker log at 3 x 10 MB. The throwaway `moc-mongo-test` (profile `test`) is not left running: `scripts/test.sh` lets it linger 10 minutes after a run, then a detached reaper removes it (`MOC_TEST_LINGER`, `MOC_TEST_KEEP=1`, `scripts/test.sh stop`). Writes: scraped `sales` / `prices` rows keep no per-fetch timestamp in `$set` (a re-fetch of unchanged data writes nothing), finished `jobs` rows expire after 90 days (TTL index `jobs_finished_ttl`).
 
 ## Performance (measured 2026-10-28, 20,509 cards, local mongo 7)
 - Card search is a regex over `search_text` plus filters: a collection scan, 2-25 ms in mongo, 11-190 ms through the API (`q=char` 150-190 ms is mostly the page of 40 cards + owned-qty lookup). Not worth an index at this size. Revisit above ~100k cards or when any path passes 250 ms.

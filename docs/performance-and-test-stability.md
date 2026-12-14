@@ -133,3 +133,7 @@ Initial JS 1,164,950 -> 374,000 B (lazy routes). Idle polls on Overview 25 -> 7 
 ## Step 20 numbers (2026-12-07)
 
 FE `all` 122 s -> 83 s (after 20A) -> 100 s (end, 89 files / 502 tests); BE `all` 1570 passed, 4 skipped, 47 s; initial JS chunk 377.65 -> 381.60 kB; type-only `lib/api` hook commit 73 s -> ~20 s. Details: `docs/ux-followup.md` section 7.
+
+## Step 24 numbers (2026-12-14)
+
+Follow-up on resources, DB writes and structure: `docs/resources-and-structure-review.md` (section 5 has the before / after table). Changes to what is described above: the test mongo is removed 10 minutes after the last run instead of staying up (D1 of Step 24), health checks are TCP probes every 30 s, every service caps its Docker log at 3 x 10 MB, `MOC_TEST_MONGO=shared` is refused above 2 workers. Memory limits and worker counts are unchanged.
