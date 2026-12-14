@@ -9,7 +9,7 @@ from app.config import settings
 from app.main import app
 from app.providers.catalog.pokemontcg import map_card
 from app.providers.ocr import ImageError, OcrLine
-from app.services import scan
+from app.services import scan, scan_sessions
 from tests.conftest import CARD
 
 SETS = {"base1": ("Base", "1999/01/09"), "base2": ("Jungle", "1999/06/16"), "sv3pt5": ("151", "2023/09/22")}
@@ -81,7 +81,7 @@ async def test_card_shape_has_picker_fields_and_edition_note(cat):
 
 async def test_owned_stack_is_reported(cat):
     from app.db.models import CollectionIn
-    await scan.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
+    await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
     res = await scan.identify(cat, FakeOcr("Charizard"), b"x")
     base = next(c for c in res["cards"] if c["set"]["id"] == "base1")
     assert base["owned_qty"] == 1 and base["owned"][0]["condition"] == "NM"
@@ -91,16 +91,16 @@ async def test_owned_stack_is_reported(cat):
 async def test_add_merges_into_existing_stack_and_logs_event(cat):
     from app.db.models import CollectionIn
     body = CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM")
-    one = await scan.add_scanned(cat, body)
-    two = await scan.add_scanned(cat, body)
+    one = await scan_sessions.add_scanned(cat, body)
+    two = await scan_sessions.add_scanned(cat, body)
     assert one["stack"]["quantity"] == 1 and two["stack"]["quantity"] == 2
     assert two["stack"]["id"] == one["stack"]["id"]
     assert await cat.collection_items.count_documents({}) == 1
     assert two["label"] == "Charizard, Base" and two["event"]["quantity_after"] == 2
-    first = await scan.events_after(cat, None)  # fresh page: cursor only
+    first = await scan_sessions.events_after(cat, None)  # fresh page: cursor only
     assert first["events"] == [] and first["latest"] == two["event"]["id"]
-    await scan.add_scanned(cat, body)
-    later = await scan.events_after(cat, first["latest"])
+    await scan_sessions.add_scanned(cat, body)
+    later = await scan_sessions.events_after(cat, first["latest"])
     assert [e["quantity_after"] for e in later["events"]] == [3]
 
 
@@ -231,46 +231,46 @@ async def test_staged_read_keeps_going_when_nothing_matches(cat):
 
 async def test_session_lifecycle_and_events_filter(cat):
     from app.db.models import CollectionIn
-    assert await scan.current_session(cat) is None
-    one = await scan.start_session(cat)
-    assert (await scan.current_session(cat))["id"] == one["id"]
-    two = await scan.start_session(cat)  # a new session closes the old one
-    assert (await scan.current_session(cat))["id"] == two["id"]
-    assert await scan.close_session(cat, two["id"]) and await scan.current_session(cat) is None
-    assert not await scan.close_session(cat, "nope")
-    sess = await scan.start_session(cat)
-    cur = (await scan.events_after(cat, None))["latest"] or "000000000000000000000000"
+    assert await scan_sessions.current_session(cat) is None
+    one = await scan_sessions.start_session(cat)
+    assert (await scan_sessions.current_session(cat))["id"] == one["id"]
+    two = await scan_sessions.start_session(cat)  # a new session closes the old one
+    assert (await scan_sessions.current_session(cat))["id"] == two["id"]
+    assert await scan_sessions.close_session(cat, two["id"]) and await scan_sessions.current_session(cat) is None
+    assert not await scan_sessions.close_session(cat, "nope")
+    sess = await scan_sessions.start_session(cat)
+    cur = (await scan_sessions.events_after(cat, None))["latest"] or "000000000000000000000000"
     body = CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM")
-    await scan.add_scanned(cat, body, sess["id"])
-    await scan.add_scanned(cat, body)  # standalone phone add: not in the session feed
-    mine = await scan.events_after(cat, cur, sess["id"])
+    await scan_sessions.add_scanned(cat, body, sess["id"])
+    await scan_sessions.add_scanned(cat, body)  # standalone phone add: not in the session feed
+    mine = await scan_sessions.events_after(cat, cur, sess["id"])
     assert [e["session_id"] for e in mine["events"]] == [sess["id"]] and mine["events"][0]["condition"] == "NM"
 
 
 async def test_idle_session_expires(cat):
     from datetime import timedelta
-    await scan.start_session(cat)
+    await scan_sessions.start_session(cat)
     await cat.scan_sessions.update_many({}, {"$set": {"last_activity": datetime.now(timezone.utc) - timedelta(minutes=31)}})
-    assert await scan.current_session(cat) is None
+    assert await scan_sessions.current_session(cat) is None
 
 
 async def test_undo_last_add_new_stack_deletes_it(cat):
     from app.db.models import CollectionIn
-    a = await scan.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
-    r = await scan.undo(cat, a["event"]["id"])
+    a = await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
+    r = await scan_sessions.undo(cat, a["event"]["id"])
     assert r["deleted"] and await cat.collection_items.count_documents({}) == 0
     assert await cat.collection_exits.count_documents({}) == 0  # a mistaken add is not an exit
-    with pytest.raises(scan.ScanError):
-        await scan.undo(cat, a["event"]["id"])  # twice
+    with pytest.raises(scan_sessions.ScanError):
+        await scan_sessions.undo(cat, a["event"]["id"])  # twice
 
 
 async def test_undo_merge_restores_quantity_and_cost(cat):
     from app.db.models import CollectionIn
     acq = lambda p: {"type": "purchased", "price": p, "currency": "EUR"}
-    await scan.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM", acquired=acq(100)))
-    b = await scan.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM", acquired=acq(300)))
+    await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM", acquired=acq(100)))
+    b = await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM", acquired=acq(300)))
     assert (await cat.collection_items.find_one({}))["acquired"]["price"] == 200
-    r = await scan.undo(cat, b["event"]["id"])
+    r = await scan_sessions.undo(cat, b["event"]["id"])
     st = await cat.collection_items.find_one({})
     assert r["quantity"] == 1 and st["quantity"] == 1 and st["acquired"]["price"] == 100
     kinds = [e["kind"] async for e in cat.scan_events.find().sort("_id", 1)]
@@ -280,14 +280,14 @@ async def test_undo_merge_restores_quantity_and_cost(cat):
 async def test_undo_only_latest_and_within_window(cat):
     from datetime import timedelta
     from app.db.models import CollectionIn
-    a = await scan.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
-    b = await scan.add_scanned(cat, CollectionIn(card_id="pokemon:sv3pt5-7", condition="NM"))
-    with pytest.raises(scan.ScanError, match="last card"):
-        await scan.undo(cat, a["event"]["id"])
+    a = await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:base1-4", variant="holofoil", condition="NM"))
+    b = await scan_sessions.add_scanned(cat, CollectionIn(card_id="pokemon:sv3pt5-7", condition="NM"))
+    with pytest.raises(scan_sessions.ScanError, match="last card"):
+        await scan_sessions.undo(cat, a["event"]["id"])
     await cat.scan_events.update_one({"_id": ObjectId(b["event"]["id"])},
                                      {"$set": {"at": datetime.now(timezone.utc) - timedelta(minutes=11)}})
-    with pytest.raises(scan.ScanError, match="too late"):
-        await scan.undo(cat, b["event"]["id"])
+    with pytest.raises(scan_sessions.ScanError, match="too late"):
+        await scan_sessions.undo(cat, b["event"]["id"])
 
 
 async def test_lookup_number_total_and_set(cat):
@@ -308,11 +308,11 @@ async def test_lookup_api_phone_allowed(cat, phone):
 
 
 async def test_session_mode_stored_default_raw_and_legacy(cat):
-    assert (await scan.start_session(cat))["mode"] == "raw"
-    slab = await scan.start_session(cat, "slab")
-    assert slab["mode"] == "slab" and (await scan.current_session(cat))["mode"] == "slab"
+    assert (await scan_sessions.start_session(cat))["mode"] == "raw"
+    slab = await scan_sessions.start_session(cat, "slab")
+    assert slab["mode"] == "slab" and (await scan_sessions.current_session(cat))["mode"] == "slab"
     await cat.scan_sessions.update_many({}, {"$unset": {"mode": ""}})  # legacy doc
-    assert (await scan.current_session(cat))["mode"] == "raw"
+    assert (await scan_sessions.current_session(cat))["mode"] == "raw"
 
 
 async def test_session_mode_over_http(cat):
@@ -327,7 +327,7 @@ async def test_session_mode_over_http(cat):
 
 
 async def test_phone_reads_session_mode_but_cannot_start_one(cat, phone):
-    await scan.start_session(cat, "slab")
+    await scan_sessions.start_session(cat, "slab")
     async with client() as c:
         assert (await c.get("/api/scan/session", headers=phone)).json()["session"]["mode"] == "slab"
         assert (await c.post("/api/scan/sessions", json={"mode": "raw"}, headers=phone)).status_code == 403

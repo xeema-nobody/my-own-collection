@@ -8,6 +8,7 @@ from app.db.models import CollectionIn, DeckCardIn, ScanSessionIn
 from app.providers.ocr import ImageError, OcrUnavailable, get_ocr
 from app.security import require_laptop
 from app.services import scan as svc
+from app.services import scan_sessions as sess
 from app.services.refresh import price_new_tracked
 
 router = APIRouter(prefix="/api/scan", tags=["scan"], dependencies=[Depends(get_game)])
@@ -87,10 +88,10 @@ async def lookup(number: str = Query(..., min_length=1, max_length=20), set: str
 @router.post("/add", status_code=201)
 async def add(body: CollectionIn, session_id: str | None = Query(None, max_length=40)):
     try:
-        out = await svc.add_scanned(get_db(), body, session_id)
+        out = await sess.add_scanned(get_db(), body, session_id)
         spawn(price_new_tracked(body.card_id))
         return out
-    except svc.ScanError as e:
+    except sess.ScanError as e:
         raise HTTPException(e.status, str(e))
 
 
@@ -98,8 +99,8 @@ async def add(body: CollectionIn, session_id: str | None = Query(None, max_lengt
 async def add_deck(body: DeckCardIn, session_id: str | None = Query(None, max_length=40)):
     """Deck cards scan mode: copies go to the Deck cards inventory, never the collection."""
     try:
-        return await svc.add_deck_scanned(get_db(), body, session_id)   # no price fetch: deck cards are priced on demand
-    except svc.ScanError as e:
+        return await sess.add_deck_scanned(get_db(), body, session_id)   # no price fetch: deck cards are priced on demand
+    except sess.ScanError as e:
         raise HTTPException(e.status, str(e))
 
 
@@ -110,31 +111,31 @@ class UndoIn(BaseModel):
 @router.post("/undo")
 async def undo(body: UndoIn):
     try:
-        return await svc.undo(get_db(), body.event_id)
-    except svc.ScanError as e:
+        return await sess.undo(get_db(), body.event_id)
+    except sess.ScanError as e:
         raise HTTPException(e.status, str(e))
 
 
 @router.get("/session")
 async def session():
     """Phone polls this: the session the laptop opened, or null."""
-    return {"session": await svc.current_session(get_db())}
+    return {"session": await sess.current_session(get_db())}
 
 
 @router.post("/sessions", status_code=201, dependencies=[Depends(require_laptop)])
 async def start_session(body: ScanSessionIn | None = None):
-    return await svc.start_session(get_db(), (body or ScanSessionIn()).mode)
+    return await sess.start_session(get_db(), (body or ScanSessionIn()).mode)
 
 
 @router.delete("/sessions/{session_id}", status_code=204, dependencies=[Depends(require_laptop)])
 async def close_session(session_id: str):
-    if not await svc.close_session(get_db(), session_id):
+    if not await sess.close_session(get_db(), session_id):
         raise HTTPException(404, "session not found")
 
 
 @router.get("/events", dependencies=[Depends(require_laptop)])
 async def events(after: str | None = None, session_id: str | None = None):
-    return await svc.events_after(get_db(), after, session_id)
+    return await sess.events_after(get_db(), after, session_id)
 
 
 @router.get("/ja/suggest")
