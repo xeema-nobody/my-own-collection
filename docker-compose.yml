@@ -4,18 +4,24 @@ services:
     container_name: moc-mongo
     restart: unless-stopped
     # Step 17F: cache cap 0.5 GB (default = half of RAM - 1 GB) + a hard memory limit; the entrypoint still handles auth init
-    command: ["mongod", "--wiredTigerCacheSizeGB", "0.5"]
+    # --quiet: no "connection accepted / ended" lines (Step 24A)
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.5", "--quiet"]
     mem_limit: 768m
+    logging: &logcap
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set in .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set in .env}
     volumes:
       - moc_mongo_data:/data/db   # named volume: data survives down/up
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
-      interval: 10s
+    healthcheck:   # Step 24A: TCP probe (no mongosh process, no auth attempt), 30 s
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/27017"]
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 15s
+      start_interval: 3s
 
   # Throwaway mongo for the test suite only (profile "test", started by scripts/test.sh): RAM storage, no auth, small cache,
   # no published port, no volume. Keeps xdist workers off the real moc-mongo. Data is lost on every restart on purpose.
@@ -27,12 +33,14 @@ services:
     mem_limit: 768m   # tmpfs data counts as memory (768 MB tmpfs + 0.25 GB cache): measured peak 549 MB in a full run
     tmpfs:
       - /data/db:size=768m
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
-      interval: 5s
+    logging: *logcap
+    healthcheck:   # Step 24A: TCP probe; 2 s while starting (start_interval), 30 s after
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/27017"]
+      interval: 30s
       timeout: 5s
       retries: 10
-      start_period: 5s
+      start_period: 20s
+      start_interval: 2s
 
   app:
     build:
@@ -40,6 +48,7 @@ services:
       target: runtime
     container_name: moc-app
     restart: unless-stopped
+    logging: *logcap
     mem_limit: 512m   # idle 100-150 MB
     env_file:
       - .env
@@ -73,6 +82,7 @@ services:
       context: .
       target: test
     image: moc-app-test
+    logging: *logcap
     mem_limit: 1536m   # measured 906-995 MB with 4 xdist workers
     env_file:
       - .env
@@ -88,6 +98,7 @@ services:
   web:
     image: node:20-alpine
     container_name: moc-web
+    logging: *logcap
     mem_limit: 1024m   # idle 100-140 MB; vitest runs here (2 jsdom workers): measured peak 763 MB in `fe all`
     working_dir: /web
     # Step 17I: npm install only when package-lock.json is newer than the stamp kept in the node_modules volume
@@ -112,6 +123,7 @@ services:
     image: caddy:2-alpine
     container_name: moc-lan
     restart: unless-stopped
+    logging: *logcap
     env_file:
       - path: lan/lan.env
         required: false
